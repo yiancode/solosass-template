@@ -1,0 +1,153 @@
+---
+title: "生产部署指南：Vercel + Neon + Stripe"
+description: "手把手带你把 SoloSaaS 部署到生产环境，完成 Vercel 托管、Neon 数据库和 Stripe Webhook 的全套配置。"
+date: 2025-02-10
+published: true
+category: "教程"
+tags: ["deployment", "vercel", "stripe", "production"]
+author: "SoloSaaS"
+---
+
+从本地 `localhost:3000` 变成真实域名且支付正常工作，中间有几个环节需要打通。本文一步步带你完成全套生产配置。
+
+## 准备工作
+
+部署前需要注册好以下服务：
+
+- [Vercel](https://vercel.com)（托管）
+- [Neon](https://neon.tech)（Serverless PostgreSQL）
+- [Stripe](https://stripe.com)（支付）
+- [Resend](https://resend.com)（邮件）
+- [Cloudflare R2](https://cloudflare.com)（文件存储，可选）
+
+## 第一步：配置 Neon 数据库
+
+Neon 提供无活动时自动缩容到零的 Serverless PostgreSQL，适合早期 SaaS。
+
+1. 在 Neon 控制台新建项目
+2. 复制连接字符串（格式：`postgresql://user:pass@ep-xyz.us-east-1.aws.neon.tech/neondb?sslmode=require`）
+3. 添加到环境变量 `DATABASE_URL`
+
+推送数据库 Schema：
+
+```bash
+DATABASE_URL="your-neon-url" pnpm db:push
+```
+
+## 第二步：配置 Stripe
+
+### 创建商品和价格
+
+在 Stripe 控制台，为每个订阅方案创建商品：
+
+1. 进入 **Products** → **Add product**
+2. 创建"Pro 月付"，设置循环定价 $19/月
+3. 创建"Pro 年付"，设置循环定价 $190/年
+4. 记录下每个价格的 **Price ID**（格式：`price_1ABC...`）
+
+添加到环境变量：
+
+```env
+STRIPE_PRO_MONTHLY_PRICE_ID="price_1..."
+STRIPE_PRO_YEARLY_PRICE_ID="price_1..."
+STRIPE_CREDITS_500_PRICE_ID="price_1..."
+```
+
+### 配置 Webhook
+
+1. Stripe → **Developers** → **Webhooks** → **Add endpoint**
+2. URL 填写 `https://yourdomain.com/api/webhooks/stripe`
+3. 勾选事件：`checkout.session.completed`、`customer.subscription.*`、`invoice.payment_succeeded`
+4. 复制 **Signing secret**（`whsec_...`）
+
+```env
+STRIPE_SECRET_KEY="sk_live_..."
+STRIPE_WEBHOOK_SECRET="whsec_..."
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..."
+```
+
+## 第三步：部署到 Vercel
+
+### 导入仓库
+
+1. 代码推送到 GitHub
+2. 访问 [vercel.com/new](https://vercel.com/new)，导入仓库
+3. Vercel 自动识别 Next.js，无需修改构建配置
+
+### 配置环境变量
+
+在 Vercel 控制台 **Settings** → **Environment Variables** 中添加：
+
+```env
+# 必填
+DATABASE_URL="postgresql://..."
+BETTER_AUTH_SECRET="<用 openssl rand -base64 32 生成>"
+NEXT_PUBLIC_APP_URL="https://yourdomain.com"
+
+# 至少一个 OAuth 提供商
+GITHUB_CLIENT_ID="..."
+GITHUB_CLIENT_SECRET="..."
+
+# AI
+OPENAI_API_KEY="sk-..."
+
+# 支付
+STRIPE_SECRET_KEY="sk_live_..."
+STRIPE_WEBHOOK_SECRET="whsec_..."
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..."
+
+# 邮件
+RESEND_API_KEY="re_..."
+RESEND_FROM="你的名字 <hello@yourdomain.com>"
+```
+
+### 配置定时任务
+
+SoloSaaS 自带每日积分过期清理 Cron。在 `vercel.json` 中添加：
+
+```json
+{
+  "crons": [
+    {
+      "path": "/api/cron/expire-credits",
+      "schedule": "0 0 * * *"
+    }
+  ]
+}
+```
+
+## 第四步：更新 OAuth 回调地址
+
+部署完成后，更新各 OAuth 应用的回调地址，指向生产域名：
+
+**GitHub**：进入 GitHub → Settings → Developer settings → OAuth Apps
+- 添加 `https://yourdomain.com/api/auth/callback/github`
+
+**Google**：进入 Google Cloud Console → APIs & Credentials
+- 添加 `https://yourdomain.com/api/auth/callback/google`
+
+## 第五步：上线前检查清单
+
+发布前，逐项确认：
+
+- [ ] 落地页正常加载
+- [ ] 邮箱注册成功（检查验证邮件是否到达，包括垃圾箱）
+- [ ] GitHub/Google OAuth 登录跳转正常
+- [ ] 登录后 Dashboard 正常加载
+- [ ] AI 对话正常收发消息
+- [ ] 每次 AI 请求后积分正确扣除
+- [ ] Stripe Checkout 可以正常打开并完成支付
+- [ ] Webhook 正常接收（在 Stripe 控制台 → Webhooks → 最近交付 中查看）
+- [ ] 支付成功后积分正确到账
+
+## 常见问题排查
+
+**Webhook 没收到事件**：确认域名可公开访问，且 Webhook URL 完全正确。本地测试可用 `stripe listen --forward-to localhost:3000/api/webhooks/stripe`。
+
+**数据库连接超时**：Neon 冷启动可能超时，连接字符串末尾加 `?sslmode=require&connect_timeout=10`。
+
+**Auth 重定向循环**：确保 `NEXT_PUBLIC_APP_URL` 与实际域名完全一致（注意尾部斜杠）。
+
+---
+
+全部绿灯，上线！是时候拉来第一个付费用户了。

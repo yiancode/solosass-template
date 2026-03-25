@@ -1,0 +1,124 @@
+---
+title: "积分系统深探：FIFO 批次与 AI 计费"
+description: "深入了解 SoloSaaS 如何通过 FIFO 批次积分机制管理 AI 用量，确保公平消耗和透明计费。"
+date: 2025-01-15
+published: true
+category: "深度解析"
+tags: ["credits", "ai", "billing", "architecture"]
+author: "SoloSaaS"
+---
+
+AI SaaS 里最容易被忽视但又至关重要的一环，是用量积分的管理方式。定价太低、利润崩塌；积分逻辑混乱、用户流失，甚至被羊毛党薅穿。
+
+SoloSaaS 开箱就自带一套生产级积分系统。本文带你看清楚它是怎么跑的。
+
+## 单字段方案的缺陷
+
+大多数模板把积分存成用户表里的一列 `credits: number`。看着没问题，但一旦你需要处理下面这些场景就崩了：
+
+- **积分过期** — 订阅月度积分如果没用完，应该在下个月失效
+- **审计日志** — "我的积分怎么少了？" 需要完整的交易记录
+- **多来源积分** — 免费、购买、订阅赠送，需要分开管理
+- **FIFO 消耗** — 最旧的积分应该先用（对用户更公平）
+
+一个数字字段，一个都解决不了。
+
+## 批次架构
+
+SoloSaaS 使用三张数据库表：
+
+```
+creditAccount      ←  每个用户的实时余额 + 生命周期统计
+creditBatch        ←  独立的积分"包"，各自有过期时间
+creditTransaction  ←  所有收支记录，含余额快照
+```
+
+每次用户获得积分（注册、购买、订阅续费），系统都创建一个新**批次**：
+
+```typescript
+// 简化示例，来自 lib/ai/credits.ts
+await db.insert(creditBatch).values({
+  id: nanoid(),
+  userId,
+  originalAmount: credits,
+  remaining: credits,                  // 消耗时递减
+  source: "subscription_grant",        // register_gift | purchase | subscription_grant
+  expiresAt: addDays(new Date(), 30),  // 订阅积分 30 天过期
+});
+```
+
+## FIFO 消耗机制
+
+用户发起 AI 请求时，系统从**最老的未过期批次**开始扣减积分：
+
+```typescript
+// 按创建时间排序，先扣最旧的
+const batches = await db
+  .select()
+  .from(creditBatch)
+  .where(
+    and(
+      eq(creditBatch.userId, userId),
+      gt(creditBatch.remaining, 0),
+      or(isNull(creditBatch.expiresAt), gt(creditBatch.expiresAt, new Date()))
+    )
+  )
+  .orderBy(asc(creditBatch.createdAt)); // FIFO：最旧优先
+```
+
+这样购买的永久积分会被保护——只有在订阅积分耗尽后，才会消耗购买积分。
+
+## 模型积分单价
+
+不同 AI 模型成本不同。在 `site.config.ts` 里配置每条消息的积分消耗：
+
+```typescript
+creditsPerMessage: {
+  "gpt-4o": 10,
+  "gpt-4o-mini": 1,
+  "claude-3-5-sonnet-20241022": 10,
+  "gemini-1.5-pro": 5,
+  "deepseek-chat": 1,
+}
+```
+
+用户发送消息前，API 会先检查积分是否足够：
+
+```typescript
+const creditCost = siteConfig.ai.creditsPerMessage[model] ?? 1;
+const balance = await getBalance(userId);
+
+if (balance < creditCost) {
+  return NextResponse.json({ error: "积分不足" }, { status: 402 });
+}
+```
+
+## 交易日志
+
+每次积分变动——不管是收入还是支出——都会记录在 `creditTransaction`：
+
+| 字段 | 说明 |
+|------|------|
+| `type` | `register_gift`、`purchase`、`subscription_grant`、`ai_usage` |
+| `amount` | 正数为收入，负数为支出 |
+| `balance` | 操作时的余额快照 |
+| `batchId` | 本次扣减来自哪个批次 |
+
+管理后台可以基于这张表提供完整审计记录，用户也能清楚看到每笔积分的去向。
+
+## 过期清理
+
+每天零点，Vercel Cron 触发一个清理任务，扫描并标记所有过期批次：
+
+```bash
+# Vercel Cron，每天 00:00 UTC 触发
+GET /api/cron/expire-credits
+```
+
+过期批次的 `remaining` 被清零，`creditAccount.balance` 同步更新，始终保持一致。
+
+## 扩展新来源
+
+如果你想加新的积分来源（推荐奖励、兑换码），只需插入一条新 `creditBatch`，设置对应的 `source` 和可选的 `expiresAt`，其余系统自动处理。
+
+> **提示**：从管理后台给用户手动发放积分，点击用户详情页的「发放积分」按钮即可——系统会创建一个永不过期的批次。

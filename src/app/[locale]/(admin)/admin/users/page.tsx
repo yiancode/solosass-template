@@ -73,11 +73,11 @@ export default async function AdminUsersPage({
             type="text"
             name="q"
             defaultValue={searchQuery}
-            placeholder="Search by name or email..."
+            placeholder={t("searchPlaceholder")}
             className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <Button type="submit" size="sm">
-            Search
+            {t("search")}
           </Button>
         </div>
       </form>
@@ -97,10 +97,10 @@ export default async function AdminUsersPage({
             {users.map((u) => (
               <tr key={u.id} className="border-t hover:bg-muted/20">
                 <td className="px-4 py-3">
-                  <div>
-                    <p className="font-medium">{u.name}</p>
+                  <Link href={`/admin/users/${u.id}`} className="group">
+                    <p className="font-medium group-hover:underline">{u.name}</p>
                     <p className="text-xs text-muted-foreground">{u.email}</p>
-                  </div>
+                  </Link>
                 </td>
                 <td className="px-4 py-3">
                   <Badge variant={u.role === "admin" ? "default" : "secondary"}>{u.role}</Badge>
@@ -132,19 +132,19 @@ export default async function AdminUsersPage({
               <Link
                 href={`/admin/users?page=${currentPage - 1}${searchQuery ? `&q=${searchQuery}` : ""}`}
               >
-                ← Previous
+                {t("previous")}
               </Link>
             </Button>
           )}
           <span className="text-sm text-muted-foreground">
-            Page {currentPage} of {totalPages}
+            {t("pageOf", { page: currentPage, total: totalPages })}
           </span>
           {currentPage < totalPages && (
             <Button variant="outline" size="sm" asChild>
               <Link
                 href={`/admin/users?page=${currentPage + 1}${searchQuery ? `&q=${searchQuery}` : ""}`}
               >
-                Next →
+                {t("next")}
               </Link>
             </Button>
           )}

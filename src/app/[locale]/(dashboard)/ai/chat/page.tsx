@@ -7,15 +7,18 @@ import { auth } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "AI Chat" };
 
-export default async function ChatPage() {
+interface ChatPageProps {
+  searchParams: Promise<{ id?: string }>;
+}
+
+export default async function ChatPage({ searchParams }: ChatPageProps) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/sign-in");
 
+  const { id } = await searchParams;
   const balance = await getBalance(session.user.id);
 
   return (
-    <div className="flex flex-col h-screen">
-      <ChatInterface initialBalance={balance} />
-    </div>
+    <ChatInterface initialBalance={balance} initialChatId={id ?? null} />
   );
 }

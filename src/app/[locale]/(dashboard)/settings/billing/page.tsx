@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { BillingActions } from "@/components/billing/billing-actions";
@@ -16,6 +17,7 @@ import { auth } from "@/lib/auth";
 export const metadata: Metadata = { title: "Billing" };
 
 export default async function BillingPage() {
+  const t = await getTranslations("billing");
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/sign-in");
 
@@ -41,24 +43,32 @@ export default async function BillingPage() {
   return (
     <div className="p-6 max-w-3xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Billing</h1>
-        <p className="text-muted-foreground mt-1">Manage your subscription and credits</p>
+        <h1 className="text-2xl font-bold">{t("title")}</h1>
+        <p className="text-muted-foreground mt-1">{t("subtitle")}</p>
       </div>
 
       {/* Current Plan */}
       <Card>
         <CardHeader>
-          <CardTitle>Current Plan</CardTitle>
+          <CardTitle>{t("currentPlan")}</CardTitle>
           <CardDescription>
             {activeSub
-              ? `Your subscription renews on ${activeSub.currentPeriodEnd ? format(activeSub.currentPeriodEnd, "MMM d, yyyy") : "N/A"}`
-              : "You're on the free plan"}
+              ? t("renewsOn", {
+                  date: activeSub.currentPeriodEnd
+                    ? format(activeSub.currentPeriodEnd, "MMM d, yyyy")
+                    : "N/A",
+                })
+              : t("freePlan")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="font-semibold capitalize">{activeSub?.planId || "Free"} Plan</p>
+              <p className="font-semibold capitalize">
+                {activeSub
+                  ? t("planLabel", { plan: activeSub.planId })
+                  : t("freePlanLabel")}
+              </p>
               {activeSub && (
                 <Badge variant={activeSub.status === "active" ? "default" : "secondary"}>
                   {activeSub.status}
@@ -79,20 +89,21 @@ export default async function BillingPage() {
       {/* Credits */}
       <Card>
         <CardHeader>
-          <CardTitle>Credits</CardTitle>
+          <CardTitle>{t("creditPacks")}</CardTitle>
           <CardDescription>
-            Current balance:{" "}
-            <span className="font-semibold">{creditAcc?.balance ?? 0} credits</span>
+            {t("currentBalance", { count: creditAcc?.balance ?? 0 })}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {siteConfig.creditPacks.map((pack) => (
               <div key={pack.key} className="rounded-lg border p-4">
-                <p className="font-semibold">{pack.credits.toLocaleString()} credits</p>
+                <p className="font-semibold">
+                  {pack.credits.toLocaleString()} {t("credits")}
+                </p>
                 <p className="text-2xl font-bold mt-1">${pack.price}</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Expires in {pack.expiryDays} days
+                  {t("expiresIn", { days: pack.expiryDays })}
                 </p>
                 <BillingActions packKey={pack.key} type="credits" className="w-full mt-3" />
               </div>
@@ -101,12 +112,12 @@ export default async function BillingPage() {
         </CardContent>
       </Card>
 
-      {/* Subscription Plans */}
+      {/* Subscription Plans (only show if no active subscription) */}
       {!activeSub && (
         <Card>
           <CardHeader>
-            <CardTitle>Upgrade Plan</CardTitle>
-            <CardDescription>Get more credits and features</CardDescription>
+            <CardTitle>{t("upgradeTitle")}</CardTitle>
+            <CardDescription>{t("upgradeSubtitle")}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -117,10 +128,12 @@ export default async function BillingPage() {
                     <p className="font-semibold">{plan.name}</p>
                     <p className="text-2xl font-bold mt-1">
                       ${plan.monthlyPrice}
-                      <span className="text-sm font-normal text-muted-foreground">/mo</span>
+                      <span className="text-sm font-normal text-muted-foreground">
+                        {t("perMonth")}
+                      </span>
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {plan.credits.toLocaleString()} credits/month
+                      {t("creditsPerMonth", { count: plan.credits })}
                     </p>
                     <BillingActions
                       planKey={plan.key}
@@ -139,7 +152,7 @@ export default async function BillingPage() {
       {recentTransactions.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Transaction History</CardTitle>
+            <CardTitle>{t("transactionHistory")}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
@@ -160,7 +173,7 @@ export default async function BillingPage() {
                     }
                   >
                     {tx.amount > 0 ? "+" : ""}
-                    {tx.amount} credits
+                    {tx.amount} {t("credits")}
                   </div>
                 </div>
               ))}

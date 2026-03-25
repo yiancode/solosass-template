@@ -1,0 +1,153 @@
+---
+title: "Deploying to Production: Vercel, Neon & Stripe Setup"
+description: "Step-by-step guide to deploying your SoloSaaS application to production with Vercel, Neon PostgreSQL, and Stripe webhooks."
+date: 2025-02-10
+published: true
+category: "Tutorial"
+tags: ["deployment", "vercel", "stripe", "production"]
+author: "SoloSaaS"
+---
+
+Getting your SaaS from `localhost:3000` to a real URL with payments working correctly involves a few moving pieces. This guide walks through the full production setup.
+
+## Prerequisites
+
+Before deploying, make sure you have accounts at:
+
+- [Vercel](https://vercel.com) (hosting)
+- [Neon](https://neon.tech) (serverless PostgreSQL)
+- [Stripe](https://stripe.com) (payments)
+- [Resend](https://resend.com) (email)
+- [Cloudflare R2](https://cloudflare.com) (file storage, optional)
+
+## Step 1: Set Up Neon Database
+
+Neon gives you a serverless PostgreSQL database that scales to zero when idle — perfect for early-stage SaaS.
+
+1. Create a new project in the Neon dashboard
+2. Copy the connection string (it looks like `postgresql://user:pass@ep-xyz.us-east-1.aws.neon.tech/neondb?sslmode=require`)
+3. Add it as `DATABASE_URL` in your environment variables
+
+Run the schema push to create all tables:
+
+```bash
+DATABASE_URL="your-neon-url" pnpm db:push
+```
+
+## Step 2: Configure Stripe
+
+### Create Products and Prices
+
+In the Stripe dashboard, create a product for each plan:
+
+1. Go to **Products** → **Add product**
+2. Create "Pro Monthly" with a recurring price of $19/month
+3. Create "Pro Yearly" with a recurring price of $190/year
+4. Note the **Price IDs** (they look like `price_1ABC...`)
+
+Add these to your environment:
+
+```env
+STRIPE_PRO_MONTHLY_PRICE_ID="price_1..."
+STRIPE_PRO_YEARLY_PRICE_ID="price_1..."
+STRIPE_CREDITS_500_PRICE_ID="price_1..."
+```
+
+### Set Up Webhooks
+
+1. In Stripe → **Developers** → **Webhooks** → **Add endpoint**
+2. Set the URL to `https://yourdomain.com/api/webhooks/stripe`
+3. Select events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_succeeded`
+4. Copy the **Signing secret** (`whsec_...`)
+
+```env
+STRIPE_SECRET_KEY="sk_live_..."
+STRIPE_WEBHOOK_SECRET="whsec_..."
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..."
+```
+
+## Step 3: Deploy to Vercel
+
+### Import Your Repository
+
+1. Push your code to GitHub
+2. Go to [vercel.com/new](https://vercel.com/new) and import the repository
+3. Vercel auto-detects Next.js — don't change the build settings
+
+### Environment Variables
+
+Add all required environment variables in the Vercel dashboard under **Settings** → **Environment Variables**:
+
+```env
+# Required
+DATABASE_URL="postgresql://..."
+BETTER_AUTH_SECRET="<generate with: openssl rand -base64 32>"
+NEXT_PUBLIC_APP_URL="https://yourdomain.com"
+
+# Auth providers (at least one)
+GITHUB_CLIENT_ID="..."
+GITHUB_CLIENT_SECRET="..."
+
+# AI
+OPENAI_API_KEY="sk-..."
+
+# Payments
+STRIPE_SECRET_KEY="sk_live_..."
+STRIPE_WEBHOOK_SECRET="whsec_..."
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..."
+
+# Email
+RESEND_API_KEY="re_..."
+RESEND_FROM="Your Name <hello@yourdomain.com>"
+```
+
+### Configure Cron Jobs
+
+SoloSaaS includes a daily cron job to expire credits. Add this to `vercel.json`:
+
+```json
+{
+  "crons": [
+    {
+      "path": "/api/cron/expire-credits",
+      "schedule": "0 0 * * *"
+    }
+  ]
+}
+```
+
+## Step 4: Update OAuth Redirect URIs
+
+After deploying, update your OAuth app redirect URIs to point to your production domain:
+
+**GitHub**: Go to GitHub → Settings → Developer settings → OAuth Apps
+- Add `https://yourdomain.com/api/auth/callback/github`
+
+**Google**: Go to Google Cloud Console → APIs & Credentials
+- Add `https://yourdomain.com/api/auth/callback/google`
+
+## Step 5: Verify Everything Works
+
+Run through this checklist before announcing your launch:
+
+- [ ] Landing page loads correctly
+- [ ] Sign up with email works (check spam for verification email)
+- [ ] OAuth login (GitHub/Google) redirects correctly
+- [ ] Dashboard loads after login
+- [ ] AI chat sends and receives messages
+- [ ] Credits are deducted after AI usage
+- [ ] Stripe checkout opens and completes
+- [ ] Webhook delivers (check Stripe dashboard → Webhooks → recent deliveries)
+- [ ] Credits are granted after purchase
+
+## Troubleshooting
+
+**Webhook not receiving events**: Make sure your domain is publicly accessible and the webhook URL is exactly right. Use `stripe listen --forward-to localhost:3000/api/webhooks/stripe` for local testing.
+
+**Database connection errors**: Neon connections can time out when cold. Add `?sslmode=require&connect_timeout=10` to your connection string.
+
+**Auth redirect loops**: Make sure `NEXT_PUBLIC_APP_URL` matches your actual domain exactly (including/excluding trailing slash).
+
+---
+
+Once everything is green, you're live. Time to get your first customer.

@@ -1,0 +1,99 @@
+---
+title: "部署上线"
+description: "使用 Vercel 和 Neon 将 SoloSaaS 应用部署到生产环境。"
+published: true
+section: "Getting Started"
+order: 3
+---
+
+## 部署到 Vercel
+
+最快的部署方式是通过 Vercel：
+
+1. 代码推送到 GitHub
+2. 在 [vercel.com/new](https://vercel.com/new) 导入仓库
+3. 配置环境变量（见下文）
+4. 点击 **Deploy**
+
+Vercel 自动处理 SSR、静态生成、边缘中间件，以及每个 Pull Request 的预览部署。
+
+## 必填环境变量
+
+在 **Vercel** → **Settings** → **Environment Variables** 中添加：
+
+```env
+# 应用
+NEXT_PUBLIC_APP_URL="https://yourdomain.com"
+BETTER_AUTH_SECRET="你的密钥"
+
+# 数据库（推荐 Neon）
+DATABASE_URL="postgresql://..."
+
+# OAuth（至少一个）
+GITHUB_CLIENT_ID="..."
+GITHUB_CLIENT_SECRET="..."
+GOOGLE_CLIENT_ID="..."
+GOOGLE_CLIENT_SECRET="..."
+
+# AI
+OPENAI_API_KEY="sk-..."
+ANTHROPIC_API_KEY="sk-ant-..."
+
+# 支付
+STRIPE_SECRET_KEY="sk_live_..."
+STRIPE_WEBHOOK_SECRET="whsec_..."
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..."
+
+# 邮件
+RESEND_API_KEY="re_..."
+RESEND_FROM="你的名字 <hello@yourdomain.com>"
+```
+
+## 数据库配置
+
+SoloSaaS 通过 Drizzle ORM 使用 PostgreSQL。推荐使用 [Neon](https://neon.tech)，支持 Serverless 和零闲置成本。
+
+设置好 `DATABASE_URL` 后，推送数据库 Schema：
+
+```bash
+pnpm db:push
+```
+
+## Stripe Webhook 配置
+
+支付完成后，Stripe 需要回调你的服务器。在 Stripe 控制台：
+
+1. 进入 **Developers** → **Webhooks** → **Add endpoint**
+2. 填写 `https://yourdomain.com/api/webhooks/stripe`
+3. 勾选事件：`checkout.session.completed`、`customer.subscription.*`、`invoice.payment_succeeded`
+4. 复制签名密钥到 `STRIPE_WEBHOOK_SECRET`
+
+## 定时任务
+
+添加每日 Cron 清理过期的订阅积分：
+
+```json title="vercel.json"
+{
+  "crons": [
+    {
+      "path": "/api/cron/expire-credits",
+      "schedule": "0 0 * * *"
+    }
+  ]
+}
+```
+
+## 自定义域名
+
+在 Vercel → **Settings** → **Domains** 中配置自定义域名，Vercel 自动签发 SSL 证书。
+
+配置后记得更新 `NEXT_PUBLIC_APP_URL`，然后重新部署。
+
+## 上线前检查清单
+
+- [ ] 落地页正常加载
+- [ ] 注册流程正常（检查验证邮件）
+- [ ] OAuth 回调地址已更新为生产域名
+- [ ] Stripe Checkout 可以打开并完成支付
+- [ ] 购买成功后积分正确到账
+- [ ] 管理后台 `/admin` 可以正常访问（需要 admin 角色）

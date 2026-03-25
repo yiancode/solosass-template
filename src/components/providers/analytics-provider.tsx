@@ -1,11 +1,36 @@
 "use client";
 
 import Script from "next/script";
+import { useEffect } from "react";
+import { useSession } from "@/lib/auth/client";
 import { siteConfig } from "@/config/site.config";
 
+/**
+ * Injects analytics scripts (Plausible + PostHog) and handles
+ * PostHog user identification when a session is present.
+ */
 export function AnalyticsProvider() {
   const posthogKey = siteConfig.analytics.posthog;
   const plausibleDomain = siteConfig.analytics.plausible;
+  const { data: session } = useSession();
+
+  // Identify the logged-in user in PostHog
+  useEffect(() => {
+    if (!posthogKey) return;
+    // biome-ignore lint/suspicious/noExplicitAny: PostHog is loaded via script tag
+    const ph = (window as any).posthog;
+    if (!ph) return;
+
+    if (session?.user) {
+      ph.identify(session.user.id, {
+        email: session.user.email,
+        name: session.user.name,
+      });
+    } else {
+      // Reset when logged out
+      ph.reset();
+    }
+  }, [session, posthogKey]);
 
   if (!posthogKey && !plausibleDomain) return null;
 

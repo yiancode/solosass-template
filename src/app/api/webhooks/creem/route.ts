@@ -7,6 +7,8 @@ import { user } from "@/db/schema/auth";
 import { subscription } from "@/db/schema/subscriptions";
 import { addCredits } from "@/lib/ai/credits";
 import { CreemProvider } from "@/lib/payment/creem";
+import { sendPurchaseSuccessEmail, sendSubscriptionCancelledEmail } from "@/mail";
+
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
@@ -47,6 +49,19 @@ export async function POST(request: NextRequest) {
               `Purchased ${pack.credits} credits via Creem`,
               pack.expiryDays
             );
+
+            // Send purchase success email
+            const [userRecord] = await db.select().from(user).where(eq(user.id, userId as string));
+            if (userRecord) {
+              await sendPurchaseSuccessEmail(
+                userRecord.email,
+                userRecord.name || "there",
+                `${pack.credits} Credits Pack`,
+                pack.credits,
+                `$${pack.price.toFixed(2)}`,
+                "one-time"
+              );
+            }
           }
         }
         break;
@@ -106,10 +121,32 @@ export async function POST(request: NextRequest) {
 
       case "subscription.canceled": {
         const { subscription_id } = data as Record<string, unknown>;
+
+        // Fetch before cancel for email
+        const [sub] = await db
+          .select()
+          .from(subscription)
+          .where(eq(subscription.providerId, subscription_id as string));
+
         await db
           .update(subscription)
           .set({ status: "canceled", canceledAt: new Date(), updatedAt: new Date() })
           .where(eq(subscription.providerId, subscription_id as string));
+
+        // Send cancellation email
+        if (sub) {
+          const [userRecord] = await db.select().from(user).where(eq(user.id, sub.userId));
+          if (userRecord) {
+            const plan = siteConfig.plans.find((p) => p.key === sub.planId);
+            const accessUntil = sub.currentPeriodEnd ?? new Date();
+            await sendSubscriptionCancelledEmail(
+              userRecord.email,
+              userRecord.name || "there",
+              plan?.name ?? sub.planId,
+              accessUntil
+            );
+          }
+        }
         break;
       }
     }

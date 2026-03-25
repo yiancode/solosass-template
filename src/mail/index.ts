@@ -1,7 +1,10 @@
 import { Resend } from "resend";
 import { siteConfig } from "@/config/site.config";
+import { PurchaseSuccessEmailTemplate } from "./templates/purchase-success";
 import { ResetPasswordTemplate } from "./templates/reset-password";
+import { SubscriptionCancelledEmailTemplate } from "./templates/subscription-cancelled";
 import { VerifyEmailTemplate } from "./templates/verify-email";
+import { WelcomeEmailTemplate } from "./templates/welcome";
 
 function getResend() {
   return new Resend(process.env.RESEND_API_KEY);
@@ -58,5 +61,103 @@ export async function sendResetPasswordEmail(
   if (error) {
     console.error("[Mail] Failed to send reset password email:", error);
     throw new Error("Failed to send reset password email");
+  }
+}
+
+export async function sendWelcomeEmail(
+  email: string,
+  name: string,
+  credits: number
+): Promise<void> {
+  if (!process.env.RESEND_API_KEY) {
+    console.log("[Mail] RESEND_API_KEY not set, skipping welcome email to", email);
+    return;
+  }
+
+  const { error } = await getResend().emails.send({
+    from: getFrom(),
+    to: email,
+    subject: `Welcome to ${siteConfig.name}! 🎉`,
+    react: WelcomeEmailTemplate({
+      name,
+      siteName: siteConfig.name,
+      siteUrl: siteConfig.url,
+      credits,
+    }),
+  });
+
+  if (error) {
+    console.error("[Mail] Failed to send welcome email:", error);
+    // Non-fatal: don't throw, just log
+  }
+}
+
+export async function sendPurchaseSuccessEmail(
+  email: string,
+  name: string,
+  planName: string,
+  credits: number,
+  amount: string,
+  interval: "monthly" | "yearly" | "one-time" = "one-time"
+): Promise<void> {
+  if (!process.env.RESEND_API_KEY) {
+    console.log("[Mail] RESEND_API_KEY not set, skipping purchase email to", email);
+    return;
+  }
+
+  const { error } = await getResend().emails.send({
+    from: getFrom(),
+    to: email,
+    subject: `Payment confirmed – ${siteConfig.name}`,
+    react: PurchaseSuccessEmailTemplate({
+      name,
+      siteName: siteConfig.name,
+      siteUrl: siteConfig.url,
+      planName,
+      credits,
+      amount,
+      interval,
+    }),
+  });
+
+  if (error) {
+    console.error("[Mail] Failed to send purchase success email:", error);
+    // Non-fatal
+  }
+}
+
+export async function sendSubscriptionCancelledEmail(
+  email: string,
+  name: string,
+  planName: string,
+  accessUntil: Date
+): Promise<void> {
+  if (!process.env.RESEND_API_KEY) {
+    console.log("[Mail] RESEND_API_KEY not set, skipping cancellation email to", email);
+    return;
+  }
+
+  const accessUntilStr = accessUntil.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+
+  const { error } = await getResend().emails.send({
+    from: getFrom(),
+    to: email,
+    subject: `Your ${siteConfig.name} subscription has been cancelled`,
+    react: SubscriptionCancelledEmailTemplate({
+      name,
+      siteName: siteConfig.name,
+      siteUrl: siteConfig.url,
+      planName,
+      accessUntil: accessUntilStr,
+    }),
+  });
+
+  if (error) {
+    console.error("[Mail] Failed to send subscription cancelled email:", error);
+    // Non-fatal
   }
 }

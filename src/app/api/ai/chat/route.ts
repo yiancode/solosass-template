@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { streamText } from "ai";
 import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
@@ -98,6 +99,12 @@ export async function POST(request: NextRequest) {
           completionTokens: usage?.completionTokens || 0,
           creditsUsed: creditsRequired,
         });
+
+        // Update chat updatedAt so it surfaces at top of list
+        await db
+          .update(aiChat)
+          .set({ updatedAt: new Date() })
+          .where(eq(aiChat.id, activeChatId));
 
         // Deduct credits
         await deductCredits(userId, creditsRequired, `AI chat: ${modelId}`);

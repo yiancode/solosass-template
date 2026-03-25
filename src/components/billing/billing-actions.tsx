@@ -19,6 +19,7 @@ interface BillingActionsProps {
   packKey?: string;
   type?: "subscription" | "credits";
   interval?: "monthly" | "yearly";
+  provider?: "stripe" | "creem";
 }
 
 export function BillingActions({
@@ -31,25 +32,27 @@ export function BillingActions({
   packKey,
   type,
   interval = "monthly",
+  provider = "stripe",
 }: BillingActionsProps) {
   const t = useTranslations("billing");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
   const handlePortal = async () => {
     setLoading(true);
     try {
-      const provider = subscriptionProvider || "stripe";
+      const portalProvider = subscriptionProvider || "stripe";
       const res = await fetch("/api/payment/portal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider }),
+        body: JSON.stringify({ provider: portalProvider }),
       });
       if (!res.ok) throw new Error("Failed to open portal");
       const { url } = await res.json();
       router.push(url);
     } catch {
-      toast.error(t("loading"));
+      toast.error(tCommon("error"));
     } finally {
       setLoading(false);
     }
@@ -60,7 +63,7 @@ export function BillingActions({
     try {
       const body: Record<string, string> = {
         type: type ?? "subscription",
-        provider: "stripe",
+        provider,
       };
 
       if (type === "subscription" && planKey) {
@@ -80,7 +83,7 @@ export function BillingActions({
       const { url } = await res.json();
       router.push(url);
     } catch {
-      toast.error(t("loading"));
+      toast.error(tCommon("error"));
     } finally {
       setLoading(false);
     }

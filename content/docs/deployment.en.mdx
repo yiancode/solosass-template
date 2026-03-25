@@ -1,0 +1,99 @@
+---
+title: "Deployment"
+description: "Deploy your SoloSaaS application to production with Vercel and Neon."
+published: true
+section: "Getting Started"
+order: 3
+---
+
+## Deploy to Vercel
+
+The fastest way to deploy is via Vercel:
+
+1. Push your code to a GitHub repository
+2. Import the repo at [vercel.com/new](https://vercel.com/new)
+3. Add your environment variables (see below)
+4. Click **Deploy**
+
+Vercel automatically handles SSR, static generation, edge middleware, and preview deployments for every pull request.
+
+## Required Environment Variables
+
+Set these in **Vercel** → **Settings** → **Environment Variables**:
+
+```env
+# App
+NEXT_PUBLIC_APP_URL="https://yourdomain.com"
+BETTER_AUTH_SECRET="your-secret-key"
+
+# Database (Neon recommended)
+DATABASE_URL="postgresql://..."
+
+# OAuth (at least one required)
+GITHUB_CLIENT_ID="..."
+GITHUB_CLIENT_SECRET="..."
+GOOGLE_CLIENT_ID="..."
+GOOGLE_CLIENT_SECRET="..."
+
+# AI
+OPENAI_API_KEY="sk-..."
+ANTHROPIC_API_KEY="sk-ant-..."
+
+# Payments
+STRIPE_SECRET_KEY="sk_live_..."
+STRIPE_WEBHOOK_SECRET="whsec_..."
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..."
+
+# Email
+RESEND_API_KEY="re_..."
+RESEND_FROM="Your Name <hello@yourdomain.com>"
+```
+
+## Database Setup
+
+SoloSaaS uses PostgreSQL via Drizzle ORM. We recommend [Neon](https://neon.tech) for its serverless, scale-to-zero model.
+
+After setting `DATABASE_URL`, push the schema:
+
+```bash
+pnpm db:push
+```
+
+## Stripe Webhook Configuration
+
+Stripe needs to call your server when payments complete. In the Stripe dashboard:
+
+1. Go to **Developers** → **Webhooks** → **Add endpoint**
+2. Enter `https://yourdomain.com/api/webhooks/stripe`
+3. Select events: `checkout.session.completed`, `customer.subscription.*`, `invoice.payment_succeeded`
+4. Copy the webhook signing secret to `STRIPE_WEBHOOK_SECRET`
+
+## Cron Jobs
+
+Add a daily cron job to expire unused subscription credits:
+
+```json title="vercel.json"
+{
+  "crons": [
+    {
+      "path": "/api/cron/expire-credits",
+      "schedule": "0 0 * * *"
+    }
+  ]
+}
+```
+
+## Custom Domain
+
+In Vercel → **Settings** → **Domains**, add your custom domain. Vercel provisions an SSL certificate automatically.
+
+Make sure to update `NEXT_PUBLIC_APP_URL` to match your custom domain, then redeploy.
+
+## Post-Deployment Checklist
+
+- [ ] Landing page loads
+- [ ] Sign up flow works (check for verification email)
+- [ ] OAuth redirect URIs updated to production domain
+- [ ] Stripe checkout opens and completes
+- [ ] Credits granted after purchase
+- [ ] Admin dashboard accessible at `/admin` (requires admin role)

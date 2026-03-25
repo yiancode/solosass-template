@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
-import { sendResetPasswordEmail, sendVerificationEmail } from "@/mail";
+import { sendResetPasswordEmail, sendVerificationEmail, sendWelcomeEmail } from "@/mail";
 
 export const auth = betterAuth({
   baseURL: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
@@ -109,7 +109,7 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user) => {
-          await onCreateUser(user.id);
+          await onCreateUser(user);
         },
       },
     },
@@ -156,7 +156,7 @@ export const auth = betterAuth({
  * Called after a new user is created.
  * Grants registration credits.
  */
-async function onCreateUser(userId: string) {
+async function onCreateUser(user: { id: string; email: string; name: string }) {
   const credits = siteConfig.auth.newUserCredits;
   if (credits <= 0) return;
 
@@ -169,7 +169,7 @@ async function onCreateUser(userId: string) {
     // Create credit account
     await db.insert(creditAccount).values({
       id: accountId,
-      userId,
+      userId: user.id,
       balance: credits,
       lifetimeEarned: credits,
       lifetimeSpent: 0,
@@ -178,7 +178,7 @@ async function onCreateUser(userId: string) {
     // Create credit batch (no expiry for registration gift)
     await db.insert(creditBatch).values({
       id: batchId,
-      userId,
+      userId: user.id,
       originalAmount: credits,
       remaining: credits,
       source: "register_gift",
@@ -188,7 +188,7 @@ async function onCreateUser(userId: string) {
     // Record transaction
     await db.insert(creditTransaction).values({
       id: txId,
-      userId,
+      userId: user.id,
       type: "register_gift",
       amount: credits,
       balance: credits,
@@ -196,7 +196,10 @@ async function onCreateUser(userId: string) {
       description: "Welcome gift credits",
     });
 
-    console.log(`[Credits] Granted ${credits} credits to new user ${userId}`);
+    console.log(`[Credits] Granted ${credits} credits to new user ${user.id}`);
+
+    // Send welcome email (non-fatal)
+    await sendWelcomeEmail(user.email, user.name || "there", credits);
   } catch (error) {
     console.error("[Credits] Failed to grant registration credits:", error);
   }

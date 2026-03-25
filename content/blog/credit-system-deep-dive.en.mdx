@@ -1,0 +1,124 @@
+---
+title: "Understanding the Credit System: FIFO Batch-Based AI Credits"
+description: "A deep dive into how SoloSaaS manages AI credits with FIFO batch expiry, ensuring fair usage and transparent billing for your users."
+date: 2025-01-15
+published: true
+category: "Deep Dive"
+tags: ["credits", "ai", "billing", "architecture"]
+author: "SoloSaaS"
+---
+
+One of the less-obvious — but critically important — parts of any AI SaaS is how you manage usage credits. Charge too little and margins collapse. Manage credits badly and users get confused, churned, or worse, scammed by exploiting free tiers.
+
+SoloSaaS ships a production-grade credit system out of the box. Here's how it works.
+
+## The Problem with Simple Credit Counters
+
+Most templates just store a single `credits: number` column on the user table. This sounds fine until you need:
+
+- **Expiring credits** — subscription monthly credits should expire if unused
+- **Audit trails** — "why did I lose credits?" requires a transaction log
+- **Multiple sources** — free tier credits, purchased packs, and subscription grants need to be tracked separately
+- **FIFO consumption** — oldest credits should be spent first (fairness)
+
+A single number handles none of this.
+
+## The Batch Architecture
+
+SoloSaaS uses three database tables:
+
+```
+creditAccount  ←  running balance + lifetime stats per user
+creditBatch    ←  individual "packets" of credits with their own expiry
+creditTransaction  ←  log of every debit/credit with balance snapshot
+```
+
+When a user gets credits (registration, purchase, or subscription renewal), a new **batch** is created:
+
+```typescript
+// Simplified example from lib/ai/credits.ts
+await db.insert(creditBatch).values({
+  id: nanoid(),
+  userId,
+  originalAmount: credits,
+  remaining: credits,           // decremented as spent
+  source: "subscription_grant", // register_gift | purchase | subscription_grant
+  expiresAt: addDays(new Date(), 30), // subscription credits expire monthly
+});
+```
+
+## FIFO Consumption
+
+When a user makes an AI request, the system deducts credits from the **oldest non-expired batch first**:
+
+```typescript
+// Fetch unexpired batches ordered by creation date
+const batches = await db
+  .select()
+  .from(creditBatch)
+  .where(
+    and(
+      eq(creditBatch.userId, userId),
+      gt(creditBatch.remaining, 0),
+      or(isNull(creditBatch.expiresAt), gt(creditBatch.expiresAt, new Date()))
+    )
+  )
+  .orderBy(asc(creditBatch.createdAt)); // FIFO: oldest first
+```
+
+This means purchased credits (which never expire) are protected — they're only spent after subscription credits are exhausted.
+
+## Credit Cost by Model
+
+Different AI models have different costs. SoloSaaS lets you configure credit costs per model in `site.config.ts`:
+
+```typescript
+creditsPerMessage: {
+  "gpt-4o": 10,
+  "gpt-4o-mini": 1,
+  "claude-3-5-sonnet-20241022": 10,
+  "gemini-1.5-pro": 5,
+  "deepseek-chat": 1,
+}
+```
+
+When a user sends a message, the API checks if they have enough credits for that model before streaming:
+
+```typescript
+const creditCost = siteConfig.ai.creditsPerMessage[model] ?? 1;
+const balance = await getBalance(userId);
+
+if (balance < creditCost) {
+  return NextResponse.json({ error: "Insufficient credits" }, { status: 402 });
+}
+```
+
+## Transaction Logging
+
+Every credit operation — earn or spend — is recorded in `creditTransaction`:
+
+| Field | Description |
+|-------|-------------|
+| `type` | `register_gift`, `purchase`, `subscription_grant`, `ai_usage` |
+| `amount` | Positive for credits in, negative for credits out |
+| `balance` | Running balance snapshot at time of transaction |
+| `batchId` | Which batch the credits came from (for deductions) |
+
+This gives your admin dashboard a full audit trail, and lets users understand exactly where their credits went.
+
+## Expiry Management
+
+A daily cron job sweeps for expired batches and updates account balances:
+
+```bash
+# Called via Vercel Cron at 00:00 UTC daily
+GET /api/cron/expire-credits
+```
+
+The job marks expired batches as depleted and decrements the account balance accordingly, keeping the `creditAccount.balance` in sync.
+
+## Building on Top of This
+
+If you add new credit sources (referral bonuses, promo codes), just insert a new `creditBatch` with the appropriate `source` and optional `expiresAt`. The rest of the system handles it automatically.
+
+> **Tip**: To give a user manual credits from the admin panel, use the "Grant Credits" button on the user detail page — it creates a new batch with no expiry.

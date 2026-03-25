@@ -7,7 +7,9 @@ import { db } from "@/db";
 import { user } from "@/db/schema/auth";
 import { subscription } from "@/db/schema/subscriptions";
 import { addCredits } from "@/lib/ai/credits";
+import { sendPurchaseSuccessEmail, sendSubscriptionCancelledEmail } from "@/mail";
 import { StripeProvider } from "@/lib/payment/stripe";
+
 
 // Disable body parsing to get raw body for signature verification
 export const config = { api: { bodyParser: false } };
@@ -83,9 +85,24 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
         `Purchased ${pack.credits} credits`,
         pack.expiryDays
       );
+
+      // Send purchase success email
+      const [userRecord] = await db.select().from(user).where(eq(user.id, userId));
+      if (userRecord) {
+        const amountTotal = session.amount_total ? `$${(session.amount_total / 100).toFixed(2)}` : "";
+        await sendPurchaseSuccessEmail(
+          userRecord.email,
+          userRecord.name || "there",
+          pack.credits > 0 ? `${pack.credits} Credits Pack` : (planKey ?? "Credits Pack"),
+          pack.credits,
+          amountTotal,
+          "one-time"
+        );
+      }
     }
   }
 }
+
 
 async function handleSubscriptionUpdate(stripeSubscription: Stripe.Subscription) {
   const userId = stripeSubscription.metadata?.userId;
@@ -136,6 +153,12 @@ async function handleSubscriptionUpdate(stripeSubscription: Stripe.Subscription)
 }
 
 async function handleSubscriptionDeleted(stripeSubscription: Stripe.Subscription) {
+  // Fetch subscription record before cancelling (to get userId + planId)
+  const [sub] = await db
+    .select()
+    .from(subscription)
+    .where(eq(subscription.providerId, stripeSubscription.id));
+
   await db
     .update(subscription)
     .set({
@@ -144,6 +167,21 @@ async function handleSubscriptionDeleted(stripeSubscription: Stripe.Subscription
       updatedAt: new Date(),
     })
     .where(eq(subscription.providerId, stripeSubscription.id));
+
+  // Send cancellation email
+  if (sub) {
+    const [userRecord] = await db.select().from(user).where(eq(user.id, sub.userId));
+    if (userRecord) {
+      const plan = siteConfig.plans.find((p) => p.key === sub.planId);
+      const accessUntil = sub.currentPeriodEnd ?? new Date();
+      await sendSubscriptionCancelledEmail(
+        userRecord.email,
+        userRecord.name || "there",
+        plan?.name ?? sub.planId,
+        accessUntil
+      );
+    }
+  }
 }
 
 async function handleInvoicePaid(invoice: Stripe.Invoice) {
