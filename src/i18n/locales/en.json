@@ -269,7 +269,10 @@
     "aiImage": "AI Image",
     "billing": "Billing",
     "settings": "Settings",
-    "admin": "Admin"
+    "apiKeys": "API Keys",
+    "admin": "Admin",
+    "coupons": "Coupons",
+    "webhooks": "Webhook Logs"
   },
   "blog": {
     "title": "Blog",
@@ -318,5 +321,63 @@
     "terms": "Terms of Service",
     "contact": "Contact",
     "allRightsReserved": "All rights reserved."
+  },
+  "apiKeys": {
+    "title": "API Keys",
+    "subtitle": "Manage API keys for programmatic access.",
+    "create": "Create Key",
+    "createTitle": "Create API Key",
+    "createDesc": "Give your key a descriptive name.",
+    "keyName": "Key Name",
+    "keyNamePlaceholder": "e.g. My App Integration",
+    "generate": "Generate",
+    "cancel": "Cancel",
+    "done": "Done, I've saved it",
+    "copyKey": "Copy your API Key",
+    "copyKeyDesc": "This is the only time you'll see this key. Copy it now and store it safely.",
+    "created": "Created",
+    "lastUsed": "Last used",
+    "neverUsed": "Never used",
+    "empty": "No API keys yet. Create one to get started.",
+    "revoked": "API key revoked",
+    "revokeFailed": "Failed to revoke key",
+    "createFailed": "Failed to create key"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "empty": "No notifications yet.",
+    "markAllRead": "Mark all read"
+  },
+  "coupons": {
+    "title": "Coupon Codes",
+    "subtitle": "Create and manage promotional coupon codes.",
+    "create": "Create Coupon",
+    "createTitle": "Create Coupon Code",
+    "createDesc": "Set the code, credits, and optional usage limits.",
+    "code": "Code",
+    "credits": "Credits",
+    "maxUses": "Max Uses",
+    "expiresAt": "Expires At",
+    "optional": "optional",
+    "cancel": "Cancel",
+    "used": "Used",
+    "expires": "Expires",
+    "empty": "No coupons yet.",
+    "created": "Coupon created",
+    "createFailed": "Failed to create coupon",
+    "deleted": "Coupon deleted",
+    "deleteFailed": "Failed to delete coupon"
+  },
+  "couponRedeem": {
+    "title": "Redeem a Coupon",
+    "placeholder": "Enter coupon code",
+    "redeem": "Redeem",
+    "success": "Coupon redeemed! {credits} credits added.",
+    "failed": "Failed to redeem coupon"
+  },
+  "webhookLogs": {
+    "title": "Webhook Logs",
+    "subtitle": "Audit log of all incoming webhook events.",
+    "empty": "No webhook events recorded yet."
   }
 }

@@ -6,7 +6,9 @@ import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { user } from "@/db/schema/auth";
 import { subscription } from "@/db/schema/subscriptions";
+import { webhookLog } from "@/db/schema/webhooks";
 import { addCredits } from "@/lib/ai/credits";
+import { createNotification } from "@/lib/notifications";
 import { sendPurchaseSuccessEmail, sendSubscriptionCancelledEmail } from "@/mail";
 import { StripeProvider } from "@/lib/payment/stripe";
 
@@ -31,34 +33,59 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
+  let status: "success" | "failed" | "skipped" = "skipped";
+  let errorMessage: string | undefined;
+
   try {
     switch (event.type) {
       case "checkout.session.completed":
         await handleCheckoutComplete(event.data.object as Stripe.Checkout.Session);
+        status = "success";
         break;
 
       case "customer.subscription.created":
       case "customer.subscription.updated":
         await handleSubscriptionUpdate(event.data.object as Stripe.Subscription);
+        status = "success";
         break;
 
       case "customer.subscription.deleted":
         await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
+        status = "success";
         break;
 
       case "invoice.payment_succeeded":
         await handleInvoicePaid(event.data.object as Stripe.Invoice);
+        status = "success";
         break;
 
       default:
         // Ignore unhandled events
+        status = "skipped";
         break;
     }
 
     return NextResponse.json({ received: true });
   } catch (error) {
+    status = "failed";
+    errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`[Stripe Webhook] Error handling ${event.type}:`, error);
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
+  } finally {
+    // Log every stripe event to webhook_log table
+    try {
+      await db.insert(webhookLog).values({
+        id: nanoid(),
+        provider: "stripe",
+        eventType: event.type,
+        eventId: event.id,
+        status,
+        payload: body.length > 8000 ? body.slice(0, 8000) + "..." : body,
+        error: errorMessage ?? null,
+      });
+    } catch (logError) {
+      console.error("[Stripe Webhook] Failed to write log:", logError);
+    }
   }
 }
 
@@ -97,6 +124,14 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
           pack.credits,
           amountTotal,
           "one-time"
+        );
+        // In-app notification
+        await createNotification(
+          userId,
+          "payment_success",
+          "Purchase successful",
+          `${pack.credits} credits have been added to your account.`,
+          { credits: pack.credits, amount: amountTotal }
         );
       }
     }

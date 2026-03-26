@@ -5,7 +5,9 @@ import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { user } from "@/db/schema/auth";
 import { subscription } from "@/db/schema/subscriptions";
+import { webhookLog } from "@/db/schema/webhooks";
 import { addCredits } from "@/lib/ai/credits";
+import { createNotification } from "@/lib/notifications";
 import { CreemProvider } from "@/lib/payment/creem";
 import { sendPurchaseSuccessEmail, sendSubscriptionCancelledEmail } from "@/mail";
 
@@ -60,6 +62,13 @@ export async function POST(request: NextRequest) {
                 pack.credits,
                 `$${pack.price.toFixed(2)}`,
                 "one-time"
+              );
+              await createNotification(
+                userId as string,
+                "payment_success",
+                "Purchase successful",
+                `${pack.credits} credits have been added to your account.`,
+                { credits: pack.credits }
               );
             }
           }
@@ -154,6 +163,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error("[Creem Webhook] Error:", error);
+    // Log failure
+    try {
+      await db.insert(webhookLog).values({
+        id: nanoid(),
+        provider: "creem",
+        eventType: event?.type ?? "unknown",
+        eventId: `creem-${Date.now()}`,
+        status: "failed",
+        payload: body.length > 8000 ? body.slice(0, 8000) + "..." : body,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } catch {}
     return NextResponse.json({ error: "Processing failed" }, { status: 500 });
   }
 }

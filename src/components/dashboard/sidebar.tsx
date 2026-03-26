@@ -3,11 +3,14 @@
 import {
   CreditCard,
   ImageIcon,
+  Key,
   LayoutDashboard,
   Menu,
   MessageSquare,
   Settings,
   Shield,
+  Ticket,
+  Webhook,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -15,6 +18,7 @@ import { usePathname as useNextPathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { NotificationBell } from "@/components/dashboard/notification-bell";
 import { siteConfig } from "@/config/site.config";
 import { cn } from "@/lib/utils";
 
@@ -28,8 +32,13 @@ const getNavItems = (isAdmin: boolean, t: (key: string) => string) => [
   { href: "/ai/chat", label: t("aiChat"), icon: MessageSquare, exact: false },
   { href: "/ai/image", label: t("aiImage"), icon: ImageIcon, exact: false },
   { href: "/settings/billing", label: t("billing"), icon: CreditCard, exact: true },
+  { href: "/settings/api-keys", label: t("apiKeys"), icon: Key, exact: true },
   { href: "/settings", label: t("settings"), icon: Settings, exact: true },
-  ...(isAdmin ? [{ href: "/admin", label: t("admin"), icon: Shield, exact: false }] : []),
+  ...(isAdmin ? [
+    { href: "/admin", label: t("admin"), icon: Shield, exact: true },
+    { href: "/admin/coupons", label: t("coupons"), icon: Ticket, exact: true },
+    { href: "/admin/webhooks", label: t("webhooks"), icon: Webhook, exact: true },
+  ] : []),
 ];
 
 function NavLinks({
@@ -81,9 +90,12 @@ export function DashboardSidebar({ userEmail, isAdmin }: SidebarProps) {
         <Link href="/" className="font-bold text-lg">
           {siteConfig.name}
         </Link>
-        <Button variant="ghost" size="icon" onClick={() => setMobileOpen(true)}>
-          <Menu className="h-5 w-5" />
-        </Button>
+        <div className="flex items-center gap-1">
+          <NotificationBell />
+          <Button variant="ghost" size="icon" onClick={() => setMobileOpen(true)}>
+            <Menu className="h-5 w-5" />
+          </Button>
+        </div>
       </div>
 
       {/* Mobile drawer */}
@@ -120,10 +132,11 @@ export function DashboardSidebar({ userEmail, isAdmin }: SidebarProps) {
 
       {/* Desktop sidebar */}
       <aside className="hidden md:flex w-56 flex-col border-r bg-muted/20 flex-shrink-0">
-        <div className="flex h-14 items-center border-b px-6">
+        <div className="flex h-14 items-center justify-between border-b px-4">
           <Link href="/" className="font-bold text-lg">
             {siteConfig.name}
           </Link>
+          <NotificationBell />
         </div>
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           <NavLinks items={navItems} pathname={pathname} />

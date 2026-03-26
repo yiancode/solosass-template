@@ -269,7 +269,10 @@
     "aiImage": "AI 绘图",
     "billing": "账单",
     "settings": "设置",
-    "admin": "管理后台"
+    "apiKeys": "API 密钥",
+    "admin": "管理后台",
+    "coupons": "优惠码",
+    "webhooks": "Webhook 日志"
   },
   "blog": {
     "title": "博客",
@@ -318,5 +321,63 @@
     "terms": "服务条款",
     "contact": "联系我们",
     "allRightsReserved": "保留所有权利。"
+  },
+  "apiKeys": {
+    "title": "API 密钥",
+    "subtitle": "管理用于程序访问的 API 密钥。",
+    "create": "创建密钥",
+    "createTitle": "创建 API 密钥",
+    "createDesc": "为你的密钥起一个描述性名称。",
+    "keyName": "密钥名称",
+    "keyNamePlaceholder": "例如：我的应用集成",
+    "generate": "生成",
+    "cancel": "取消",
+    "done": "完成，已保存",
+    "copyKey": "复制 API 密钥",
+    "copyKeyDesc": "这是你唯一一次看到此密钥。请立即复制并妥善保存。",
+    "created": "创建于",
+    "lastUsed": "上次使用",
+    "neverUsed": "从未使用",
+    "empty": "暂无 API 密钥。立即创建一个！",
+    "revoked": "API 密钥已撤销",
+    "revokeFailed": "撤销失败",
+    "createFailed": "创建失败"
+  },
+  "notifications": {
+    "title": "通知",
+    "empty": "暂无通知。",
+    "markAllRead": "全部标记已读"
+  },
+  "coupons": {
+    "title": "优惠码",
+    "subtitle": "创建和管理推广优惠码。",
+    "create": "创建优惠码",
+    "createTitle": "创建优惠码",
+    "createDesc": "设置优惠码、积分及可选的使用限制。",
+    "code": "优惠码",
+    "credits": "积分",
+    "maxUses": "最大使用次数",
+    "expiresAt": "过期时间",
+    "optional": "可选",
+    "cancel": "取消",
+    "used": "已使用",
+    "expires": "过期于",
+    "empty": "暂无优惠码。",
+    "created": "优惠码已创建",
+    "createFailed": "创建失败",
+    "deleted": "优惠码已删除",
+    "deleteFailed": "删除失败"
+  },
+  "couponRedeem": {
+    "title": "兑换优惠码",
+    "placeholder": "输入优惠码",
+    "redeem": "兑换",
+    "success": "兑换成功！已添加 {credits} 积分。",
+    "failed": "兑换失败"
+  },
+  "webhookLogs": {
+    "title": "Webhook 日志",
+    "subtitle": "所有 Webhook 事件的审计日志。",
+    "empty": "暂无 Webhook 事件记录。"
   }
 }
