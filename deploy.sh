@@ -2,167 +2,133 @@
 # =============================================================================
 # SoloSaaS Production Deployment Script
 # Target: solo.ai80.vip (106.53.117.99)
-# Directory: /www/wwwroot/solo.ai80.vip
+# Strategy: Build on server using Node.js v22 + pnpm
 # =============================================================================
 
 set -e
-export COPYFILE_DISABLE=1
 
-# Configuration
 SERVER_USER="root"
 SERVER_IP="106.53.117.99"
 SERVER_DIR="/www/wwwroot/solo.ai80.vip"
 APP_NAME="solosass"
+REPO_URL="https://github.com/yiancode/solosass-template.git"
 
 echo "🚀 SoloSaaS Production Deployment"
 echo "=================================="
 echo "Target: ${SERVER_USER}@${SERVER_IP}:${SERVER_DIR}"
+echo "Strategy: Server-side build (Node.js v22)"
 echo ""
 
-# Step 1: Build locally
-echo "📦 Step 1: Building project locally..."
-pnpm install --frozen-lockfile
-pnpm build
-
-echo "✅ Build completed successfully"
-echo ""
-
-# Step 2: Prepare standalone package
-echo "📋 Step 2: Preparing deployment package..."
-
-DEPLOY_DIR="/tmp/solosass-deploy"
-rm -rf "$DEPLOY_DIR"
-mkdir -p "$DEPLOY_DIR"
-
-# Copy standalone build (contains server.js + minimal node_modules)
-# Use archive mode so PNPM symlinks remain intact.
-cp -a .next/standalone/. "$DEPLOY_DIR/"
-
-# Copy static assets (not included in standalone)
-mkdir -p "$DEPLOY_DIR/.next/static"
-cp -a .next/static/. "$DEPLOY_DIR/.next/static/"
-
-# Copy public directory
-if [ -d "public" ]; then
-  mkdir -p "$DEPLOY_DIR/public"
-  cp -a public/. "$DEPLOY_DIR/public/"
-fi
-
-# Copy velite content output
-if [ -d ".velite" ]; then
-  mkdir -p "$DEPLOY_DIR/.velite"
-  cp -a .velite/. "$DEPLOY_DIR/.velite/"
-fi
-
-# Copy ecosystem config
-cp ecosystem.config.js "$DEPLOY_DIR/"
-
-echo "✅ Deployment package ready ($(du -sh $DEPLOY_DIR | cut -f1))"
-echo ""
-
-# Step 3: Upload to server
-echo "📤 Step 3: Uploading to server..."
-
-# Create deployment archive
-cd /tmp
-tar -czf solosass-deploy.tar.gz -C solosass-deploy .
-ARCHIVE_SIZE=$(du -sh solosass-deploy.tar.gz | cut -f1)
-echo "   Archive size: ${ARCHIVE_SIZE}"
-cd - > /dev/null
-
-# Upload archive
-scp /tmp/solosass-deploy.tar.gz "${SERVER_USER}@${SERVER_IP}:/tmp/"
-
-echo "✅ Upload completed"
-echo ""
-
-# Step 4: Deploy on server
-echo "🔧 Step 4: Deploying on server..."
-
-ssh "${SERVER_USER}@${SERVER_IP}" << 'REMOTE_SCRIPT'
+ssh "${SERVER_USER}@${SERVER_IP}" bash << 'REMOTE_SCRIPT'
 set -e
 
 SERVER_DIR="/www/wwwroot/solo.ai80.vip"
 APP_NAME="solosass"
+REPO_URL="https://github.com/yiancode/solosass-template.git"
 
-# Resolve PM2 binary on BT Panel / standard Node installs.
-PM2_BIN="$(command -v pm2 || true)"
-if [ -z "$PM2_BIN" ] && [ -x "/www/server/nodejs/v22.18.0/bin/pm2" ]; then
-  PM2_BIN="/www/server/nodejs/v22.18.0/bin/pm2"
-fi
+# Fixed binary paths on this server
+NODE_BIN="/www/server/nodejs/v22.18.0/bin/node"
+PNPM_BIN="/www/server/nodejs/v22.18.0/bin/pnpm"
+PM2_BIN="/www/server/nodejs/v22.18.0/bin/pm2"
+export PATH="/www/server/nodejs/v22.18.0/bin:$PATH"
 
-# Ensure PM2 is installed
-if [ -z "$PM2_BIN" ]; then
-  echo "  📥 Installing PM2..."
-  npm install -g pm2
-  PM2_BIN="$(command -v pm2 || true)"
-fi
+echo "  📍 node: $($NODE_BIN --version)"
+echo "  📍 pnpm: $($PNPM_BIN --version)"
 
-# Create logs directory
-mkdir -p "${SERVER_DIR}/logs"
-
-# Stop existing PM2 process
-"$PM2_BIN" stop $APP_NAME 2>/dev/null || true
-"$PM2_BIN" delete $APP_NAME 2>/dev/null || true
-
-# Backup .env.local if exists
-if [ -f "$SERVER_DIR/.env.local" ]; then
-  cp "$SERVER_DIR/.env.local" /tmp/.env.local.bak
-  echo "  📁 Backed up .env.local"
-fi
-
-# Clean old deployment (preserve .env.local and logs)
-cd "$SERVER_DIR"
-find . -maxdepth 1 ! -name '.env.local' ! -name '.env' ! -name '.user.ini' ! -name 'logs' ! -name '.' -exec rm -rf {} + 2>/dev/null || true
-
-# Extract new deployment
-tar -xzf /tmp/solosass-deploy.tar.gz -C "$SERVER_DIR"
-rm -f /tmp/solosass-deploy.tar.gz
-
-# Restore .env.local if it was backed up
-if [ -f /tmp/.env.local.bak ] && [ ! -f "$SERVER_DIR/.env.local" ]; then
-  mv /tmp/.env.local.bak "$SERVER_DIR/.env.local"
-  echo "  📁 Restored .env.local"
-fi
-
-# Set permissions for deploy-managed files only.
-find "$SERVER_DIR" -maxdepth 1 \
-  \( -name '.next' -o -name '.velite' -o -name 'node_modules' -o -name 'public' -o -name 'server.js' -o -name 'package.json' -o -name 'ecosystem.config.js' \) \
-  -exec chown -R www:www {} + 2>/dev/null || echo "  ⚠️  Some files could not be chowned; continuing"
-
-# Start with PM2
-cd "$SERVER_DIR"
-"$PM2_BIN" start ecosystem.config.js
-"$PM2_BIN" save
-
-# Setup PM2 startup on boot
-"$PM2_BIN" startup 2>/dev/null || true
+SRC_DIR="/tmp/solosass-src"
 
 echo ""
-echo "✅ Deployment completed!"
-echo ""
-
-# Show status
-"$PM2_BIN" status
-echo ""
-
-# Test if app responds
-sleep 3
-if curl -s -o /dev/null -w "%{http_code}" http://localhost:3000 | grep -q "200\|301\|302"; then
-  echo "✅ Application is responding on port 3000"
+echo "📥 Step 1: Pulling latest code..."
+if [ -d "$SRC_DIR/.git" ]; then
+  cd "$SRC_DIR"
+  git fetch origin main
+  git reset --hard origin/main
 else
-  echo "⚠️  Application may still be starting up. Check: pm2 logs solosass"
+  rm -rf "$SRC_DIR"
+  git clone --depth=1 "$REPO_URL" "$SRC_DIR"
+  cd "$SRC_DIR"
 fi
+echo "  ✅ Code up to date ($(git rev-parse --short HEAD))"
+
+# Copy .env.local from live dir
+if [ -f "$SERVER_DIR/.env.local" ]; then
+  cp "$SERVER_DIR/.env.local" "$SRC_DIR/.env.local"
+  echo "  ✅ Copied .env.local"
+else
+  echo "  ⚠️  No .env.local found — ensure it exists for first deploy"
+fi
+
+echo ""
+echo "📦 Step 2: Installing dependencies..."
+cd "$SRC_DIR"
+$PNPM_BIN install --frozen-lockfile
+echo "  ✅ Dependencies installed"
+
+echo ""
+echo "🗄️  Step 3: Pushing DB schema..."
+$PNPM_BIN db:push && echo "  ✅ DB schema updated" || echo "  ⚠️  db:push failed (check DATABASE_URL)"
+
+echo ""
+echo "🔨 Step 4: Building application..."
+$PNPM_BIN build
+echo "  ✅ Build completed"
+
+echo ""
+echo "🔧 Step 5: Deploying to live directory..."
+
+# Backup .env.local
+[ -f "$SERVER_DIR/.env.local" ] && cp "$SERVER_DIR/.env.local" /tmp/.env.local.bak
+
+# Clear live dir (preserve .env.local, logs, .user.ini)
+mkdir -p "$SERVER_DIR/logs"
+cd "$SERVER_DIR"
+find . -maxdepth 1 \
+  ! -name '.env.local' ! -name '.env' ! -name '.user.ini' ! -name 'logs' ! -name '.' \
+  -exec rm -rf {} + 2>/dev/null || true
+
+# Deploy standalone output
+cp -a "$SRC_DIR/.next/standalone/." "$SERVER_DIR/"
+mkdir -p "$SERVER_DIR/.next/static"
+cp -a "$SRC_DIR/.next/static/." "$SERVER_DIR/.next/static/"
+[ -d "$SRC_DIR/public" ] && cp -a "$SRC_DIR/public/." "$SERVER_DIR/public/"
+[ -d "$SRC_DIR/.velite" ] && { mkdir -p "$SERVER_DIR/.velite"; cp -a "$SRC_DIR/.velite/." "$SERVER_DIR/.velite/"; }
+cp "$SRC_DIR/ecosystem.config.js" "$SERVER_DIR/"
+
+# Restore .env.local
+[ -f /tmp/.env.local.bak ] && mv /tmp/.env.local.bak "$SERVER_DIR/.env.local"
+
+chown -R www:www "$SERVER_DIR" 2>/dev/null || true
+echo "  ✅ Files deployed"
+
+echo ""
+echo "🚦 Step 6: Restarting PM2..."
+cd "$SERVER_DIR"
+$PM2_BIN stop $APP_NAME 2>/dev/null || true
+$PM2_BIN delete $APP_NAME 2>/dev/null || true
+$PM2_BIN start ecosystem.config.js
+$PM2_BIN save
+$PM2_BIN startup 2>/dev/null || true
+echo ""
+$PM2_BIN status
+
+sleep 3
+HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000)
+if echo "$HTTP_CODE" | grep -q "200\|301\|302"; then
+  echo "✅ App is responding on port 3000 (HTTP $HTTP_CODE)"
+else
+  echo "⚠️  HTTP $HTTP_CODE — app may still be starting. Run: pm2 logs solosass"
+fi
+
+# Cleanup
+rm -rf "$SRC_DIR"
+echo ""
+echo "🎉 Deployment complete!"
 REMOTE_SCRIPT
 
 echo ""
-echo "🎉 Deployment to solo.ai80.vip completed successfully!"
-echo "   Visit: https://solo.ai80.vip"
+echo "🎉 Done! Visit: https://solo.ai80.vip"
 echo ""
 echo "📝 Useful commands (run on server):"
 echo "   pm2 logs solosass    - View logs"
 echo "   pm2 restart solosass - Restart app"
 echo "   pm2 status           - Check status"
-
-# Cleanup
-rm -rf /tmp/solosass-deploy /tmp/solosass-deploy.tar.gz
