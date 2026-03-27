@@ -1,7 +1,8 @@
-import { and, asc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db } from "@/db";
 import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
+import { planBatchDeductions } from "./credit-batch-planner";
 
 /**
  * Deduct credits from a user's account using FIFO batch ordering.
@@ -18,11 +19,25 @@ export async function deductCredits(
   if (amount <= 0) return;
 
   await db.transaction(async (tx) => {
-    // 1. Check current balance
-    const [account] = await tx.select().from(creditAccount).where(eq(creditAccount.userId, userId));
+    // 1. Atomically reserve credits on account row to avoid concurrent overspending.
+    const [updatedAccount] = await tx
+      .update(creditAccount)
+      .set({
+        balance: sql`${creditAccount.balance} - ${amount}`,
+        lifetimeSpent: sql`${creditAccount.lifetimeSpent} + ${amount}`,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(creditAccount.userId, userId), gte(creditAccount.balance, amount)))
+      .returning({
+        balance: creditAccount.balance,
+      });
 
-    if (!account || account.balance < amount) {
-      throw new Error(`Insufficient credits: balance ${account?.balance ?? 0}, required ${amount}`);
+    if (!updatedAccount) {
+      const [current] = await tx
+        .select({ balance: creditAccount.balance })
+        .from(creditAccount)
+        .where(eq(creditAccount.userId, userId));
+      throw new Error(`Insufficient credits: balance ${current?.balance ?? 0}, required ${amount}`);
     }
 
     // 2. FIFO: Get batches ordered by (expiresAt ASC NULLS LAST, createdAt ASC)
@@ -39,41 +54,28 @@ export async function deductCredits(
       .orderBy(asc(creditBatch.expiresAt), asc(creditBatch.createdAt));
 
     // 3. Consume batches
-    let remaining = amount;
-    for (const batch of batches) {
-      if (remaining <= 0) break;
-
-      const deduct = Math.min(batch.remaining, remaining);
-      remaining -= deduct;
-
-      await tx
+    const deductionPlan = planBatchDeductions(batches, amount);
+    for (const item of deductionPlan) {
+      const updated = await tx
         .update(creditBatch)
-        .set({ remaining: batch.remaining - deduct })
-        .where(eq(creditBatch.id, batch.id));
+        .set({
+          remaining: sql`${creditBatch.remaining} - ${item.amount}`,
+        })
+        .where(and(eq(creditBatch.id, item.batchId), gte(creditBatch.remaining, item.amount)))
+        .returning({ id: creditBatch.id });
+
+      if (updated.length === 0) {
+        throw new Error("Concurrent credit update detected, please retry");
+      }
     }
 
-    if (remaining > 0) {
-      throw new Error("Insufficient credits in batches (data inconsistency)");
-    }
-
-    // 4. Update account balance
-    const newBalance = account.balance - amount;
-    await tx
-      .update(creditAccount)
-      .set({
-        balance: newBalance,
-        lifetimeSpent: account.lifetimeSpent + amount,
-        updatedAt: new Date(),
-      })
-      .where(eq(creditAccount.userId, userId));
-
-    // 5. Record transaction
+    // 3. Record transaction
     await tx.insert(creditTransaction).values({
       id: nanoid(),
       userId,
       type: "ai_usage",
       amount: -amount,
-      balance: newBalance,
+      balance: updatedAccount.balance,
       description,
     });
   });
@@ -107,58 +109,37 @@ export async function addCredits(
       expiresAt,
     });
 
-    // Update or create account
-    const [existing] = await tx
-      .select()
-      .from(creditAccount)
-      .where(eq(creditAccount.userId, userId));
-
-    if (existing) {
-      const newBalance = existing.balance + amount;
-      await tx
-        .update(creditAccount)
-        .set({
-          balance: newBalance,
-          lifetimeEarned: existing.lifetimeEarned + amount,
-          updatedAt: new Date(),
-        })
-        .where(eq(creditAccount.userId, userId));
-
-      await tx.insert(creditTransaction).values({
-        id: nanoid(),
-        userId,
-        type:
-          source === "purchase"
-            ? "purchase"
-            : source === "subscription_grant"
-              ? "subscription_grant"
-              : source === "admin_adjust"
-                ? "admin_adjust"
-                : "register_gift",
-        amount,
-        balance: newBalance,
-        batchId,
-        description,
-      });
-    } else {
-      await tx.insert(creditAccount).values({
+    // Update or create account atomically to avoid races.
+    const [account] = await tx
+      .insert(creditAccount)
+      .values({
         id: nanoid(),
         userId,
         balance: amount,
         lifetimeEarned: amount,
         lifetimeSpent: 0,
+      })
+      .onConflictDoUpdate({
+        target: creditAccount.userId,
+        set: {
+          balance: sql`${creditAccount.balance} + ${amount}`,
+          lifetimeEarned: sql`${creditAccount.lifetimeEarned} + ${amount}`,
+          updatedAt: new Date(),
+        },
+      })
+      .returning({
+        balance: creditAccount.balance,
       });
 
-      await tx.insert(creditTransaction).values({
-        id: nanoid(),
-        userId,
-        type: source,
-        amount,
-        balance: amount,
-        batchId,
-        description,
-      });
-    }
+    await tx.insert(creditTransaction).values({
+      id: nanoid(),
+      userId,
+      type: source,
+      amount,
+      balance: account.balance,
+      batchId,
+      description,
+    });
   });
 }
 

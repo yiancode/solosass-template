@@ -4,13 +4,7 @@ import { auth } from "@/lib/auth";
 import { generateStorageKey, uploadToR2 } from "@/lib/storage";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-const ALLOWED_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-  "image/svg+xml",
-];
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
 export async function POST(req: Request) {
   try {
@@ -52,9 +46,6 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error("[Upload] Error:", error);
-    return NextResponse.json(
-      { error: "Upload failed" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Upload failed" }, { status: 500 });
   }
 }

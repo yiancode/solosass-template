@@ -18,6 +18,7 @@ export interface OneTimeParams {
   userId: string;
   email: string;
   priceId: string;
+  planKey: string;
   description: string;
   successUrl: string;
   cancelUrl: string;

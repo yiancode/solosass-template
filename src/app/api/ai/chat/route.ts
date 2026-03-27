@@ -1,10 +1,11 @@
-import { eq } from "drizzle-orm";
 import { streamText } from "ai";
+import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { aiChat, aiMessage, aiUsageLog } from "@/db/schema/ai";
+import { isChatOwnedByUser } from "@/lib/ai/chat-guards";
 import { deductCredits, getBalance } from "@/lib/ai/credits";
 import { getEnabledModels, getModel, getModelCredits } from "@/lib/ai/providers";
 import { auth } from "@/lib/auth";
@@ -23,7 +24,10 @@ export async function POST(request: NextRequest) {
     const userId = session.user.id;
 
     // 1.5 Rate limit
-    const rateResult = checkRateLimit(`ai-chat:${userId}`, { maxRequests: 20, windowSeconds: 60 });
+    const rateResult = await checkRateLimit(`ai-chat:${userId}`, {
+      maxRequests: 20,
+      windowSeconds: 60,
+    });
     if (!rateResult.success) {
       return NextResponse.json(
         { error: "Too many requests. Please slow down." },
@@ -52,8 +56,19 @@ export async function POST(request: NextRequest) {
 
     // 4. Get or create chat
     let activeChatId = chatId;
-    if (!activeChatId) {
-      const modelConfig = enabledModels.find((m) => m.id === modelId)!;
+    if (activeChatId) {
+      const [existingChat] = await db
+        .select({ id: aiChat.id, userId: aiChat.userId })
+        .from(aiChat)
+        .where(eq(aiChat.id, activeChatId));
+      if (!isChatOwnedByUser(existingChat, userId)) {
+        return NextResponse.json({ error: "Chat not found" }, { status: 404 });
+      }
+    } else {
+      const modelConfig = enabledModels.find((m) => m.id === modelId);
+      if (!modelConfig) {
+        return NextResponse.json({ error: "Model not available" }, { status: 400 });
+      }
       const [newChat] = await db
         .insert(aiChat)
         .values({
@@ -101,10 +116,7 @@ export async function POST(request: NextRequest) {
         });
 
         // Update chat updatedAt so it surfaces at top of list
-        await db
-          .update(aiChat)
-          .set({ updatedAt: new Date() })
-          .where(eq(aiChat.id, activeChatId));
+        await db.update(aiChat).set({ updatedAt: new Date() }).where(eq(aiChat.id, activeChatId));
 
         // Deduct credits
         await deductCredits(userId, creditsRequired, `AI chat: ${modelId}`);

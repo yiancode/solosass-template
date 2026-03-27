@@ -11,7 +11,7 @@ import { addCredits } from "@/lib/ai/credits";
 import { createNotification } from "@/lib/notifications";
 import { sendPurchaseSuccessEmail, sendSubscriptionCancelledEmail } from "@/mail";
 import { StripeProvider } from "@/lib/payment/stripe";
-
+import { resolveCreditPackFromMetadata } from "@/lib/payment/webhook-guards";
 
 // Disable body parsing to get raw body for signature verification
 export const config = { api: { bodyParser: false } };
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
 }
 
 async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
-  const { userId, planKey, description } = session.metadata || {};
+  const { userId, planKey } = session.metadata || {};
   if (!userId) return;
 
   // Store stripe customer ID
@@ -102,8 +102,11 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
   }
 
   // One-time credit purchase
-  if (session.mode === "payment" && description) {
-    const pack = siteConfig.creditPacks.find((p) => p.key === session.metadata?.planKey);
+  if (session.mode === "payment" && planKey) {
+    const pack = resolveCreditPackFromMetadata(
+      session.metadata as Record<string, string> | undefined,
+      siteConfig
+    );
     if (pack) {
       await addCredits(
         userId,
@@ -116,7 +119,9 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
       // Send purchase success email
       const [userRecord] = await db.select().from(user).where(eq(user.id, userId));
       if (userRecord) {
-        const amountTotal = session.amount_total ? `$${(session.amount_total / 100).toFixed(2)}` : "";
+        const amountTotal = session.amount_total
+          ? `$${(session.amount_total / 100).toFixed(2)}`
+          : "";
         await sendPurchaseSuccessEmail(
           userRecord.email,
           userRecord.name || "there",
@@ -137,7 +142,6 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
     }
   }
 }
-
 
 async function handleSubscriptionUpdate(stripeSubscription: Stripe.Subscription) {
   const userId = stripeSubscription.metadata?.userId;

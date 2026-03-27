@@ -9,7 +9,15 @@ export class CreemProvider implements PaymentProvider {
   name = "creem" as const;
 
   private get apiKey() {
-    return process.env.CREEM_API_KEY!;
+    const key = process.env.CREEM_API_KEY;
+    if (!key) throw new Error("Missing CREEM_API_KEY");
+    return key;
+  }
+
+  private get webhookSecret() {
+    const secret = process.env.CREEM_WEBHOOK_SECRET;
+    if (!secret) throw new Error("Missing CREEM_WEBHOOK_SECRET");
+    return secret;
   }
 
   private get baseUrl() {
@@ -56,6 +64,7 @@ export class CreemProvider implements PaymentProvider {
       customer_email: params.email,
       metadata: {
         userId: params.userId,
+        planKey: params.planKey,
         description: params.description,
       },
     });
@@ -82,10 +91,7 @@ export class CreemProvider implements PaymentProvider {
   constructWebhookEvent(body: string, signature: string): unknown {
     // Creem webhook verification
     const crypto = require("node:crypto");
-    const expectedSig = crypto
-      .createHmac("sha256", process.env.CREEM_WEBHOOK_SECRET!)
-      .update(body)
-      .digest("hex");
+    const expectedSig = crypto.createHmac("sha256", this.webhookSecret).update(body).digest("hex");
 
     if (`sha256=${expectedSig}` !== signature) {
       throw new Error("Invalid webhook signature");

@@ -20,14 +20,17 @@ export async function POST(request: NextRequest) {
     const userId = session.user.id;
 
     // Rate limit: 5 image generations per minute
-    const rateResult = checkRateLimit(`ai-image:${userId}`, { maxRequests: 5, windowSeconds: 60 });
+    const rateResult = await checkRateLimit(`ai-image:${userId}`, {
+      maxRequests: 5,
+      windowSeconds: 60,
+    });
     if (!rateResult.success) {
       return NextResponse.json(
         { error: "Too many requests. Please slow down." },
         { status: 429, headers: rateLimitHeaders(rateResult, 5) }
       );
     }
-    const { prompt, size = "1024x1024", quality = "standard" } = await request.json();
+    const { prompt, size = "1024x1024" } = await request.json();
 
     if (!prompt) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 });

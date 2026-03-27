@@ -27,7 +27,11 @@ export class StripeProvider implements PaymentProvider {
         interval: params.interval,
       },
       subscription_data: {
-        metadata: { userId },
+        metadata: {
+          userId,
+          planKey: params.planKey,
+          interval: params.interval,
+        },
       },
     });
 
@@ -36,7 +40,16 @@ export class StripeProvider implements PaymentProvider {
   }
 
   async createOneTimeCheckout(params: OneTimeParams): Promise<{ url: string }> {
-    const { userId, email, priceId, description, successUrl, cancelUrl, currency = "usd" } = params;
+    const {
+      userId,
+      email,
+      priceId,
+      planKey,
+      description,
+      successUrl,
+      cancelUrl,
+      currency = "usd",
+    } = params;
 
     const paymentMethodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] =
       currency === "cny" ? ["card", "wechat_pay", "alipay"] : ["card"];
@@ -50,6 +63,7 @@ export class StripeProvider implements PaymentProvider {
       cancel_url: cancelUrl,
       metadata: {
         userId,
+        planKey,
         description,
       },
     });
