@@ -1,9 +1,9 @@
 import { format, subDays } from "date-fns";
 import { count, desc, eq, gte, sql, sum } from "drizzle-orm";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { siteConfig } from "@/config/site.config";
@@ -37,11 +37,13 @@ export default async function AdminOverviewPage() {
     totalRequests,
     monthRequests,
     recentUsage,
-    creditsPurchased,
     creditsThisMonth,
     dailyUsage,
   ] = await Promise.all([
-    db.select({ count: count() }).from(user).then((r) => r[0].count),
+    db
+      .select({ count: count() })
+      .from(user)
+      .then((r) => r[0].count),
     db
       .select({ count: count() })
       .from(user)
@@ -52,19 +54,16 @@ export default async function AdminOverviewPage() {
       .from(subscription)
       .where(eq(subscription.status, "active"))
       .then((r) => r[0].count),
-    db.select({ count: count() }).from(aiUsageLog).then((r) => r[0].count),
+    db
+      .select({ count: count() })
+      .from(aiUsageLog)
+      .then((r) => r[0].count),
     db
       .select({ count: count() })
       .from(aiUsageLog)
       .where(gte(aiUsageLog.createdAt, thirtyDaysAgo))
       .then((r) => r[0].count),
     db.select().from(aiUsageLog).orderBy(desc(aiUsageLog.createdAt)).limit(15),
-    // Total credits ever purchased/granted
-    db
-      .select({ total: sum(creditTransaction.amount) })
-      .from(creditTransaction)
-      .where(eq(creditTransaction.type, "purchase"))
-      .then((r) => Number(r[0].total ?? 0)),
     // Credits purchased this month
     db
       .select({ total: sum(creditTransaction.amount) })
@@ -99,9 +98,11 @@ export default async function AdminOverviewPage() {
   }, 0);
 
   // Build daily map for chart
-  const dailyMap = new Map(dailyUsage.map((d) => [d.day, { requests: d.requests, credits: Number(d.credits ?? 0) }]));
+  const dailyMap = new Map(
+    dailyUsage.map((d) => [d.day, { requests: d.requests, credits: Number(d.credits ?? 0) }])
+  );
   const chartData = last7Days.map((day) => ({
-    day: format(new Date(day + "T00:00:00"), "MM/dd"),
+    day: format(new Date(`${day}T00:00:00`), "MM/dd"),
     requests: dailyMap.get(day)?.requests ?? 0,
     credits: dailyMap.get(day)?.credits ?? 0,
   }));
@@ -118,11 +119,15 @@ export default async function AdminOverviewPage() {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">{t("totalUsers")}</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {t("totalUsers")}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-3xl font-bold">{totalUsers}</p>
-            <p className="text-xs text-muted-foreground mt-1">+{newUsers} {t("thisMonth")}</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              +{newUsers} {t("thisMonth")}
+            </p>
           </CardContent>
         </Card>
 
@@ -134,23 +139,31 @@ export default async function AdminOverviewPage() {
           </CardHeader>
           <CardContent>
             <p className="text-3xl font-bold">{activeSubs}</p>
-            <p className="text-xs text-muted-foreground mt-1">${monthlyRevenue.toFixed(0)}{t("monthRevenue").includes("/") ? "/mo" : ""} MRR</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              ${monthlyRevenue.toFixed(0)} {t("mrr")}
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">{t("aiRequests")}</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {t("aiRequests")}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-3xl font-bold">{totalRequests}</p>
-            <p className="text-xs text-muted-foreground mt-1">{monthRequests} {t("thisMonth")}</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {monthRequests} {t("thisMonth")}
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">{t("revenue")}</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {t("revenue")}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-3xl font-bold">${monthlyRevenue.toFixed(0)}</p>
@@ -178,8 +191,12 @@ export default async function AdminOverviewPage() {
             ))}
           </div>
           <div className="mt-2 flex gap-4 text-xs text-muted-foreground">
-            <span>{t("requests")}: {monthRequests} {t("thisMonth")}</span>
-            <span>{t("creditsConsumed")}: {creditsThisMonth.toLocaleString()} {t("thisMonth")}</span>
+            <span>
+              {t("requests")}: {monthRequests} {t("thisMonth")}
+            </span>
+            <span>
+              {t("creditsConsumed")}: {creditsThisMonth.toLocaleString()} {t("thisMonth")}
+            </span>
           </div>
         </CardContent>
       </Card>

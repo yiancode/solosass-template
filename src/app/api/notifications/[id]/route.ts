@@ -5,10 +5,7 @@ import { notification } from "@/db/schema/notifications";
 import { auth } from "@/lib/auth";
 
 /** PATCH /api/notifications/[id] — mark a single notification as read */
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

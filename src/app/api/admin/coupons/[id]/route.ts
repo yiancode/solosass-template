@@ -16,10 +16,7 @@ export async function DELETE(
 
   const { id } = await params;
 
-  const [deleted] = await db
-    .delete(coupon)
-    .where(eq(coupon.id, id))
-    .returning({ id: coupon.id });
+  const [deleted] = await db.delete(coupon).where(eq(coupon.id, id)).returning({ id: coupon.id });
 
   if (!deleted) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });

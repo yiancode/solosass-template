@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import {
   Select,
   SelectContent,
@@ -16,12 +17,13 @@ interface ModelSelectorProps {
 }
 
 export function ModelSelector({ selectedModel, onModelChange }: ModelSelectorProps) {
+  const t = useTranslations("ai");
   const models = getEnabledModels();
 
   return (
     <Select value={selectedModel} onValueChange={onModelChange}>
       <SelectTrigger className="w-48">
-        <SelectValue placeholder="Select model" />
+        <SelectValue placeholder={t("selectModel")} />
       </SelectTrigger>
       <SelectContent>
         {models.map((model) => (
@@ -29,7 +31,8 @@ export function ModelSelector({ selectedModel, onModelChange }: ModelSelectorPro
             <div className="flex items-center justify-between gap-4 w-full">
               <span>{model.name}</span>
               <span className="text-xs text-muted-foreground">
-                {siteConfig.ai.creditsPerMessage[model.id] ?? model.creditsPerMessage} cr
+                {siteConfig.ai.creditsPerMessage[model.id] ?? model.creditsPerMessage}{" "}
+                {t("creditsShort")}
               </span>
             </div>
           </SelectItem>

@@ -1,9 +1,8 @@
-import { desc, eq, and, count } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { coupon, couponRedemption } from "@/db/schema/coupons";
-import { user } from "@/db/schema/auth";
+import { coupon } from "@/db/schema/coupons";
 import { auth } from "@/lib/auth";
 
 /** GET /api/admin/coupons — list all coupons */
@@ -13,10 +12,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const coupons = await db
-    .select()
-    .from(coupon)
-    .orderBy(desc(coupon.createdAt));
+  const coupons = await db.select().from(coupon).orderBy(desc(coupon.createdAt));
 
   return NextResponse.json({ coupons });
 }

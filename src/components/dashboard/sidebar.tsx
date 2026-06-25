@@ -17,8 +17,8 @@ import Link from "next/link";
 import { usePathname as useNextPathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/components/dashboard/notification-bell";
+import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/config/site.config";
 import { cn } from "@/lib/utils";
 
@@ -34,11 +34,13 @@ const getNavItems = (isAdmin: boolean, t: (key: string) => string) => [
   { href: "/settings/billing", label: t("billing"), icon: CreditCard, exact: true },
   { href: "/settings/api-keys", label: t("apiKeys"), icon: Key, exact: true },
   { href: "/settings", label: t("settings"), icon: Settings, exact: true },
-  ...(isAdmin ? [
-    { href: "/admin", label: t("admin"), icon: Shield, exact: true },
-    { href: "/admin/coupons", label: t("coupons"), icon: Ticket, exact: true },
-    { href: "/admin/webhooks", label: t("webhooks"), icon: Webhook, exact: true },
-  ] : []),
+  ...(isAdmin
+    ? [
+        { href: "/admin", label: t("admin"), icon: Shield, exact: true },
+        { href: "/admin/coupons", label: t("coupons"), icon: Ticket, exact: true },
+        { href: "/admin/webhooks", label: t("webhooks"), icon: Webhook, exact: true },
+      ]
+    : []),
 ];
 
 function NavLinks({

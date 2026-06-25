@@ -1,9 +1,9 @@
 import { format } from "date-fns";
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { BillingActions } from "@/components/billing/billing-actions";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -65,9 +65,7 @@ export default async function BillingPage() {
           <div className="flex items-center justify-between">
             <div>
               <p className="font-semibold capitalize">
-                {activeSub
-                  ? t("planLabel", { plan: activeSub.planId })
-                  : t("freePlanLabel")}
+                {activeSub ? t("planLabel", { plan: activeSub.planId }) : t("freePlanLabel")}
               </p>
               {activeSub && (
                 <Badge variant={activeSub.status === "active" ? "default" : "secondary"}>

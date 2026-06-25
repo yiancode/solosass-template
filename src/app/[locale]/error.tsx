@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 
-export default function Error({
+export default function ErrorPage({
   error,
   reset,
 }: {
@@ -19,15 +19,11 @@ export default function Error({
       {/* Error code badge */}
       <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-destructive/20 bg-destructive/5 px-4 py-1.5">
         <span className="h-2 w-2 rounded-full bg-destructive animate-pulse" />
-        <span className="text-xs font-medium text-destructive uppercase tracking-wider">
-          Error
-        </span>
+        <span className="text-xs font-medium text-destructive uppercase tracking-wider">Error</span>
       </div>
 
       {/* Big number */}
-      <p className="text-[96px] font-black leading-none text-foreground/10 select-none mb-2">
-        500
-      </p>
+      <p className="text-[96px] font-black leading-none text-foreground/10 select-none mb-2">500</p>
 
       {/* Heading */}
       <h1 className="text-2xl font-bold text-foreground mb-3">Something went wrong</h1>
@@ -39,9 +35,7 @@ export default function Error({
 
       {/* Digest */}
       {error.digest && (
-        <p className="text-xs text-muted-foreground/60 font-mono mb-8">
-          Error ID: {error.digest}
-        </p>
+        <p className="text-xs text-muted-foreground/60 font-mono mb-8">Error ID: {error.digest}</p>
       )}
 
       {!error.digest && <div className="mb-8" />}
@@ -49,6 +43,7 @@ export default function Error({
       {/* Actions */}
       <div className="flex flex-col sm:flex-row items-center gap-3">
         <button
+          type="button"
           onClick={reset}
           className="inline-flex items-center justify-center rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 active:scale-95 transition-all"
         >

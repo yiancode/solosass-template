@@ -1,9 +1,9 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,7 +47,9 @@ export default async function DashboardPage() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3 mb-8">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">{t("credits")}</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {t("credits")}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-3xl font-bold">{creditAcc?.balance ?? 0}</p>
@@ -62,7 +64,9 @@ export default async function DashboardPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">{t("plan")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold capitalize">{activeSub ? activeSub.planId : "Free"}</p>
+            <p className="text-3xl font-bold capitalize">
+              {activeSub ? activeSub.planId : t("freePlan")}
+            </p>
             {activeSub && (
               <Badge variant="secondary" className="mt-1 text-xs">
                 {activeSub.status}
@@ -111,7 +115,9 @@ export default async function DashboardPage() {
                     <span className="font-medium">{log.model}</span>
                     <span className="text-muted-foreground ml-2">({log.feature})</span>
                   </div>
-                  <div className="text-muted-foreground">-{log.creditsCharged} credits</div>
+                  <div className="text-muted-foreground">
+                    -{log.creditsCharged} {t("creditsUnit")}
+                  </div>
                 </div>
               ))}
             </div>

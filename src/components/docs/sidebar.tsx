@@ -74,10 +74,11 @@ export function DocsSidebar({ sections, locale }: DocsSidebarProps) {
 
       {/* Mobile overlay */}
       {open && (
-        <div
+        <button
+          type="button"
+          aria-label="Close docs menu"
           className="fixed inset-0 z-30 bg-background/80 backdrop-blur-sm lg:hidden"
           onClick={() => setOpen(false)}
-          onKeyDown={() => {}}
         />
       )}
 

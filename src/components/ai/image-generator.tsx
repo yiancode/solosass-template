@@ -71,7 +71,9 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
       {/* Header */}
       <div className="flex items-center justify-between border-b px-4 py-3">
         <h1 className="font-semibold">{t("title")}</h1>
-        <span className="text-sm text-muted-foreground">{balance} {t("credits")}</span>
+        <span className="text-sm text-muted-foreground">
+          {balance} {t("credits")}
+        </span>
       </div>
 
       <div className="flex flex-col md:flex-row flex-1 gap-6 p-6 max-w-5xl mx-auto w-full">

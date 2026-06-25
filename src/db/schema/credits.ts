@@ -32,7 +32,7 @@ export const creditBatch = pgTable(
     originalAmount: integer("original_amount").notNull(),
     remaining: integer("remaining").notNull(),
     source: text("source")
-      .$type<"purchase" | "subscription_grant" | "register_gift" | "admin_adjust">()
+      .$type<"purchase" | "subscription_grant" | "register_gift" | "admin_adjust" | "refund">()
       .notNull(),
     expiresAt: timestamp("expires_at"), // null = never expires
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -66,6 +66,7 @@ export const creditTransaction = pgTable(
     amount: integer("amount").notNull(), // positive = credit, negative = debit
     balance: integer("balance").notNull(), // balance snapshot after transaction
     batchId: text("batch_id").references(() => creditBatch.id),
+    referenceId: text("reference_id").unique(),
     description: text("description"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },

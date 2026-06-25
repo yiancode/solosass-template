@@ -54,12 +54,10 @@ export function JsonLd({ type = "WebApplication" }: JsonLdProps) {
     },
   };
 
-  return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{
-        __html: JSON.stringify(schemas[type] || schemas.WebApplication),
-      }}
-    />
+  const jsonLdText = JSON.stringify(schemas[type] || schemas.WebApplication).replace(
+    /</g,
+    "\\u003c"
   );
+
+  return <script type="application/ld+json">{jsonLdText}</script>;
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
@@ -14,12 +15,68 @@ interface QRCodeData {
 type Status = "loading" | "ready" | "scanned" | "confirmed" | "expired" | "error";
 
 export function WechatQRCode() {
+  const t = useTranslations("auth");
   const router = useRouter();
   const [qrData, setQrData] = useState<QRCodeData | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const eventSourceRef = useRef<EventSource | null>(null);
 
-  const fetchQRCode = async () => {
+  const startSSE = useCallback(
+    (sceneId: string) => {
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+      }
+
+      const es = new EventSource(`/api/wechat/sse?sceneId=${sceneId}`);
+      eventSourceRef.current = es;
+
+      es.onmessage = async (event) => {
+        const data = JSON.parse(event.data);
+
+        switch (data.status) {
+          case "scanned":
+            setStatus("scanned");
+            break;
+          case "confirmed":
+            setStatus("confirmed");
+            es.close();
+            try {
+              const res = await fetch("/api/wechat/complete", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ sceneId, loginToken: data.loginToken }),
+              });
+              if (!res.ok) throw new Error("Failed to complete WeChat login");
+              toast.success(t("wechatSuccess"));
+              router.push("/dashboard");
+              router.refresh();
+            } catch {
+              setStatus("error");
+              toast.error(t("wechatLoginFailed"));
+            }
+            break;
+          case "expired":
+          case "timeout":
+            setStatus("expired");
+            es.close();
+            break;
+          case "error":
+            setStatus("error");
+            toast.error(data.message || t("wechatLoginFailed"));
+            es.close();
+            break;
+        }
+      };
+
+      es.onerror = () => {
+        setStatus("error");
+        es.close();
+      };
+    },
+    [router, t]
+  );
+
+  const fetchQRCode = useCallback(async () => {
     setStatus("loading");
     try {
       const res = await fetch("/api/wechat/qrcode");
@@ -30,51 +87,9 @@ export function WechatQRCode() {
       startSSE(data.sceneId);
     } catch {
       setStatus("error");
-      toast.error("Failed to load QR code");
+      toast.error(t("wechatLoadFailed"));
     }
-  };
-
-  const startSSE = (sceneId: string) => {
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
-    }
-
-    const es = new EventSource(`/api/wechat/sse?sceneId=${sceneId}`);
-    eventSourceRef.current = es;
-
-    es.onmessage = async (event) => {
-      const data = JSON.parse(event.data);
-
-      switch (data.status) {
-        case "scanned":
-          setStatus("scanned");
-          break;
-        case "confirmed":
-          setStatus("confirmed");
-          // The session cookie should already be set by the callback
-          // Just redirect to dashboard
-          toast.success("WeChat login successful!");
-          setTimeout(() => router.push("/dashboard"), 500);
-          es.close();
-          break;
-        case "expired":
-        case "timeout":
-          setStatus("expired");
-          es.close();
-          break;
-        case "error":
-          setStatus("error");
-          toast.error(data.message || "Login failed");
-          es.close();
-          break;
-      }
-    };
-
-    es.onerror = () => {
-      setStatus("error");
-      es.close();
-    };
-  };
+  }, [startSSE, t]);
 
   useEffect(() => {
     fetchQRCode();
@@ -91,37 +106,35 @@ export function WechatQRCode() {
         )}
 
         {(status === "ready" || status === "scanned") && qrData && (
-          <QRCodeImage url={qrData.qrcodeUrl} />
+          <QRCodeImage url={qrData.qrcodeUrl} alt={t("wechatQrAlt")} />
         )}
 
         {status === "scanned" && (
           <div className="absolute inset-0 bg-background/80 flex items-center justify-center">
-            <p className="text-sm font-medium text-green-600">Confirm in WeChat</p>
+            <p className="text-sm font-medium text-green-600">{t("wechatConfirm")}</p>
           </div>
         )}
 
         {status === "confirmed" && (
           <div className="absolute inset-0 bg-background/80 flex items-center justify-center">
-            <p className="text-sm font-medium text-green-600">✓ Login successful</p>
+            <p className="text-sm font-medium text-green-600">{t("wechatSuccess")}</p>
           </div>
         )}
 
         {(status === "expired" || status === "error") && (
           <div className="absolute inset-0 bg-background/80 flex flex-col items-center justify-center gap-2">
-            <p className="text-sm text-muted-foreground">QR code expired</p>
+            <p className="text-sm text-muted-foreground">{t("wechatExpired")}</p>
           </div>
         )}
       </div>
 
       {status === "ready" && (
-        <p className="text-xs text-muted-foreground text-center">
-          Open WeChat and scan the QR code to login
-        </p>
+        <p className="text-xs text-muted-foreground text-center">{t("wechatInstruction")}</p>
       )}
 
       {(status === "expired" || status === "error") && (
         <Button variant="outline" size="sm" onClick={fetchQRCode}>
-          Refresh QR Code
+          {t("wechatRefresh")}
         </Button>
       )}
     </div>
@@ -132,13 +145,11 @@ export function WechatQRCode() {
  * Renders a QR code for the given URL using a canvas.
  * Uses the browser's built-in BarcodeDetector API or falls back to an img.
  */
-function QRCodeImage({ url }: { url: string }) {
+function QRCodeImage({ url, alt }: { url: string; alt: string }) {
   // For simplicity, use an external QR code service
   // In production, use a proper QR code library like qrcode
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(url)}`;
 
-  return (
-    // biome-ignore lint/a11y/useAltText: QR code for WeChat login
-    <img src={qrImageUrl} width={180} height={180} className="rounded" />
-  );
+  // biome-ignore lint/performance/noImgElement: QR image is generated by an external QR service URL.
+  return <img src={qrImageUrl} alt={alt} width={180} height={180} className="rounded" />;
 }

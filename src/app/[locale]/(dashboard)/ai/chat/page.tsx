@@ -18,7 +18,5 @@ export default async function ChatPage({ searchParams }: ChatPageProps) {
   const { id } = await searchParams;
   const balance = await getBalance(session.user.id);
 
-  return (
-    <ChatInterface initialBalance={balance} initialChatId={id ?? null} />
-  );
+  return <ChatInterface initialBalance={balance} initialChatId={id ?? null} />;
 }

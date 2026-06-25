@@ -1,5 +1,4 @@
-import * as crypto from "crypto";
-import { eq, and, lt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { apiKey } from "@/db/schema/api-keys";

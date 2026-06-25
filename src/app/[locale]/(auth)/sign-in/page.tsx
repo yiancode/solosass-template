@@ -20,7 +20,7 @@ export default async function SignInPage() {
           <Link href="/" className="inline-block text-2xl font-bold tracking-tight">
             {siteConfig.name}
           </Link>
-          <p className="mt-2 text-sm text-muted-foreground">{t("signIn")} to continue</p>
+          <p className="mt-2 text-sm text-muted-foreground">{t("signInContinue")}</p>
         </div>
 
         {/* OAuth Buttons */}

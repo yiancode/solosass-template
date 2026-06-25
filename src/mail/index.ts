@@ -12,7 +12,9 @@ function getResend() {
 
 function getFrom() {
   return (
-    process.env.RESEND_FROM || `${siteConfig.name} <noreply@${new URL(siteConfig.url).hostname}>`
+    process.env.RESEND_FROM ||
+    process.env.RESEND_FROM_EMAIL ||
+    `${siteConfig.name} <noreply@${new URL(siteConfig.url).hostname}>`
   );
 }
 

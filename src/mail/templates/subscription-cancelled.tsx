@@ -43,8 +43,7 @@ export function SubscriptionCancelledEmailTemplate({
           <Section style={infoBox}>
             <Text style={infoTitle}>What happens next</Text>
             <Text style={infoItem}>
-              ✦ You'll retain access to all {planName} features until{" "}
-              <strong>{accessUntil}</strong>
+              ✦ You'll retain access to all {planName} features until <strong>{accessUntil}</strong>
             </Text>
             <Text style={infoItem}>✦ Your account will revert to the Free plan after that</Text>
             <Text style={infoItem}>✦ Any unused credits will remain in your account</Text>
@@ -52,8 +51,8 @@ export function SubscriptionCancelledEmailTemplate({
           </Section>
 
           <Text style={text}>
-            Changed your mind? You can reactivate your subscription anytime before {accessUntil}{" "}
-            and continue right where you left off.
+            Changed your mind? You can reactivate your subscription anytime before {accessUntil} and
+            continue right where you left off.
           </Text>
 
           <Section style={{ textAlign: "center", marginBottom: "24px" }}>

@@ -4,6 +4,7 @@ import { Loader2, Plus, Ticket, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,7 +17,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 
 interface Coupon {
   id: string;
@@ -44,7 +44,9 @@ export function AdminCouponsManager() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   async function handleCreate() {
     if (!form.code || !form.credits) return;
@@ -123,7 +125,9 @@ export function AdminCouponsManager() {
                 />
               </div>
               <div>
-                <Label>{t("maxUses")} ({t("optional")})</Label>
+                <Label>
+                  {t("maxUses")} ({t("optional")})
+                </Label>
                 <Input
                   type="number"
                   placeholder="10"
@@ -132,7 +136,9 @@ export function AdminCouponsManager() {
                 />
               </div>
               <div>
-                <Label>{t("expiresAt")} ({t("optional")})</Label>
+                <Label>
+                  {t("expiresAt")} ({t("optional")})
+                </Label>
                 <Input
                   type="date"
                   value={form.expiresAt}
@@ -141,7 +147,9 @@ export function AdminCouponsManager() {
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setDialogOpen(false)}>{t("cancel")}</Button>
+              <Button variant="outline" onClick={() => setDialogOpen(false)}>
+                {t("cancel")}
+              </Button>
               <Button onClick={handleCreate} disabled={creating || !form.code || !form.credits}>
                 {creating && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 {t("create")}
@@ -172,7 +180,9 @@ export function AdminCouponsManager() {
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {t("used")}: {c.usedCount}
                   {c.maxUses != null ? ` / ${c.maxUses}` : " / ∞"}
-                  {c.expiresAt ? ` · ${t("expires")} ${new Date(c.expiresAt).toLocaleDateString()}` : ""}
+                  {c.expiresAt
+                    ? ` · ${t("expires")} ${new Date(c.expiresAt).toLocaleDateString()}`
+                    : ""}
                 </p>
               </div>
               <Button

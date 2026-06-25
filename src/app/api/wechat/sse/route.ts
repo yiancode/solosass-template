@@ -54,14 +54,7 @@ export async function GET(request: NextRequest) {
           }
 
           if (session.status === "confirmed" && session.code) {
-            send({ status: "confirmed", token: session.code, openid: session.openid });
-
-            // Mark as used
-            await db
-              .update(wechatLoginSession)
-              .set({ status: "used" })
-              .where(eq(wechatLoginSession.id, sceneId));
-
+            send({ status: "confirmed", loginToken: session.code });
             clearInterval(interval);
             controller.close();
             return;

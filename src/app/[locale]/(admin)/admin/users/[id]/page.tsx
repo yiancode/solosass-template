@@ -1,10 +1,10 @@
 import { format } from "date-fns";
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,10 +30,7 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
   const [appUser] = await db.select().from(user).where(eq(user.id, id));
   if (!appUser) notFound();
 
-  const [creditAcc] = await db
-    .select()
-    .from(creditAccount)
-    .where(eq(creditAccount.userId, id));
+  const [creditAcc] = await db.select().from(creditAccount).where(eq(creditAccount.userId, id));
 
   const [activeSub] = await db
     .select()
@@ -92,11 +89,15 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
                 <p className="text-xs text-muted-foreground mt-1">{t("balance")}</p>
               </div>
               <div className="rounded-lg border p-4 text-center">
-                <p className="text-2xl font-bold text-green-600">{creditAcc.lifetimeEarned.toLocaleString()}</p>
+                <p className="text-2xl font-bold text-green-600">
+                  {creditAcc.lifetimeEarned.toLocaleString()}
+                </p>
                 <p className="text-xs text-muted-foreground mt-1">{t("lifetimeEarned")}</p>
               </div>
               <div className="rounded-lg border p-4 text-center">
-                <p className="text-2xl font-bold text-muted-foreground">{creditAcc.lifetimeSpent.toLocaleString()}</p>
+                <p className="text-2xl font-bold text-muted-foreground">
+                  {creditAcc.lifetimeSpent.toLocaleString()}
+                </p>
                 <p className="text-xs text-muted-foreground mt-1">{t("lifetimeSpent")}</p>
               </div>
             </div>
@@ -119,20 +120,20 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
                 <Badge variant="default">{activeSub.status}</Badge>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Plan</span>
+                <span className="text-muted-foreground">{t("plan")}</span>
                 <span className="font-medium capitalize">{activeSub.planId}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Provider</span>
+                <span className="text-muted-foreground">{t("provider")}</span>
                 <span className="font-medium capitalize">{activeSub.provider}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Interval</span>
+                <span className="text-muted-foreground">{t("interval")}</span>
                 <span className="font-medium capitalize">{activeSub.interval}</span>
               </div>
               {activeSub.currentPeriodEnd && (
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Renews</span>
+                  <span className="text-muted-foreground">{t("renews")}</span>
                   <span className="font-medium">
                     {format(activeSub.currentPeriodEnd, "MMM d, yyyy")}
                   </span>
@@ -140,7 +141,7 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
               )}
               {activeSub.cancelAtPeriodEnd && (
                 <Badge variant="outline" className="border-orange-500 text-orange-600">
-                  Cancels at period end
+                  {t("cancelsAtPeriodEnd")}
                 </Badge>
               )}
             </div>
@@ -155,7 +156,7 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
         <CardHeader>
           <CardTitle>{t("creditTransactions")}</CardTitle>
           <CardDescription>
-            {t("date")}: {transactions.length > 0 ? t("date") : ""} · {transactions.length} records
+            {transactions.length} {t("records")}
           </CardDescription>
         </CardHeader>
         <CardContent>

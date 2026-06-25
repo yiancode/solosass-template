@@ -1,15 +1,21 @@
-import { betterAuth } from "better-auth";
+import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, genericOAuth } from "better-auth/plugins";
-import { nanoid } from "nanoid";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
-import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
+import { addCredits } from "@/lib/ai/credits";
 import { sendResetPasswordEmail, sendVerificationEmail, sendWelcomeEmail } from "@/mail";
 
-export const auth = betterAuth({
+function requiredEnv(name: string) {
+  const value = process.env[name];
+  if (value) return value;
+  if (process.env.NODE_ENV !== "production") return `missing-${name}`;
+  throw new Error(`${name} is required`);
+}
+
+export const authOptions = {
   baseURL: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-  secret: process.env.BETTER_AUTH_SECRET!,
+  secret: requiredEnv("BETTER_AUTH_SECRET"),
   database: drizzleAdapter(db, {
     provider: "pg",
   }),
@@ -37,14 +43,14 @@ export const auth = betterAuth({
   socialProviders: {
     ...(siteConfig.auth.enabledProviders.includes("github") && {
       github: {
-        clientId: process.env.GITHUB_CLIENT_ID!,
-        clientSecret: process.env.GITHUB_CLIENT_SECRET!,
+        clientId: requiredEnv("GITHUB_CLIENT_ID"),
+        clientSecret: requiredEnv("GITHUB_CLIENT_SECRET"),
       },
     }),
     ...(siteConfig.auth.enabledProviders.includes("google") && {
       google: {
-        clientId: process.env.GOOGLE_CLIENT_ID!,
-        clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+        clientId: requiredEnv("GOOGLE_CLIENT_ID"),
+        clientSecret: requiredEnv("GOOGLE_CLIENT_SECRET"),
       },
     }),
   },
@@ -109,7 +115,7 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user) => {
-          await onCreateUser(user);
+          await grantRegistrationCredits(user);
         },
       },
     },
@@ -125,8 +131,8 @@ export const auth = betterAuth({
             config: [
               {
                 providerId: "linuxdo",
-                clientId: process.env.LINUXDO_CLIENT_ID!,
-                clientSecret: process.env.LINUXDO_CLIENT_SECRET!,
+                clientId: requiredEnv("LINUXDO_CLIENT_ID"),
+                clientSecret: requiredEnv("LINUXDO_CLIENT_SECRET"),
                 authorizationUrl: "https://connect.linux.do/oauth2/authorize",
                 tokenUrl: "https://connect.linux.do/oauth2/token",
                 userInfoUrl: "https://connect.linux.do/api/user",
@@ -150,51 +156,27 @@ export const auth = betterAuth({
       console.error("[Auth Error]", error);
     },
   },
-});
+} satisfies BetterAuthOptions;
+
+export const auth = betterAuth(authOptions);
 
 /**
  * Called after a new user is created.
  * Grants registration credits.
  */
-async function onCreateUser(user: { id: string; email: string; name: string }) {
+export async function grantRegistrationCredits(user: {
+  id: string;
+  email: string;
+  name: string | null;
+}) {
   const credits = siteConfig.auth.newUserCredits;
   if (credits <= 0) return;
 
   try {
-    const _now = new Date();
-    const batchId = nanoid();
-    const txId = nanoid();
-    const accountId = nanoid();
-
-    // Create credit account
-    await db.insert(creditAccount).values({
-      id: accountId,
-      userId: user.id,
-      balance: credits,
-      lifetimeEarned: credits,
-      lifetimeSpent: 0,
+    const granted = await addCredits(user.id, credits, "register_gift", "Welcome gift credits", {
+      referenceId: `register:${user.id}`,
     });
-
-    // Create credit batch (no expiry for registration gift)
-    await db.insert(creditBatch).values({
-      id: batchId,
-      userId: user.id,
-      originalAmount: credits,
-      remaining: credits,
-      source: "register_gift",
-      expiresAt: null,
-    });
-
-    // Record transaction
-    await db.insert(creditTransaction).values({
-      id: txId,
-      userId: user.id,
-      type: "register_gift",
-      amount: credits,
-      balance: credits,
-      batchId,
-      description: "Welcome gift credits",
-    });
+    if (!granted) return;
 
     console.log(`[Credits] Granted ${credits} credits to new user ${user.id}`);
 

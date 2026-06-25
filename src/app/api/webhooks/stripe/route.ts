@@ -9,9 +9,15 @@ import { subscription } from "@/db/schema/subscriptions";
 import { webhookLog } from "@/db/schema/webhooks";
 import { addCredits } from "@/lib/ai/credits";
 import { createNotification } from "@/lib/notifications";
-import { sendPurchaseSuccessEmail, sendSubscriptionCancelledEmail } from "@/mail";
 import { StripeProvider } from "@/lib/payment/stripe";
+import { subscriptionCreditReference } from "@/lib/payment/subscription-credits";
+import {
+  markWebhookEventFailed,
+  markWebhookEventProcessed,
+  startWebhookEvent,
+} from "@/lib/payment/webhook-events";
 import { resolveCreditPackFromMetadata } from "@/lib/payment/webhook-guards";
+import { sendPurchaseSuccessEmail, sendSubscriptionCancelledEmail } from "@/mail";
 
 // Disable body parsing to get raw body for signature verification
 export const config = { api: { bodyParser: false } };
@@ -35,6 +41,24 @@ export async function POST(request: NextRequest) {
 
   let status: "success" | "failed" | "skipped" = "skipped";
   let errorMessage: string | undefined;
+
+  const webhookProcessing = await startWebhookEvent("stripe", event.id, event.type);
+  if (!webhookProcessing.shouldProcess) {
+    try {
+      await db.insert(webhookLog).values({
+        id: nanoid(),
+        provider: "stripe",
+        eventType: event.type,
+        eventId: event.id,
+        status: "skipped",
+        payload: body.length > 8000 ? `${body.slice(0, 8000)}...` : body,
+        error: null,
+      });
+    } catch (logError) {
+      console.error("[Stripe Webhook] Failed to write duplicate log:", logError);
+    }
+    return NextResponse.json({ received: true, duplicate: true });
+  }
 
   try {
     switch (event.type) {
@@ -65,11 +89,13 @@ export async function POST(request: NextRequest) {
         break;
     }
 
+    await markWebhookEventProcessed(webhookProcessing.id);
     return NextResponse.json({ received: true });
   } catch (error) {
     status = "failed";
     errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`[Stripe Webhook] Error handling ${event.type}:`, error);
+    await markWebhookEventFailed(webhookProcessing.id, error);
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   } finally {
     // Log every stripe event to webhook_log table
@@ -80,7 +106,7 @@ export async function POST(request: NextRequest) {
         eventType: event.type,
         eventId: event.id,
         status,
-        payload: body.length > 8000 ? body.slice(0, 8000) + "..." : body,
+        payload: body.length > 8000 ? `${body.slice(0, 8000)}...` : body,
         error: errorMessage ?? null,
       });
     } catch (logError) {
@@ -108,13 +134,18 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
       siteConfig
     );
     if (pack) {
-      await addCredits(
+      const creditsAdded = await addCredits(
         userId,
         pack.credits,
         "purchase",
         `Purchased ${pack.credits} credits`,
-        pack.expiryDays
+        {
+          expiryDays: pack.expiryDays,
+          referenceId: `stripe:checkout:${session.id}:credits`,
+        }
       );
+
+      if (!creditsAdded) return;
 
       // Send purchase success email
       const [userRecord] = await db.select().from(user).where(eq(user.id, userId));
@@ -242,6 +273,15 @@ async function handleInvoicePaid(invoice: Stripe.Invoice) {
     sub.userId,
     plan.credits,
     "subscription_grant",
-    `Monthly credits: ${plan.name} plan`
+    `Subscription credits: ${plan.name} plan`,
+    {
+      expiryDays: 35,
+      referenceId: subscriptionCreditReference(
+        "stripe",
+        sub.providerId,
+        sub.currentPeriodStart,
+        sub.currentPeriodEnd
+      ),
+    }
   );
 }

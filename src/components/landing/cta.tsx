@@ -1,5 +1,5 @@
-import { getTranslations } from "next-intl/server";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/config/site.config";
 
@@ -9,9 +9,7 @@ export async function CTA() {
   return (
     <section className="py-20 bg-primary text-primary-foreground">
       <div className="container mx-auto max-w-4xl px-4 text-center">
-        <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
-          {t("ctaTitle")}
-        </h2>
+        <h2 className="text-3xl font-bold tracking-tight md:text-4xl">{t("ctaTitle")}</h2>
         <p className="mt-4 text-lg opacity-90 max-w-xl mx-auto">
           {t("ctaSubtitle", { name: siteConfig.name })}
         </p>

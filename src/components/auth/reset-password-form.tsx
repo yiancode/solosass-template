@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth/client";
 
 export function ResetPasswordForm() {
+  const t = useTranslations("resetPassword");
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
@@ -19,10 +21,8 @@ export function ResetPasswordForm() {
   if (!token) {
     return (
       <div className="rounded-lg border p-6 text-center space-y-2">
-        <p className="font-medium text-destructive">Invalid link</p>
-        <p className="text-sm text-muted-foreground">
-          This password reset link is invalid or has expired.
-        </p>
+        <p className="font-medium text-destructive">{t("invalidLink")}</p>
+        <p className="text-sm text-muted-foreground">{t("invalidLinkDesc")}</p>
       </div>
     );
   }
@@ -30,24 +30,24 @@ export function ResetPasswordForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirm) {
-      toast.error("Passwords do not match");
+      toast.error(t("passwordsDoNotMatch"));
       return;
     }
     if (password.length < 8) {
-      toast.error("Password must be at least 8 characters");
+      toast.error(t("passwordTooShort"));
       return;
     }
     setLoading(true);
     try {
       const result = await authClient.resetPassword({ newPassword: password, token });
       if (result.error) {
-        toast.error(result.error.message || "Failed to reset password");
+        toast.error(result.error.message || t("failed"));
       } else {
-        toast.success("Password reset successfully");
+        toast.success(t("success"));
         router.push("/sign-in");
       }
     } catch {
-      toast.error("Failed to reset password. The link may have expired.");
+      toast.error(t("expired"));
     } finally {
       setLoading(false);
     }
@@ -56,7 +56,7 @@ export function ResetPasswordForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="password">New Password</Label>
+        <Label htmlFor="password">{t("newPassword")}</Label>
         <Input
           id="password"
           type="password"
@@ -68,7 +68,7 @@ export function ResetPasswordForm() {
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="confirm">Confirm Password</Label>
+        <Label htmlFor="confirm">{t("confirmPassword")}</Label>
         <Input
           id="confirm"
           type="password"
@@ -83,7 +83,7 @@ export function ResetPasswordForm() {
         {loading && (
           <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
         )}
-        Reset Password
+        {loading ? t("resetting") : t("reset")}
       </Button>
     </form>
   );

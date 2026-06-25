@@ -9,12 +9,8 @@ export async function Features() {
     <section id="features" className="py-20 bg-muted/30">
       <div className="container mx-auto max-w-6xl px-4">
         <div className="text-center mb-16">
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
-            {t("featuresTitle")}
-          </h2>
-          <p className="mt-4 text-lg text-muted-foreground">
-            {t("featuresSubtitle")}
-          </p>
+          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">{t("featuresTitle")}</h2>
+          <p className="mt-4 text-lg text-muted-foreground">{t("featuresSubtitle")}</p>
         </div>
 
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">

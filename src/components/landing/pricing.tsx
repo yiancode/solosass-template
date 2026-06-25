@@ -86,9 +86,7 @@ export function Pricing() {
               {siteConfig.plans.some((p) => getSavingsPercent(p) > 0) && (
                 <span className="ml-1.5 text-xs text-green-600 font-medium">
                   {t("savePercent", {
-                    percent: String(
-                      Math.max(...siteConfig.plans.map((p) => getSavingsPercent(p)))
-                    ),
+                    percent: String(Math.max(...siteConfig.plans.map((p) => getSavingsPercent(p)))),
                   })}
                 </span>
               )}
@@ -121,9 +119,7 @@ export function Pricing() {
                 <CardHeader>
                   <CardTitle>{plan.name}</CardTitle>
                   <CardDescription>
-                    <span className="text-3xl font-bold text-foreground">
-                      ${displayPrice}
-                    </span>
+                    <span className="text-3xl font-bold text-foreground">${displayPrice}</span>
                     <span className="text-muted-foreground">{t("perMonth")}</span>
                     {interval === "yearly" && plan.yearlyPrice > 0 && (
                       <span className="ml-2 text-xs text-muted-foreground">

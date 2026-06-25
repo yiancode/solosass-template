@@ -21,6 +21,7 @@
     "docs": "Docs",
     "signIn": "Sign In",
     "signUp": "Get Started",
+    "signOut": "Sign Out",
     "dashboard": "Dashboard",
     "settings": "Settings",
     "admin": "Admin"
@@ -69,7 +70,18 @@
     "authFailed": "Authentication failed. Please try again.",
     "namePlaceholder": "Your name",
     "emailPlaceholder": "you@example.com",
-    "passwordPlaceholder": "At least 8 characters"
+    "passwordPlaceholder": "At least 8 characters",
+    "signInContinue": "Sign in to continue",
+    "wechatLoginSubtitle": "Scan with WeChat to sign in",
+    "wechatOtherMethods": "Other login methods",
+    "wechatLoadFailed": "Failed to load QR code",
+    "wechatSuccess": "WeChat login successful",
+    "wechatLoginFailed": "WeChat login failed",
+    "wechatConfirm": "Confirm in WeChat",
+    "wechatExpired": "QR code expired",
+    "wechatInstruction": "Open WeChat and scan the QR code to sign in",
+    "wechatRefresh": "Refresh QR Code",
+    "wechatQrAlt": "WeChat login QR code"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -79,7 +91,9 @@
     "creditsRemaining": "{count} credits remaining",
     "earnedLifetime": "{count} earned lifetime",
     "plan": "Plan",
+    "freePlan": "Free",
     "creditsUsed": "Credits Used",
+    "creditsUnit": "credits",
     "allTime": "all time",
     "startChat": "Start AI Chat",
     "upgrade": "Upgrade to Pro",
@@ -124,6 +138,8 @@
     "somethingWentWrong": "Something went wrong. Please try again.",
     "selectModel": "Select Model",
     "chatHistory": "Chat History",
+    "deleteChat": "Delete chat",
+    "creditsShort": "cr",
     "howCanIHelp": "How can I help you today?",
     "usingModel": "Using {model}"
   },
@@ -261,7 +277,14 @@
     "backToUsers": "← Back to Users",
     "noUser": "User not found",
     "subscriptionInfo": "Subscription",
-    "noSubscription": "No active subscription"
+    "noSubscription": "No active subscription",
+    "plan": "Plan",
+    "provider": "Provider",
+    "interval": "Interval",
+    "renews": "Renews",
+    "records": "records",
+    "cancelsAtPeriodEnd": "Cancels at period end",
+    "mrr": "MRR"
   },
   "sidebar": {
     "dashboard": "Dashboard",
@@ -311,12 +334,22 @@
     "resetting": "Resetting...",
     "invalidLink": "Invalid link",
     "invalidLinkDesc": "This password reset link is invalid or has expired.",
-    "success": "Password reset successfully"
+    "success": "Password reset successfully",
+    "passwordsDoNotMatch": "Passwords do not match",
+    "passwordTooShort": "Password must be at least 8 characters",
+    "failed": "Failed to reset password",
+    "expired": "Failed to reset password. The link may have expired.",
+    "backToSignIn": "Back to sign in",
+    "loading": "Loading..."
   },
   "footer": {
     "product": "Product",
     "company": "Company",
     "legal": "Legal",
+    "features": "Features",
+    "pricing": "Pricing",
+    "docs": "Docs",
+    "blog": "Blog",
     "privacy": "Privacy Policy",
     "terms": "Terms of Service",
     "contact": "Contact",

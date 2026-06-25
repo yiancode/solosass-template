@@ -36,9 +36,7 @@ export function ForgotPasswordForm() {
     return (
       <div className="rounded-lg border p-6 text-center space-y-2">
         <p className="font-medium">{t("checkEmail")}</p>
-        <p className="text-sm text-muted-foreground">
-          {t("checkEmailDesc", { email })}
-        </p>
+        <p className="text-sm text-muted-foreground">{t("checkEmailDesc", { email })}</p>
       </div>
     );
   }

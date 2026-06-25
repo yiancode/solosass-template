@@ -21,6 +21,7 @@
     "docs": "文档",
     "signIn": "登录",
     "signUp": "免费开始",
+    "signOut": "退出登录",
     "dashboard": "控制台",
     "settings": "设置",
     "admin": "管理后台"
@@ -69,7 +70,18 @@
     "authFailed": "认证失败，请重试。",
     "namePlaceholder": "你的姓名",
     "emailPlaceholder": "you@example.com",
-    "passwordPlaceholder": "至少 8 个字符"
+    "passwordPlaceholder": "至少 8 个字符",
+    "signInContinue": "登录后继续",
+    "wechatLoginSubtitle": "使用微信扫码登录",
+    "wechatOtherMethods": "其他登录方式",
+    "wechatLoadFailed": "二维码加载失败",
+    "wechatSuccess": "微信登录成功",
+    "wechatLoginFailed": "微信登录失败",
+    "wechatConfirm": "请在微信中确认",
+    "wechatExpired": "二维码已过期",
+    "wechatInstruction": "打开微信并扫描二维码登录",
+    "wechatRefresh": "刷新二维码",
+    "wechatQrAlt": "微信登录二维码"
   },
   "dashboard": {
     "title": "控制台",
@@ -79,7 +91,9 @@
     "creditsRemaining": "剩余 {count} 积分",
     "earnedLifetime": "累计获得 {count}",
     "plan": "套餐",
+    "freePlan": "免费",
     "creditsUsed": "已使用积分",
+    "creditsUnit": "积分",
     "allTime": "全部时间",
     "startChat": "开始 AI 对话",
     "upgrade": "升级到 Pro",
@@ -124,6 +138,8 @@
     "somethingWentWrong": "出错了，请重试。",
     "selectModel": "选择模型",
     "chatHistory": "对话历史",
+    "deleteChat": "删除对话",
+    "creditsShort": "积分",
     "howCanIHelp": "今天我能帮你什么？",
     "usingModel": "使用 {model}"
   },
@@ -261,7 +277,14 @@
     "backToUsers": "← 返回用户列表",
     "noUser": "用户不存在",
     "subscriptionInfo": "订阅",
-    "noSubscription": "暂无活跃订阅"
+    "noSubscription": "暂无活跃订阅",
+    "plan": "套餐",
+    "provider": "支付渠道",
+    "interval": "周期",
+    "renews": "续费时间",
+    "records": "条记录",
+    "cancelsAtPeriodEnd": "周期结束时取消",
+    "mrr": "月经常性收入"
   },
   "sidebar": {
     "dashboard": "控制台",
@@ -311,12 +334,22 @@
     "resetting": "重置中...",
     "invalidLink": "无效链接",
     "invalidLinkDesc": "此密码重置链接无效或已过期。",
-    "success": "密码重置成功"
+    "success": "密码重置成功",
+    "passwordsDoNotMatch": "两次输入的密码不一致",
+    "passwordTooShort": "密码至少 8 个字符",
+    "failed": "重置密码失败",
+    "expired": "重置密码失败，链接可能已过期。",
+    "backToSignIn": "返回登录",
+    "loading": "加载中..."
   },
   "footer": {
     "product": "产品",
     "company": "公司",
     "legal": "法律",
+    "features": "功能",
+    "pricing": "价格",
+    "docs": "文档",
+    "blog": "博客",
     "privacy": "隐私政策",
     "terms": "服务条款",
     "contact": "联系我们",

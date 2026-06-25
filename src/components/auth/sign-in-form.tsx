@@ -29,12 +29,12 @@ export function SignInForm() {
       });
 
       if (result.error) {
-        toast.error(result.error.message || "Sign in failed");
+        toast.error(result.error.message || t("signInFailed"));
       } else {
         router.push("/dashboard");
       }
     } catch {
-      toast.error("Sign in failed. Please try again.");
+      toast.error(t("signInFailed"));
     } finally {
       setLoading(false);
     }
@@ -47,7 +47,7 @@ export function SignInForm() {
         <Input
           id="email"
           type="email"
-          placeholder="you@example.com"
+          placeholder={t("emailPlaceholder")}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required

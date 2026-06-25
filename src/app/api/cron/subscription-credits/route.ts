@@ -1,10 +1,10 @@
-import { and, eq, lte, sql } from "drizzle-orm";
+import { and, eq, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
-import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
 import { subscription } from "@/db/schema/subscriptions";
-import { nanoid } from "nanoid";
+import { addCredits } from "@/lib/ai/credits";
+import { subscriptionCreditReference } from "@/lib/payment/subscription-credits";
 
 /**
  * Cron job: Grant monthly credits to active subscribers.
@@ -26,12 +26,7 @@ export async function GET(request: Request) {
     const activeSubs = await db
       .select()
       .from(subscription)
-      .where(
-        and(
-          eq(subscription.status, "active"),
-          lte(subscription.currentPeriodEnd, now)
-        )
-      );
+      .where(and(eq(subscription.status, "active"), lte(subscription.currentPeriodEnd, now)));
 
     let granted = 0;
 
@@ -43,47 +38,6 @@ export async function GET(request: Request) {
       const creditsToGrant = plan.credits;
       if (creditsToGrant <= 0) continue;
 
-      // Grant credits
-      const batchId = nanoid();
-      const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + 35); // 35 days expiry
-
-      await db.insert(creditBatch).values({
-        id: batchId,
-        userId: sub.userId,
-        originalAmount: creditsToGrant,
-        remaining: creditsToGrant,
-        source: "subscription_grant",
-        expiresAt,
-      });
-
-      // Update balance
-      await db
-        .update(creditAccount)
-        .set({
-          balance: sql`${creditAccount.balance} + ${creditsToGrant}`,
-          lifetimeEarned: sql`${creditAccount.lifetimeEarned} + ${creditsToGrant}`,
-          updatedAt: now,
-        })
-        .where(eq(creditAccount.userId, sub.userId));
-
-      // Get new balance
-      const [acc] = await db
-        .select()
-        .from(creditAccount)
-        .where(eq(creditAccount.userId, sub.userId));
-
-      // Log transaction
-      await db.insert(creditTransaction).values({
-        id: nanoid(),
-        userId: sub.userId,
-        type: "subscription_grant",
-        amount: creditsToGrant,
-        balance: acc?.balance ?? creditsToGrant,
-        batchId,
-        description: `Monthly ${plan.name} credits`,
-      });
-
       // Update subscription period (advance by 1 month/year)
       const newPeriodStart = sub.currentPeriodEnd || now;
       const newPeriodEnd = new Date(newPeriodStart);
@@ -92,6 +46,22 @@ export async function GET(request: Request) {
       } else {
         newPeriodEnd.setMonth(newPeriodEnd.getMonth() + 1);
       }
+
+      const creditsAdded = await addCredits(
+        sub.userId,
+        creditsToGrant,
+        "subscription_grant",
+        `Subscription credits: ${plan.name} plan`,
+        {
+          expiryDays: 35,
+          referenceId: subscriptionCreditReference(
+            sub.provider,
+            sub.providerId,
+            newPeriodStart,
+            newPeriodEnd
+          ),
+        }
+      );
 
       await db
         .update(subscription)
@@ -102,7 +72,7 @@ export async function GET(request: Request) {
         })
         .where(eq(subscription.id, sub.id));
 
-      granted++;
+      if (creditsAdded) granted++;
     }
 
     return NextResponse.json({

@@ -58,6 +58,7 @@ export const mdxComponents = {
   ),
   hr: () => <hr className="my-8 border-border" />,
   img: (props: ComponentPropsWithoutRef<"img">) => (
+    // biome-ignore lint/performance/noImgElement: MDX content images may be arbitrary external URLs.
     // biome-ignore lint/a11y/useAltText: alt may be provided via props
     <img className="my-6 rounded-lg border" {...props} />
   ),

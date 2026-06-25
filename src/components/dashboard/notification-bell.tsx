@@ -3,7 +3,6 @@
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -33,7 +32,7 @@ export function NotificationBell() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [_loading, _setLoading] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -50,7 +49,9 @@ export function NotificationBell() {
     fetchNotifications();
     // Poll every 30s
     intervalRef.current = setInterval(fetchNotifications, 30_000);
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
   }, [fetchNotifications]);
 
   async function markAllRead() {
@@ -59,16 +60,15 @@ export function NotificationBell() {
       await fetch("/api/notifications", { method: "PATCH" });
       setNotifications((n) => n.map((item) => ({ ...item, isRead: true })));
       setUnreadCount(0);
-    } catch {} finally {
+    } catch {
+    } finally {
       setMarkingAll(false);
     }
   }
 
   async function markOneRead(id: string) {
     await fetch(`/api/notifications/${id}`, { method: "PATCH" });
-    setNotifications((n) =>
-      n.map((item) => (item.id === id ? { ...item, isRead: true } : item))
-    );
+    setNotifications((n) => n.map((item) => (item.id === id ? { ...item, isRead: true } : item)));
     setUnreadCount((c) => Math.max(0, c - 1));
   }
 
@@ -126,9 +126,7 @@ export function NotificationBell() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-medium truncate">{n.title}</p>
-                      {!n.isRead && (
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-blue-500" />
-                      )}
+                      {!n.isRead && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-500" />}
                     </div>
                     <p className="text-xs text-muted-foreground line-clamp-2">{n.body}</p>
                     <p className="text-xs text-muted-foreground mt-1">

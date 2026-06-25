@@ -4,10 +4,7 @@ import { db } from "@/db";
 import { aiChat, aiMessage } from "@/db/schema/ai";
 import { auth } from "@/lib/auth";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session) {
@@ -17,10 +14,7 @@ export async function GET(
     const { id } = await params;
 
     // Verify chat belongs to user
-    const [chat] = await db
-      .select()
-      .from(aiChat)
-      .where(eq(aiChat.id, id));
+    const [chat] = await db.select().from(aiChat).where(eq(aiChat.id, id));
 
     if (!chat || chat.userId !== session.user.id) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });

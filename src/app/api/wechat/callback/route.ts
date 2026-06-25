@@ -3,10 +3,12 @@ import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { session, user, wechatLoginSession } from "@/db/schema/auth";
+import { grantRegistrationCredits } from "@/lib/auth";
+import { appendSessionCookie } from "@/lib/auth/session-cookie";
 
-const WECHAT_APP_ID = process.env.WECHAT_APP_ID!;
-const WECHAT_APP_SECRET = process.env.WECHAT_APP_SECRET!;
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL!;
+const WECHAT_APP_ID = process.env.WECHAT_APP_ID;
+const WECHAT_APP_SECRET = process.env.WECHAT_APP_SECRET;
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
 /**
  * GET /api/wechat/callback?code=xxx&state=sceneId
@@ -20,6 +22,10 @@ export async function GET(request: NextRequest) {
 
   if (!code || !sceneId) {
     return NextResponse.redirect(`${APP_URL}/sign-in?error=invalid_request`);
+  }
+
+  if (!WECHAT_APP_ID || !WECHAT_APP_SECRET) {
+    return NextResponse.redirect(`${APP_URL}/sign-in?error=wechat_not_configured`);
   }
 
   try {
@@ -73,6 +79,7 @@ export async function GET(request: NextRequest) {
     }
 
     // 4. Find or create user
+    let createdNewUser = false;
     let appUser = await db.query.user.findFirst({
       where: eq(user.wechatOpenid, openid),
     });
@@ -102,6 +109,7 @@ export async function GET(request: NextRequest) {
         })
         .returning();
       appUser = created;
+      createdNewUser = true;
     } else {
       // Update WeChat fields if needed
       if (!appUser.wechatOpenid || !appUser.wechatUnionid) {
@@ -116,6 +124,14 @@ export async function GET(request: NextRequest) {
           .returning();
         appUser = updated;
       }
+    }
+
+    if (createdNewUser) {
+      await grantRegistrationCredits({
+        id: appUser.id,
+        email: appUser.email,
+        name: appUser.name,
+      });
     }
 
     // 5. Create a Better Auth session directly in the DB
@@ -142,7 +158,7 @@ export async function GET(request: NextRequest) {
       .where(eq(wechatLoginSession.id, sceneId));
 
     // Return a simple page that closes itself (mobile WeChat browser)
-    return new NextResponse(
+    const response = new NextResponse(
       `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><title>Login Success</title></head>
@@ -160,6 +176,8 @@ export async function GET(request: NextRequest) {
         headers: { "Content-Type": "text/html" },
       }
     );
+    appendSessionCookie(response, sessionToken);
+    return response;
   } catch (error) {
     console.error("[WeChat Callback] Error:", error);
     return NextResponse.redirect(`${APP_URL}/sign-in?error=internal_error`);

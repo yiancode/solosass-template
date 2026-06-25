@@ -1,10 +1,10 @@
 import { format } from "date-fns";
 import { count, desc, ilike, or } from "drizzle-orm";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { AdminUserActions } from "@/components/admin/admin-user-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,10 +31,7 @@ export default async function AdminUsersPage({
 
   // Build where clause
   const whereClause = searchQuery
-    ? or(
-        ilike(user.name, `%${searchQuery}%`),
-        ilike(user.email, `%${searchQuery}%`)
-      )
+    ? or(ilike(user.name, `%${searchQuery}%`), ilike(user.email, `%${searchQuery}%`))
     : undefined;
 
   // Get total + page data

@@ -9,8 +9,14 @@ import { webhookLog } from "@/db/schema/webhooks";
 import { addCredits } from "@/lib/ai/credits";
 import { createNotification } from "@/lib/notifications";
 import { CreemProvider } from "@/lib/payment/creem";
+import { subscriptionCreditReference } from "@/lib/payment/subscription-credits";
+import {
+  markWebhookEventFailed,
+  markWebhookEventProcessed,
+  resolveCreemEventId,
+  startWebhookEvent,
+} from "@/lib/payment/webhook-events";
 import { sendPurchaseSuccessEmail, sendSubscriptionCancelledEmail } from "@/mail";
-
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
@@ -23,6 +29,12 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("[Creem Webhook] Verification failed:", err);
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+  }
+
+  const eventId = resolveCreemEventId(event, body);
+  const webhookProcessing = await startWebhookEvent("creem", eventId, event.type);
+  if (!webhookProcessing.shouldProcess) {
+    return NextResponse.json({ received: true, duplicate: true });
   }
 
   try {
@@ -44,16 +56,23 @@ export async function POST(request: NextRequest) {
         if (mode === "payment" && planKey) {
           const pack = siteConfig.creditPacks.find((p) => p.key === planKey);
           if (pack && userId) {
-            await addCredits(
+            const creditsAdded = await addCredits(
               userId as string,
               pack.credits,
               "purchase",
               `Purchased ${pack.credits} credits via Creem`,
-              pack.expiryDays
+              {
+                expiryDays: pack.expiryDays,
+                referenceId: `creem:checkout:${eventId}:credits`,
+              }
             );
+            if (!creditsAdded) break;
 
             // Send purchase success email
-            const [userRecord] = await db.select().from(user).where(eq(user.id, userId as string));
+            const [userRecord] = await db
+              .select()
+              .from(user)
+              .where(eq(user.id, userId as string));
             if (userRecord) {
               await sendPurchaseSuccessEmail(
                 userRecord.email,
@@ -82,6 +101,7 @@ export async function POST(request: NextRequest) {
         const { userId, planKey, interval } = (metadata as Record<string, string>) || {};
 
         if (!userId) break;
+        if (!subscription_id) break;
 
         // Store Creem customer ID on the user
         if (customer_id) {
@@ -90,6 +110,9 @@ export async function POST(request: NextRequest) {
             .set({ creemCustomerId: customer_id as string })
             .where(eq(user.id, userId as string));
         }
+
+        const periodStart = new Date((current_period_start as number) * 1000);
+        const periodEnd = new Date((current_period_end as number) * 1000);
 
         await db
           .insert(subscription)
@@ -101,16 +124,16 @@ export async function POST(request: NextRequest) {
             planId: planKey as string,
             status: "active",
             interval: (interval as "monthly" | "yearly") || "monthly",
-            currentPeriodStart: new Date((current_period_start as number) * 1000),
-            currentPeriodEnd: new Date((current_period_end as number) * 1000),
+            currentPeriodStart: periodStart,
+            currentPeriodEnd: periodEnd,
             cancelAtPeriodEnd: false,
           })
           .onConflictDoUpdate({
             target: subscription.providerId,
             set: {
               status: "active",
-              currentPeriodStart: new Date((current_period_start as number) * 1000),
-              currentPeriodEnd: new Date((current_period_end as number) * 1000),
+              currentPeriodStart: periodStart,
+              currentPeriodEnd: periodEnd,
               updatedAt: new Date(),
             },
           });
@@ -122,7 +145,16 @@ export async function POST(request: NextRequest) {
             userId as string,
             plan.credits,
             "subscription_grant",
-            `Monthly credits: ${plan.name} plan (Creem)`
+            `Subscription credits: ${plan.name} plan (Creem)`,
+            {
+              expiryDays: 35,
+              referenceId: subscriptionCreditReference(
+                "creem",
+                subscription_id as string,
+                periodStart,
+                periodEnd
+              ),
+            }
           );
         }
         break;
@@ -160,21 +192,25 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    await markWebhookEventProcessed(webhookProcessing.id);
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error("[Creem Webhook] Error:", error);
+    await markWebhookEventFailed(webhookProcessing.id, error);
     // Log failure
     try {
       await db.insert(webhookLog).values({
         id: nanoid(),
         provider: "creem",
         eventType: event?.type ?? "unknown",
-        eventId: `creem-${Date.now()}`,
+        eventId,
         status: "failed",
-        payload: body.length > 8000 ? body.slice(0, 8000) + "..." : body,
+        payload: body.length > 8000 ? `${body.slice(0, 8000)}...` : body,
         error: error instanceof Error ? error.message : String(error),
       });
-    } catch {}
+    } catch (logError) {
+      console.error("[Creem Webhook] Failed to write failure log:", logError);
+    }
     return NextResponse.json({ error: "Processing failed" }, { status: 500 });
   }
 }

@@ -6,14 +6,27 @@ import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { aiChat, aiMessage, aiUsageLog } from "@/db/schema/ai";
 import { isChatOwnedByUser } from "@/lib/ai/chat-guards";
-import { deductCredits, getBalance } from "@/lib/ai/credits";
+import { deductCredits, getBalance, refundCredits } from "@/lib/ai/credits";
 import { getEnabledModels, getModel, getModelCredits } from "@/lib/ai/providers";
 import { auth } from "@/lib/auth";
-import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
+import { rateLimitHeaders, reserveRateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
+  const requestId = nanoid();
+  let releaseRateLimit = () => {};
+  let creditsReserved = false;
+  let userId: string | null = null;
+  let creditsRequired = 0;
+  let refundReferenceId: string | null = null;
+
+  const refundReservation = async (reason: string) => {
+    if (!creditsReserved || !userId || creditsRequired <= 0 || !refundReferenceId) return;
+    creditsReserved = false;
+    await refundCredits(userId, creditsRequired, reason, refundReferenceId);
+  };
+
   try {
     // 1. Authenticate
     const session = await auth.api.getSession({ headers: request.headers });
@@ -21,19 +34,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const userId = session.user.id;
-
-    // 1.5 Rate limit
-    const rateResult = await checkRateLimit(`ai-chat:${userId}`, {
-      maxRequests: 20,
-      windowSeconds: 60,
-    });
-    if (!rateResult.success) {
-      return NextResponse.json(
-        { error: "Too many requests. Please slow down." },
-        { status: 429, headers: rateLimitHeaders(rateResult, 20) }
-      );
-    }
+    const authenticatedUserId = session.user.id;
+    userId = authenticatedUserId;
     const body = await request.json();
     const { messages, modelId = siteConfig.ai.defaultModel, chatId } = body;
 
@@ -44,15 +46,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Check credits
-    const creditsRequired = getModelCredits(modelId);
-    const balance = await getBalance(userId);
-
-    if (balance < creditsRequired) {
-      return NextResponse.json(
-        { error: "Insufficient credits", creditsRequired, balance },
-        { status: 402 }
-      );
-    }
+    creditsRequired = getModelCredits(modelId);
 
     // 4. Get or create chat
     let activeChatId = chatId;
@@ -61,10 +55,42 @@ export async function POST(request: NextRequest) {
         .select({ id: aiChat.id, userId: aiChat.userId })
         .from(aiChat)
         .where(eq(aiChat.id, activeChatId));
-      if (!isChatOwnedByUser(existingChat, userId)) {
+      if (!isChatOwnedByUser(existingChat, authenticatedUserId)) {
         return NextResponse.json({ error: "Chat not found" }, { status: 404 });
       }
-    } else {
+    }
+
+    // 4.5 Rate limit active and in-flight requests.
+    const rateResult = await reserveRateLimit(`ai-chat:${authenticatedUserId}`, {
+      maxRequests: 20,
+      windowSeconds: 60,
+    });
+    releaseRateLimit = rateResult.release;
+    if (!rateResult.success) {
+      return NextResponse.json(
+        { error: "Too many requests. Please slow down." },
+        { status: 429, headers: rateLimitHeaders(rateResult, 20) }
+      );
+    }
+
+    // 4.6 Reserve credits before making the model call.
+    try {
+      await deductCredits(authenticatedUserId, creditsRequired, `AI chat reserved: ${modelId}`);
+      creditsReserved = true;
+      refundReferenceId = `ai-chat-refund:${authenticatedUserId}:${requestId}`;
+    } catch (error) {
+      releaseRateLimit();
+      if (!(error instanceof Error) || !error.message.includes("Insufficient credits")) {
+        throw error;
+      }
+      const balance = await getBalance(authenticatedUserId);
+      return NextResponse.json(
+        { error: "Insufficient credits", creditsRequired, balance },
+        { status: 402 }
+      );
+    }
+
+    if (!activeChatId) {
       const modelConfig = enabledModels.find((m) => m.id === modelId);
       if (!modelConfig) {
         return NextResponse.json({ error: "Model not available" }, { status: 400 });
@@ -73,7 +99,7 @@ export async function POST(request: NextRequest) {
         .insert(aiChat)
         .values({
           id: nanoid(),
-          userId,
+          userId: authenticatedUserId,
           title: messages[0]?.content?.slice(0, 50) || "New Chat",
           model: modelId,
           provider: modelConfig.provider,
@@ -102,35 +128,43 @@ export async function POST(request: NextRequest) {
       system: siteConfig.ai.systemPrompt,
       messages,
       onFinish: async ({ text, usage }) => {
-        const latencyMs = Date.now() - startTime;
+        try {
+          const latencyMs = Date.now() - startTime;
 
-        // Save assistant message
-        await db.insert(aiMessage).values({
-          id: nanoid(),
-          chatId: activeChatId,
-          role: "assistant",
-          content: text,
-          promptTokens: usage?.promptTokens || 0,
-          completionTokens: usage?.completionTokens || 0,
-          creditsUsed: creditsRequired,
-        });
+          // Save assistant message
+          await db.insert(aiMessage).values({
+            id: nanoid(),
+            chatId: activeChatId,
+            role: "assistant",
+            content: text,
+            promptTokens: usage?.promptTokens || 0,
+            completionTokens: usage?.completionTokens || 0,
+            creditsUsed: creditsRequired,
+          });
 
-        // Update chat updatedAt so it surfaces at top of list
-        await db.update(aiChat).set({ updatedAt: new Date() }).where(eq(aiChat.id, activeChatId));
+          // Update chat updatedAt so it surfaces at top of list
+          await db.update(aiChat).set({ updatedAt: new Date() }).where(eq(aiChat.id, activeChatId));
 
-        // Deduct credits
-        await deductCredits(userId, creditsRequired, `AI chat: ${modelId}`);
-
-        // Log usage
-        await db.insert(aiUsageLog).values({
-          id: nanoid(),
-          userId,
-          chatId: activeChatId,
-          model: modelId,
-          feature: "chat",
-          creditsCharged: creditsRequired,
-          latencyMs,
-        });
+          // Log usage
+          await db.insert(aiUsageLog).values({
+            id: nanoid(),
+            userId: authenticatedUserId,
+            chatId: activeChatId,
+            model: modelId,
+            feature: "chat",
+            creditsCharged: creditsRequired,
+            latencyMs,
+          });
+        } finally {
+          releaseRateLimit();
+        }
+      },
+      onError: async () => {
+        try {
+          await refundReservation(`Refund for failed AI chat: ${modelId}`);
+        } finally {
+          releaseRateLimit();
+        }
       },
     });
 
@@ -142,6 +176,8 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("[AI Chat] Error:", error);
+    releaseRateLimit();
+    await refundReservation("Refund for failed AI chat request");
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

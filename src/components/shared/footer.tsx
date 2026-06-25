@@ -23,22 +23,22 @@ export async function Footer() {
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li>
                 <Link href="/#features" className="hover:text-foreground transition-colors">
-                  Features
+                  {t("features")}
                 </Link>
               </li>
               <li>
                 <Link href="/pricing" className="hover:text-foreground transition-colors">
-                  Pricing
+                  {t("pricing")}
                 </Link>
               </li>
               <li>
                 <Link href="/docs" className="hover:text-foreground transition-colors">
-                  Docs
+                  {t("docs")}
                 </Link>
               </li>
               <li>
                 <Link href="/blog" className="hover:text-foreground transition-colors">
-                  Blog
+                  {t("blog")}
                 </Link>
               </li>
             </ul>

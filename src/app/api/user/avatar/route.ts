@@ -31,10 +31,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (file.size > MAX_SIZE_BYTES) {
-      return NextResponse.json(
-        { error: "File too large. Maximum size is 2MB." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "File too large. Maximum size is 2MB." }, { status: 400 });
     }
 
     const ext = file.type.split("/")[1].replace("jpeg", "jpg");

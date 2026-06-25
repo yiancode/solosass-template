@@ -87,8 +87,12 @@ export function AdminUserActions({ userId, role, banned }: AdminUserActionsProps
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => handleRoleChange("user")}>{t("setAsUser")}</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => handleRoleChange("admin")}>{t("setAsAdmin")}</DropdownMenuItem>
+        <DropdownMenuItem disabled={role === "user"} onClick={() => handleRoleChange("user")}>
+          {t("setAsUser")}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={role === "admin"} onClick={() => handleRoleChange("admin")}>
+          {t("setAsAdmin")}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleGrantCredits}>{t("grantCredits")}</DropdownMenuItem>
         <DropdownMenuSeparator />

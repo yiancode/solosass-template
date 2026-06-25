@@ -1,4 +1,4 @@
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -45,9 +45,7 @@ export async function POST(request: NextRequest) {
   const [existing] = await db
     .select()
     .from(couponRedemption)
-    .where(
-      and(eq(couponRedemption.couponId, c.id), eq(couponRedemption.userId, session.user.id))
-    );
+    .where(and(eq(couponRedemption.couponId, c.id), eq(couponRedemption.userId, session.user.id)));
 
   if (existing) {
     return NextResponse.json({ error: "You have already redeemed this coupon" }, { status: 400 });

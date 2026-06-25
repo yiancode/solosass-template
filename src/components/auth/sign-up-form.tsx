@@ -30,13 +30,13 @@ export function SignUpForm() {
       });
 
       if (result.error) {
-        toast.error(result.error.message || "Sign up failed");
+        toast.error(result.error.message || t("signUpFailed"));
       } else {
-        toast.success("Account created! Please check your email to verify.");
+        toast.success(t("accountCreated"));
         router.push("/verify-email");
       }
     } catch {
-      toast.error("Sign up failed. Please try again.");
+      toast.error(t("signUpFailed"));
     } finally {
       setLoading(false);
     }
@@ -49,7 +49,7 @@ export function SignUpForm() {
         <Input
           id="name"
           type="text"
-          placeholder="Your name"
+          placeholder={t("namePlaceholder")}
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
@@ -62,7 +62,7 @@ export function SignUpForm() {
         <Input
           id="email"
           type="email"
-          placeholder="you@example.com"
+          placeholder={t("emailPlaceholder")}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
@@ -75,7 +75,7 @@ export function SignUpForm() {
         <Input
           id="password"
           type="password"
-          placeholder="At least 8 characters"
+          placeholder={t("passwordPlaceholder")}
           minLength={8}
           value={password}
           onChange={(e) => setPassword(e.target.value)}

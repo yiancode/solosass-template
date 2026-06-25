@@ -8,9 +8,9 @@ interface UploadResult {
   url: string;
 }
 
-const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID!;
-const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID!;
-const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY!;
+const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID ?? "";
+const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID ?? "";
+const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY ?? "";
 const R2_BUCKET = process.env.R2_BUCKET || "solosass";
 const R2_PUBLIC_URL = process.env.R2_PUBLIC_URL || "";
 
@@ -65,13 +65,15 @@ export async function uploadToR2(
   contentType: string
 ): Promise<UploadResult> {
   if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY) {
-    throw new Error("R2 storage is not configured. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY.");
+    throw new Error(
+      "R2 storage is not configured. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY."
+    );
   }
 
   const endpoint = getEndpoint();
   const url = `${endpoint}/${R2_BUCKET}/${key}`;
   const now = new Date();
-  const dateStamp = now.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const dateStamp = `${now.toISOString().replace(/[-:]/g, "").split(".")[0]}Z`;
   const shortDate = dateStamp.slice(0, 8);
   const region = "auto";
   const service = "s3";
@@ -100,7 +102,7 @@ export async function uploadToR2(
     "PUT",
     `/${R2_BUCKET}/${key}`,
     "",
-    canonicalHeaders + "\n",
+    `${canonicalHeaders}\n`,
     signedHeaderKeys,
     payloadHash,
   ].join("\n");
@@ -151,7 +153,7 @@ export async function deleteFromR2(key: string): Promise<void> {
   const endpoint = getEndpoint();
   const url = `${endpoint}/${R2_BUCKET}/${key}`;
   const now = new Date();
-  const dateStamp = now.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const dateStamp = `${now.toISOString().replace(/[-:]/g, "").split(".")[0]}Z`;
   const shortDate = dateStamp.slice(0, 8);
   const region = "auto";
   const service = "s3";
@@ -178,7 +180,7 @@ export async function deleteFromR2(key: string): Promise<void> {
     "DELETE",
     `/${R2_BUCKET}/${key}`,
     "",
-    canonicalHeaders + "\n",
+    `${canonicalHeaders}\n`,
     signedHeaderKeys,
     payloadHash,
   ].join("\n");

@@ -4,6 +4,45 @@ import { db } from "@/db";
 import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
 import { planBatchDeductions } from "./credit-batch-planner";
 
+type CreditSource = "purchase" | "subscription_grant" | "register_gift" | "admin_adjust" | "refund";
+
+interface CreditOptions {
+  expiryDays?: number;
+  referenceId?: string;
+}
+
+function normalizeCreditOptions(
+  expiryDaysOrOptions?: number | CreditOptions,
+  referenceId?: string
+): CreditOptions {
+  if (typeof expiryDaysOrOptions === "object") {
+    return expiryDaysOrOptions;
+  }
+
+  return {
+    expiryDays: expiryDaysOrOptions,
+    referenceId,
+  };
+}
+
+function isDuplicateReferenceError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "23505") {
+    return false;
+  }
+
+  const constraint =
+    "constraint_name" in error
+      ? error.constraint_name
+      : "constraint" in error
+        ? error.constraint
+        : "";
+
+  return (
+    String(constraint).includes("reference_id") ||
+    ("message" in error && String(error.message).includes("reference_id"))
+  );
+}
+
 /**
  * Deduct credits from a user's account using FIFO batch ordering.
  * Batches are consumed in order of (expiresAt ASC, createdAt ASC).
@@ -88,59 +127,155 @@ export async function deductCredits(
 export async function addCredits(
   userId: string,
   amount: number,
-  source: "purchase" | "subscription_grant" | "register_gift" | "admin_adjust",
+  source: CreditSource,
   description: string,
-  expiryDays?: number
+  expiryDaysOrOptions?: number | CreditOptions,
+  referenceId?: string
+): Promise<boolean> {
+  if (amount <= 0) return false;
+
+  const options = normalizeCreditOptions(expiryDaysOrOptions, referenceId);
+
+  try {
+    return await db.transaction(async (tx) => {
+      if (options.referenceId) {
+        const [existing] = await tx
+          .select({ id: creditTransaction.id })
+          .from(creditTransaction)
+          .where(eq(creditTransaction.referenceId, options.referenceId))
+          .limit(1);
+
+        if (existing) return false;
+      }
+
+      const expiresAt = options.expiryDays
+        ? new Date(Date.now() + options.expiryDays * 24 * 60 * 60 * 1000)
+        : null;
+
+      const batchId = nanoid();
+
+      // Create batch
+      await tx.insert(creditBatch).values({
+        id: batchId,
+        userId,
+        originalAmount: amount,
+        remaining: amount,
+        source,
+        expiresAt,
+      });
+
+      // Update or create account atomically to avoid races.
+      const [account] = await tx
+        .insert(creditAccount)
+        .values({
+          id: nanoid(),
+          userId,
+          balance: amount,
+          lifetimeEarned: amount,
+          lifetimeSpent: 0,
+        })
+        .onConflictDoUpdate({
+          target: creditAccount.userId,
+          set: {
+            balance: sql`${creditAccount.balance} + ${amount}`,
+            lifetimeEarned: sql`${creditAccount.lifetimeEarned} + ${amount}`,
+            updatedAt: new Date(),
+          },
+        })
+        .returning({
+          balance: creditAccount.balance,
+        });
+
+      await tx.insert(creditTransaction).values({
+        id: nanoid(),
+        userId,
+        type: source,
+        amount,
+        balance: account.balance,
+        batchId,
+        referenceId: options.referenceId,
+        description,
+      });
+
+      return true;
+    });
+  } catch (error) {
+    if (options.referenceId && isDuplicateReferenceError(error)) return false;
+    throw error;
+  }
+}
+
+/**
+ * Refund credits after a pre-reserved operation fails.
+ * This restores spend without inflating lifetime earned.
+ */
+export async function refundCredits(
+  userId: string,
+  amount: number,
+  description: string,
+  referenceId?: string
 ): Promise<void> {
   if (amount <= 0) return;
 
-  await db.transaction(async (tx) => {
-    const expiresAt = expiryDays ? new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000) : null;
+  try {
+    await db.transaction(async (tx) => {
+      if (referenceId) {
+        const [existing] = await tx
+          .select({ id: creditTransaction.id })
+          .from(creditTransaction)
+          .where(eq(creditTransaction.referenceId, referenceId))
+          .limit(1);
 
-    const batchId = nanoid();
+        if (existing) return;
+      }
 
-    // Create batch
-    await tx.insert(creditBatch).values({
-      id: batchId,
-      userId,
-      originalAmount: amount,
-      remaining: amount,
-      source,
-      expiresAt,
-    });
+      const batchId = nanoid();
 
-    // Update or create account atomically to avoid races.
-    const [account] = await tx
-      .insert(creditAccount)
-      .values({
-        id: nanoid(),
+      await tx.insert(creditBatch).values({
+        id: batchId,
         userId,
-        balance: amount,
-        lifetimeEarned: amount,
-        lifetimeSpent: 0,
-      })
-      .onConflictDoUpdate({
-        target: creditAccount.userId,
-        set: {
-          balance: sql`${creditAccount.balance} + ${amount}`,
-          lifetimeEarned: sql`${creditAccount.lifetimeEarned} + ${amount}`,
-          updatedAt: new Date(),
-        },
-      })
-      .returning({
-        balance: creditAccount.balance,
+        originalAmount: amount,
+        remaining: amount,
+        source: "refund",
+        expiresAt: null,
       });
 
-    await tx.insert(creditTransaction).values({
-      id: nanoid(),
-      userId,
-      type: source,
-      amount,
-      balance: account.balance,
-      batchId,
-      description,
+      const [account] = await tx
+        .insert(creditAccount)
+        .values({
+          id: nanoid(),
+          userId,
+          balance: amount,
+          lifetimeEarned: 0,
+          lifetimeSpent: 0,
+        })
+        .onConflictDoUpdate({
+          target: creditAccount.userId,
+          set: {
+            balance: sql`${creditAccount.balance} + ${amount}`,
+            lifetimeSpent: sql`GREATEST(0, ${creditAccount.lifetimeSpent} - ${amount})`,
+            updatedAt: new Date(),
+          },
+        })
+        .returning({
+          balance: creditAccount.balance,
+        });
+
+      await tx.insert(creditTransaction).values({
+        id: nanoid(),
+        userId,
+        type: "refund",
+        amount,
+        balance: account.balance,
+        batchId,
+        referenceId,
+        description,
+      });
     });
-  });
+  } catch (error) {
+    if (referenceId && isDuplicateReferenceError(error)) return;
+    throw error;
+  }
 }
 
 /**

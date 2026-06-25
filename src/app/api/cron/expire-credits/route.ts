@@ -1,8 +1,8 @@
 import { and, eq, gt, lte, sql } from "drizzle-orm";
+import { nanoid } from "nanoid";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
-import { nanoid } from "nanoid";
 
 /**
  * Cron job: Clean up expired credit batches.
@@ -24,12 +24,7 @@ export async function GET(request: Request) {
     const expiredBatches = await db
       .select()
       .from(creditBatch)
-      .where(
-        and(
-          lte(creditBatch.expiresAt, now),
-          gt(creditBatch.remaining, 0)
-        )
-      );
+      .where(and(lte(creditBatch.expiresAt, now), gt(creditBatch.remaining, 0)));
 
     let expiredCount = 0;
     let totalCreditsExpired = 0;
@@ -39,10 +34,7 @@ export async function GET(request: Request) {
       totalCreditsExpired += creditsToRemove;
 
       // Zero out the batch
-      await db
-        .update(creditBatch)
-        .set({ remaining: 0 })
-        .where(eq(creditBatch.id, batch.id));
+      await db.update(creditBatch).set({ remaining: 0 }).where(eq(creditBatch.id, batch.id));
 
       // Deduct from user balance
       await db

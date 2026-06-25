@@ -152,7 +152,11 @@ export function SettingsForm({ user }: SettingsFormProps) {
   // ── Sign Out ──
   const handleSignOut = async () => {
     await authClient.signOut({
-      fetchOptions: { onSuccess: () => { window.location.href = "/"; } },
+      fetchOptions: {
+        onSuccess: () => {
+          window.location.href = "/";
+        },
+      },
     });
   };
 
@@ -167,28 +171,33 @@ export function SettingsForm({ user }: SettingsFormProps) {
         <CardContent className="space-y-6">
           {/* Avatar */}
           <div className="flex items-center gap-4">
-            <div className="relative group cursor-pointer" onClick={() => avatarInputRef.current?.click()}>
+            <button
+              type="button"
+              className="relative group rounded-full"
+              onClick={() => avatarInputRef.current?.click()}
+              disabled={uploadingAvatar}
+              aria-label={t("avatar")}
+            >
               <Avatar className="h-16 w-16">
                 <AvatarImage src={avatarUrl || undefined} />
-                <AvatarFallback className="text-lg">
-                  {name?.charAt(0).toUpperCase()}
-                </AvatarFallback>
+                <AvatarFallback className="text-lg">{name?.charAt(0).toUpperCase()}</AvatarFallback>
               </Avatar>
               <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity">
-                {uploadingAvatar
-                  ? <Loader2 className="h-5 w-5 text-white animate-spin" />
-                  : <Camera className="h-5 w-5 text-white" />
-                }
+                {uploadingAvatar ? (
+                  <Loader2 className="h-5 w-5 text-white animate-spin" />
+                ) : (
+                  <Camera className="h-5 w-5 text-white" />
+                )}
               </div>
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                className="hidden"
-                onChange={handleAvatarChange}
-                disabled={uploadingAvatar}
-              />
-            </div>
+            </button>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              className="hidden"
+              onChange={handleAvatarChange}
+              disabled={uploadingAvatar}
+            />
             <div>
               <p className="font-medium">{name}</p>
               <p className="text-sm text-muted-foreground">{user.email}</p>

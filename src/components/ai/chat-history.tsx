@@ -2,8 +2,8 @@
 
 import { formatDistanceToNow } from "date-fns";
 import { MessageSquare, Plus, Trash2 } from "lucide-react";
-import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ export function ChatHistory({ currentChatId, onSelectChat }: ChatHistoryProps) {
     }
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Refresh list after the selected chat changes.
   useEffect(() => {
     fetchChats();
   }, [fetchChats, currentChatId]);
@@ -87,6 +88,7 @@ export function ChatHistory({ currentChatId, onSelectChat }: ChatHistoryProps) {
           <div className="p-2 space-y-1">
             {chats.map((chat) => (
               <button
+                type="button"
                 key={chat.id}
                 onClick={() => {
                   onSelectChat(chat.id);
@@ -100,10 +102,11 @@ export function ChatHistory({ currentChatId, onSelectChat }: ChatHistoryProps) {
                 <div className="flex items-start justify-between gap-1">
                   <span className="line-clamp-2 flex-1 leading-snug">{chat.title}</span>
                   <button
+                    type="button"
                     onClick={(e) => handleDelete(e, chat.id)}
                     disabled={loadingDelete === chat.id}
                     className="opacity-0 group-hover:opacity-100 shrink-0 rounded p-0.5 hover:bg-destructive/10 hover:text-destructive transition-opacity"
-                    aria-label="Delete chat"
+                    aria-label={t("deleteChat")}
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>

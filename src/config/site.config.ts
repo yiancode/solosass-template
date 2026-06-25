@@ -220,6 +220,7 @@ export const siteConfig = {
   // Analytics (optional)
   analytics: {
     posthog: process.env.NEXT_PUBLIC_POSTHOG_KEY || "",
+    posthogHost: process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
     plausible: process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN || "",
   },
 } as const;

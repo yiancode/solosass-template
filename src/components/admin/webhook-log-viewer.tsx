@@ -5,7 +5,13 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 interface WebhookLogEntry {
@@ -21,8 +27,8 @@ interface WebhookLogEntry {
 
 const STATUS_CONFIG = {
   success: { label: "Success", icon: CheckCircle2, cls: "text-green-600" },
-  failed:  { label: "Failed",  icon: AlertCircle,   cls: "text-red-600"   },
-  skipped: { label: "Skipped", icon: SkipForward,   cls: "text-muted-foreground" },
+  failed: { label: "Failed", icon: AlertCircle, cls: "text-red-600" },
+  skipped: { label: "Skipped", icon: SkipForward, cls: "text-muted-foreground" },
 };
 
 function StatusBadge({ status }: { status: WebhookLogEntry["status"] }) {
@@ -45,22 +51,27 @@ export function WebhookLogViewer() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(1);
 
-  const load = useCallback(async (p = 1) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(p) });
-      if (providerFilter !== "all") params.set("provider", providerFilter);
-      if (statusFilter !== "all") params.set("status", statusFilter);
-      const res = await fetch(`/api/admin/webhooks?${params}`);
-      const data = await res.json();
-      setLogs(data.logs ?? []);
-      setPage(p);
-    } finally {
-      setLoading(false);
-    }
-  }, [providerFilter, statusFilter]);
+  const load = useCallback(
+    async (p = 1) => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({ page: String(p) });
+        if (providerFilter !== "all") params.set("provider", providerFilter);
+        if (statusFilter !== "all") params.set("status", statusFilter);
+        const res = await fetch(`/api/admin/webhooks?${params}`);
+        const data = await res.json();
+        setLogs(data.logs ?? []);
+        setPage(p);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [providerFilter, statusFilter]
+  );
 
-  useEffect(() => { load(1); }, [load]);
+  useEffect(() => {
+    load(1);
+  }, [load]);
 
   return (
     <div className="space-y-4">
@@ -116,7 +127,9 @@ export function WebhookLogViewer() {
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <Badge variant="outline" className="capitalize text-xs">{log.provider}</Badge>
+                    <Badge variant="outline" className="capitalize text-xs">
+                      {log.provider}
+                    </Badge>
                     <span className="font-mono text-sm truncate">{log.eventType}</span>
                   </div>
                   <div className="flex items-center gap-3 mt-1">
@@ -124,17 +137,23 @@ export function WebhookLogViewer() {
                     <span className="text-xs text-muted-foreground">
                       {new Date(log.createdAt).toLocaleString()}
                     </span>
-                    <span className="font-mono text-xs text-muted-foreground truncate">{log.eventId}</span>
+                    <span className="font-mono text-xs text-muted-foreground truncate">
+                      {log.eventId}
+                    </span>
                   </div>
-                  {log.error && (
-                    <p className="text-xs text-red-600 mt-1 truncate">{log.error}</p>
-                  )}
+                  {log.error && <p className="text-xs text-red-600 mt-1 truncate">{log.error}</p>}
                 </div>
               </button>
               {expanded === log.id && (
                 <div className="px-4 pb-4">
                   <pre className="text-xs bg-muted rounded-md p-3 overflow-x-auto max-h-60">
-                    {(() => { try { return JSON.stringify(JSON.parse(log.payload), null, 2); } catch { return log.payload; } })()}
+                    {(() => {
+                      try {
+                        return JSON.stringify(JSON.parse(log.payload), null, 2);
+                      } catch {
+                        return log.payload;
+                      }
+                    })()}
                   </pre>
                 </div>
               )}

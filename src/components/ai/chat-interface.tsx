@@ -3,7 +3,7 @@
 import { useChat } from "ai/react";
 import { ArrowUp, Bot, User } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,10 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
   const [chatId, setChatId] = useState<string | null>(initialChatId);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = useCallback(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, []);
 
   const { messages, input, handleInputChange, handleSubmit, isLoading, setMessages } = useChat({
     api: "/api/ai/chat",
@@ -80,12 +84,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
     };
 
     loadHistory();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatId]);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  }, [chatId, scrollToBottom, setMessages]);
 
   const handleSelectChat = (id: string | null) => {
     setChatId(id);

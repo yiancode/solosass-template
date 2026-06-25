@@ -2,7 +2,7 @@
 
 import { Copy, Key, Loader2, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,7 +62,9 @@ export function ApiKeysManager() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { loadKeys(); }, [loadKeys]);
+  useEffect(() => {
+    loadKeys();
+  }, [loadKeys]);
 
   async function handleCreate() {
     if (!newKeyName.trim()) return;
@@ -80,7 +82,7 @@ export function ApiKeysManager() {
       setDialogOpen(false);
       setNewKeyName("");
       await loadKeys();
-    } catch (e) {
+    } catch (_e) {
       toast.error(t("createFailed"));
     } finally {
       setCreating(false);
@@ -154,7 +156,12 @@ export function ApiKeysManager() {
             {revealedKey && <CopyButton text={revealedKey} />}
           </div>
           <DialogFooter>
-            <Button onClick={() => { setRevealDialogOpen(false); setRevealedKey(null); }}>
+            <Button
+              onClick={() => {
+                setRevealDialogOpen(false);
+                setRevealedKey(null);
+              }}
+            >
               {t("done")}
             </Button>
           </DialogFooter>
@@ -180,7 +187,9 @@ export function ApiKeysManager() {
                 <p className="font-mono text-xs text-muted-foreground">{key.keyPrefix}••••••••</p>
                 <p className="text-xs text-muted-foreground">
                   {t("created")} {new Date(key.createdAt).toLocaleDateString()}
-                  {key.lastUsedAt ? ` · ${t("lastUsed")} ${new Date(key.lastUsedAt).toLocaleDateString()}` : ` · ${t("neverUsed")}`}
+                  {key.lastUsedAt
+                    ? ` · ${t("lastUsed")} ${new Date(key.lastUsedAt).toLocaleDateString()}`
+                    : ` · ${t("neverUsed")}`}
                 </p>
               </div>
               <Button

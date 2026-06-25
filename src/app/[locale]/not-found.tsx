@@ -4,13 +4,12 @@ export default function NotFound() {
   return (
     <div className="flex min-h-[80vh] flex-col items-center justify-center px-4 text-center">
       {/* Big 404 */}
-      <p className="text-[120px] font-black leading-none text-foreground/8 select-none mb-4">
-        404
-      </p>
+      <p className="text-[120px] font-black leading-none text-foreground/8 select-none mb-4">404</p>
 
       {/* Icon */}
       <div className="mb-6 rounded-2xl bg-muted p-4">
         <svg
+          aria-hidden="true"
           className="h-8 w-8 text-muted-foreground"
           fill="none"
           viewBox="0 0 24 24"
@@ -30,8 +29,8 @@ export default function NotFound() {
 
       {/* Message */}
       <p className="max-w-sm text-muted-foreground text-sm leading-relaxed mb-8">
-        The page you&apos;re looking for doesn&apos;t exist or has been moved. Check the URL or
-        head back home.
+        The page you&apos;re looking for doesn&apos;t exist or has been moved. Check the URL or head
+        back home.
       </p>
 
       {/* Suggestions */}

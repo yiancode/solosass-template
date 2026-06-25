@@ -38,6 +38,14 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/node_modules", "!**/.next", "!**/dist", "!**/drizzle", "!**/.velite", "!**/*.css"]
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/.next",
+      "!**/dist",
+      "!**/drizzle",
+      "!**/.velite",
+      "!**/*.css"
+    ]
   }
 }

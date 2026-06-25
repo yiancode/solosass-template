@@ -79,13 +79,11 @@ export default async function PostPage({ params }: PostPageProps) {
     publisher: { "@type": "Organization", name: siteConfig.name },
     ...(post.image && { image: post.image }),
   };
+  const jsonLdText = JSON.stringify(jsonLd).replace(/</g, "\\u003c");
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+      <script type="application/ld+json">{jsonLdText}</script>
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
         <Link
           href={`${prefix}/blog`}

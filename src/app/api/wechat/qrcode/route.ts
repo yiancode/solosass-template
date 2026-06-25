@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { wechatLoginSession } from "@/db/schema/auth";
 
-const WECHAT_APP_ID = process.env.WECHAT_APP_ID!;
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL!;
+const WECHAT_APP_ID = process.env.WECHAT_APP_ID;
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
 /**
  * GET /api/wechat/qrcode
@@ -13,6 +13,10 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL!;
  */
 export async function GET() {
   try {
+    if (!WECHAT_APP_ID) {
+      return NextResponse.json({ error: "WeChat login is not configured" }, { status: 503 });
+    }
+
     const sceneId = nanoid(16);
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 

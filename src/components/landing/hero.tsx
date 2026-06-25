@@ -1,5 +1,5 @@
-import { getTranslations } from "next-intl/server";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/config/site.config";
@@ -21,12 +21,14 @@ export async function Hero() {
         </Badge>
 
         <h1 className="text-4xl font-bold tracking-tight md:text-6xl lg:text-7xl">
-          {t("heroTitle").split("\n").map((line, i, arr) => (
-            <span key={i}>
-              {line}
-              {i < arr.length - 1 && <br />}
-            </span>
-          ))}
+          {t("heroTitle")
+            .split("\n")
+            .map((line, i, arr) => (
+              <span key={line}>
+                {line}
+                {i < arr.length - 1 && <br />}
+              </span>
+            ))}
         </h1>
 
         <p className="mt-6 max-w-2xl mx-auto text-lg text-muted-foreground md:text-xl">
