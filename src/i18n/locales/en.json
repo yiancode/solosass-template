@@ -356,7 +356,8 @@
     "privacy": "Privacy Policy",
     "terms": "Terms of Service",
     "contact": "Contact",
-    "allRightsReserved": "All rights reserved."
+    "allRightsReserved": "All rights reserved.",
+    "useCases": "Use cases"
   },
   "apiKeys": {
     "title": "API Keys",
@@ -503,5 +504,14 @@
       "challenge": "We could not verify that you are human. Try again.",
       "unknown": "Something went wrong. Try again."
     }
+  },
+  "useCases": {
+    "title": "Use cases",
+    "subtitle": "See what you can build, and what is already done for you.",
+    "benefits": "What you get",
+    "steps": "How to get there",
+    "faq": "Questions",
+    "cta": "Get started",
+    "readDocs": "Read the docs"
   }
 }

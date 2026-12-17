@@ -22,7 +22,10 @@ export const siteConfig = {
       subheadline:
         "A complete Next.js template with auth, payments, AI, and everything you need to launch your SaaS product.",
       ctaPrimary: { text: "Get Started Free", href: "/sign-up" },
-      ctaSecondary: { text: "View on GitHub", href: "https://github.com" },
+      ctaSecondary: {
+        text: "View on GitHub",
+        href: "https://github.com/yiancode/solosass-template",
+      },
     },
 
     features: [
@@ -36,13 +39,13 @@ export const siteConfig = {
         icon: "💳",
         title: "Payments",
         description:
-          "Stripe and Creem integration with subscriptions, one-time payments, and credit packs.",
+          "Stripe, Creem, Polar and Dodo Payments behind one interface, with subscriptions, one-time payments, and credit packs.",
       },
       {
         icon: "🤖",
         title: "AI Ready",
         description:
-          "Multi-model support: OpenAI, Anthropic, Google, DeepSeek, Groq via Vercel AI SDK.",
+          "OpenAI, Anthropic, Google, DeepSeek, Groq and OpenRouter via Vercel AI SDK, billed by tokens, plus a built-in MCP server.",
       },
       {
         icon: "🌍",
@@ -259,7 +262,7 @@ export const siteConfig = {
   // Social links
   social: {
     twitter: "https://twitter.com/solosass",
-    github: "https://github.com/solosass",
+    github: "https://github.com/yiancode/solosass-template",
     discord: "https://discord.gg/solosass",
     email: "hello@solosass.com",
   },

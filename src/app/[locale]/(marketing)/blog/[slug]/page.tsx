@@ -6,8 +6,10 @@ import { getTranslations } from "next-intl/server";
 import { MdxContent } from "@/components/blog/mdx-content";
 import { PostCard } from "@/components/blog/post-card";
 import { Toc } from "@/components/blog/toc";
+import { ArticleJsonLd, BreadcrumbJsonLd } from "@/components/seo/json-ld";
 import { siteConfig } from "@/config/site.config";
 import { formatReadingTime, getPostBySlug, getPostsByLocale, getRelatedPosts } from "@/lib/blog";
+import { localizedUrl } from "@/lib/seo";
 
 interface PostPageProps {
   params: Promise<{ locale: string; slug: string }>;
@@ -37,7 +39,7 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
       ...(post.image && { images: [post.image] }),
     },
     alternates: {
-      canonical: `${siteConfig.url}/${locale === "en" ? "" : `${locale}/`}blog/${slug}`,
+      canonical: localizedUrl(`/blog/${slug}`, locale),
     },
   };
 }
@@ -69,21 +71,26 @@ export default async function PostPage({ params }: PostPageProps) {
     { year: "numeric", month: "long", day: "numeric" }
   );
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BlogPosting",
-    headline: post.title,
-    description: post.description,
-    datePublished: post.date,
-    author: { "@type": "Person", name: post.author },
-    publisher: { "@type": "Organization", name: siteConfig.name },
-    ...(post.image && { image: post.image }),
-  };
-  const jsonLdText = JSON.stringify(jsonLd).replace(/</g, "\\u003c");
+  const url = localizedUrl(`/blog/${slug}`, locale);
 
   return (
     <>
-      <script type="application/ld+json">{jsonLdText}</script>
+      <ArticleJsonLd
+        url={url}
+        title={post.title}
+        description={post.description}
+        locale={locale}
+        datePublished={post.date}
+        author={post.author}
+        image={post.image}
+      />
+      <BreadcrumbJsonLd
+        items={[
+          { name: siteConfig.name, url: localizedUrl("", locale) },
+          { name: t("title"), url: localizedUrl("/blog", locale) },
+          { name: post.title, url },
+        ]}
+      />
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
         <Link
           href={`${prefix}/blog`}

@@ -1,0 +1,54 @@
+---
+title: "MCP 服务器"
+description: "通过内置的 Model Context Protocol 服务器，将 Claude、ChatGPT 等 AI 智能体接入你的应用。"
+published: true
+section: "功能"
+order: 10
+---
+
+## 连接客户端
+
+服务器地址为 `/api/mcp`，使用 Streamable HTTP 传输。先在 **设置 → API Keys** 中创建密钥，再把服务器添加到客户端。以 Claude Code 为例：
+
+```bash
+claude mcp add --transport http my-saas https://yourdomain.com/api/mcp \
+  --header "Authorization: Bearer sk-..."
+```
+
+密钥代表其所有者的身份，任何持有者都可以消耗该账号的积分。请像密码一样保管，不再使用时及时撤销。
+
+## 工具
+
+| 工具 | 作用 | 费用 |
+| --- | --- | --- |
+| `get_account_credits` | 返回积分余额 | 免费 |
+| `list_ai_models` | 列出模型及预估价格 | 免费 |
+| `generate_completion` | 使用指定模型生成文本 | 按 Token 消耗积分 |
+| `list_organizations` | 列出用户的工作区和角色 | 免费 |
+
+资源 `solosaas://account`、`solosaas://models` 和 `solosaas://plans` 以 JSON 形式提供相同的数据。
+
+## 添加自定义工具
+
+在 `src/lib/mcp/server.ts` 的 `tools` 中添加一项。Zod Schema 既向模型说明参数，也会在调用 `run` 之前完成校验：
+
+```typescript title="src/lib/mcp/server.ts"
+defineTool({
+  name: "get_invoice",
+  title: "Get an invoice",
+  description: "Get one of the authenticated user's invoices by ID.",
+  input: z.strictObject({ id: z.string() }),
+  annotations: { readOnlyHint: true },
+  run: async ({ id }, { userId }) => {
+    const invoice = await findInvoice(id, userId);
+    if (!invoice) throw new ToolError("Invoice not found.");
+    return invoice;
+  },
+});
+```
+
+务必按 `userId` 过滤数据。需要让模型知道的问题请抛出 `ToolError`，其他错误会被记录并以内部错误返回。
+
+## 协议版本
+
+该端点支持无状态的 `2026-07-28` 协议，以及 `2025-11-25`、`2025-06-18` 和 `2025-03-26`。服务器不保存会话，可以运行在 Serverless 平台上。

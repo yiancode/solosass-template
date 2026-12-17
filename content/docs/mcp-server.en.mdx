@@ -1,0 +1,54 @@
+---
+title: "MCP Server"
+description: "Connect Claude, ChatGPT and other AI agents to your app through the built-in Model Context Protocol server."
+published: true
+section: "Features"
+order: 10
+---
+
+## Connect a client
+
+The server lives at `/api/mcp` and uses the Streamable HTTP transport. Create an API key under **Settings → API Keys**, then add the server to your client. With Claude Code:
+
+```bash
+claude mcp add --transport http my-saas https://yourdomain.com/api/mcp \
+  --header "Authorization: Bearer sk-..."
+```
+
+The key acts on behalf of its owner. Anyone who has it can spend the owner's credits, so treat it like a password and revoke it when it is no longer needed.
+
+## Tools
+
+| Tool | What it does | Cost |
+| --- | --- | --- |
+| `get_account_credits` | Returns the credit balance | Free |
+| `list_ai_models` | Lists models with estimated prices | Free |
+| `generate_completion` | Generates text with a chosen model | Credits, by tokens used |
+| `list_organizations` | Lists the user's workspaces and roles | Free |
+
+The resources `solosaas://account`, `solosaas://models` and `solosaas://plans` expose the same data as JSON.
+
+## Add your own tool
+
+Add an entry to `tools` in `src/lib/mcp/server.ts`. The Zod schema documents the arguments for the model and validates them before `run` is called:
+
+```typescript title="src/lib/mcp/server.ts"
+defineTool({
+  name: "get_invoice",
+  title: "Get an invoice",
+  description: "Get one of the authenticated user's invoices by ID.",
+  input: z.strictObject({ id: z.string() }),
+  annotations: { readOnlyHint: true },
+  run: async ({ id }, { userId }) => {
+    const invoice = await findInvoice(id, userId);
+    if (!invoice) throw new ToolError("Invoice not found.");
+    return invoice;
+  },
+});
+```
+
+Always filter by `userId`. Throw `ToolError` for problems the model should know about; any other error is logged and reported as an internal error.
+
+## Protocol versions
+
+The endpoint answers the stateless `2026-07-28` protocol as well as `2025-11-25`, `2025-06-18` and `2025-03-26`. It keeps no sessions, so it runs on serverless platforms.

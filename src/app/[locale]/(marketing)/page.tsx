@@ -6,7 +6,7 @@ import { Hero } from "@/components/landing/hero";
 import { LogoCloud } from "@/components/landing/logo-cloud";
 import { Pricing } from "@/components/landing/pricing";
 import { Testimonials } from "@/components/landing/testimonials";
-import { JsonLd } from "@/components/shared/json-ld";
+import { FaqJsonLd, OrganizationJsonLd, SoftwareApplicationJsonLd } from "@/components/seo/json-ld";
 import { siteConfig } from "@/config/site.config";
 
 export const metadata: Metadata = {
@@ -29,8 +29,9 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <>
-      <JsonLd type="WebApplication" />
-      <JsonLd type="Organization" />
+      <SoftwareApplicationJsonLd />
+      <OrganizationJsonLd />
+      <FaqJsonLd items={siteConfig.landing.faq} />
       <Hero />
       <LogoCloud />
       <Features />

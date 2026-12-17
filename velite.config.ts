@@ -27,6 +27,7 @@ const docs = defineCollection({
       section: s.string().default("General"),
       order: s.number().default(999),
       body: s.mdx(),
+      raw: s.raw(), // Markdown source, served through llms-full.txt
       toc: s.toc(),
     })
     .transform(computedFields),
@@ -47,6 +48,7 @@ const posts = defineCollection({
       tags: s.array(s.string()).default([]),
       author: s.string().default("SoloSaaS"),
       body: s.mdx(),
+      raw: s.raw(),
       toc: s.toc(),
       metadata: s.metadata(),
     })

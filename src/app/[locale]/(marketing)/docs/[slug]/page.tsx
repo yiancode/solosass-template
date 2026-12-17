@@ -6,8 +6,10 @@ import { getTranslations } from "next-intl/server";
 import { MdxContent } from "@/components/blog/mdx-content";
 import { Toc } from "@/components/blog/toc";
 import { DocsSidebar } from "@/components/docs/sidebar";
+import { ArticleJsonLd, BreadcrumbJsonLd } from "@/components/seo/json-ld";
 import { siteConfig } from "@/config/site.config";
 import { getAdjacentDocs, getDocBySlug, getDocSections, getDocsByLocale } from "@/lib/docs";
+import { localizedUrl } from "@/lib/seo";
 
 interface DocPageProps {
   params: Promise<{ locale: string; slug: string }>;
@@ -22,7 +24,7 @@ export async function generateMetadata({ params }: DocPageProps): Promise<Metada
     title: `${doc.title} - Docs`,
     description: doc.description,
     alternates: {
-      canonical: `${siteConfig.url}/${locale === "en" ? "" : `${locale}/`}docs/${slug}`,
+      canonical: localizedUrl(`/docs/${slug}`, locale),
     },
   };
 }
@@ -49,9 +51,24 @@ export default async function DocPage({ params }: DocPageProps) {
   const sections = getDocSections(locale);
   const { prev, next } = getAdjacentDocs(slug, locale);
   const prefix = locale === "en" ? "" : `/${locale}`;
+  const url = localizedUrl(`/docs/${slug}`, locale);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <ArticleJsonLd
+        type="TechArticle"
+        url={url}
+        title={doc.title}
+        description={doc.description}
+        locale={locale}
+      />
+      <BreadcrumbJsonLd
+        items={[
+          { name: siteConfig.name, url: localizedUrl("", locale) },
+          { name: t("title"), url: localizedUrl("/docs", locale) },
+          { name: doc.title, url },
+        ]}
+      />
       <div className="flex gap-10">
         <DocsSidebar
           sections={sections.map((s) => ({

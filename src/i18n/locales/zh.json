@@ -356,7 +356,8 @@
     "privacy": "隐私政策",
     "terms": "服务条款",
     "contact": "联系我们",
-    "allRightsReserved": "保留所有权利。"
+    "allRightsReserved": "保留所有权利。",
+    "useCases": "应用场景"
   },
   "apiKeys": {
     "title": "API 密钥",
@@ -503,5 +504,14 @@
       "challenge": "无法验证你是真人,请重试。",
       "unknown": "出错了,请重试。"
     }
+  },
+  "useCases": {
+    "title": "应用场景",
+    "subtitle": "看看你可以构建什么，以及哪些部分已经为你做好。",
+    "benefits": "你将获得",
+    "steps": "如何开始",
+    "faq": "常见问题",
+    "cta": "开始使用",
+    "readDocs": "阅读文档"
   }
 }

@@ -1,0 +1,106 @@
+import { getPublishedUseCases } from "@/config/pseo.config";
+import { siteConfig } from "@/config/site.config";
+import { routing } from "@/i18n/routing";
+import { getPostsByLocale } from "./blog";
+import { getDocsByLocale } from "./docs";
+import { localizedUrl } from "./seo";
+
+/** Machine-readable site summaries for AI assistants (https://llmstxt.org). */
+
+const locale = routing.defaultLocale;
+
+const link = (title: string, path: string, description: string) =>
+  `- [${title}](${localizedUrl(path, locale)}): ${description}`;
+
+function pricing(): string[] {
+  return [
+    ...siteConfig.plans.map((plan) =>
+      plan.monthlyPrice === 0
+        ? `- ${plan.name}: free, ${plan.credits} credits`
+        : `- ${plan.name}: $${plan.monthlyPrice}/month or $${plan.yearlyPrice}/year, ${plan.credits} credits per month`
+    ),
+    ...siteConfig.creditPacks.map((pack) => `- ${pack.credits} credits: $${pack.price} one-time`),
+  ];
+}
+
+const header = () => [`# ${siteConfig.name}`, "", `> ${siteConfig.description}`, ""];
+
+export function buildLlmsTxt(): string {
+  return [
+    ...header(),
+    siteConfig.landing.hero.subheadline,
+    "",
+    "## Docs",
+    "",
+    ...getDocsByLocale(locale).map((doc) =>
+      link(doc.title, `/docs/${doc.slugAsParams}`, doc.description)
+    ),
+    "",
+    "## Use cases",
+    "",
+    ...getPublishedUseCases().map((useCase) =>
+      link(
+        useCase.content[locale].title,
+        `/use-cases/${useCase.slug}`,
+        useCase.content[locale].description
+      )
+    ),
+    "",
+    "## Pricing",
+    "",
+    ...pricing(),
+    "",
+    "## Optional",
+    "",
+    `- [Full text](${siteConfig.url}/llms-full.txt): All documentation and articles in one file`,
+    `- [Source code](${siteConfig.social.github}): GitHub repository`,
+    ...getPostsByLocale(locale).map((post) =>
+      link(post.title, `/blog/${post.slugAsParams}`, post.description)
+    ),
+    "",
+  ].join("\n");
+}
+
+export function buildLlmsFullTxt(): string {
+  const page = (title: string, path: string, body: string) =>
+    [`## ${title}`, "", `Source: ${localizedUrl(path, locale)}`, "", body.trim(), ""].join("\n");
+
+  return [
+    ...header(),
+    "## Features",
+    "",
+    ...siteConfig.landing.features.map((item) => `- ${item.title}: ${item.description}`),
+    "",
+    "## Pricing",
+    "",
+    ...pricing(),
+    "",
+    "## FAQ",
+    "",
+    ...siteConfig.landing.faq.flatMap((item) => [`### ${item.question}`, "", item.answer, ""]),
+    ...getDocsByLocale(locale).map((doc) => page(doc.title, `/docs/${doc.slugAsParams}`, doc.raw)),
+    ...getPublishedUseCases().map((useCase) => {
+      const content = useCase.content[locale];
+      const body = [
+        content.intro,
+        "",
+        ...content.benefits.map((item) => `- ${item.title}: ${item.description}`),
+        "",
+        ...content.faq.flatMap((item) => [`### ${item.question}`, "", item.answer, ""]),
+      ].join("\n");
+      return page(content.title, `/use-cases/${useCase.slug}`, body);
+    }),
+    ...getPostsByLocale(locale).map((post) =>
+      page(post.title, `/blog/${post.slugAsParams}`, post.raw)
+    ),
+  ].join("\n");
+}
+
+export function textResponse(body: string): Response {
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
+}
