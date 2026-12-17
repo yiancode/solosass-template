@@ -13,6 +13,7 @@ import { user } from "@/db/schema/auth";
 import { creditAccount, creditTransaction } from "@/db/schema/credits";
 import { subscription } from "@/db/schema/subscriptions";
 import { auth } from "@/lib/auth";
+import { CUSTOMER_ID_FIELD } from "@/lib/payment/customers";
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -53,7 +54,7 @@ export default async function BillingPage() {
           <CardTitle>{t("currentPlan")}</CardTitle>
           <CardDescription>
             {activeSub
-              ? t("renewsOn", {
+              ? t(activeSub.cancelAtPeriodEnd ? "endsOn" : "renewsOn", {
                   date: activeSub.currentPeriodEnd
                     ? format(activeSub.currentPeriodEnd, "MMM d, yyyy")
                     : "N/A",
@@ -75,10 +76,8 @@ export default async function BillingPage() {
             </div>
             <BillingActions
               hasSubscription={!!activeSub}
-              hasStripeCustomer={!!appUser?.stripeCustomerId}
-              hasCreemCustomer={!!appUser?.creemCustomerId}
+              hasCustomer={!!activeSub && !!appUser?.[CUSTOMER_ID_FIELD[activeSub.provider]]}
               subscriptionProvider={activeSub?.provider}
-              cancelAtPeriodEnd={activeSub?.cancelAtPeriodEnd}
             />
           </div>
         </CardContent>

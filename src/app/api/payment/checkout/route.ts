@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { siteConfig } from "@/config/site.config";
+import { recordAuditEvent } from "@/lib/audit";
 import { auth } from "@/lib/auth";
-import { getPaymentProvider } from "@/lib/payment";
+import { getPaymentProvider, isProviderConfigured, resolvePaymentProvider } from "@/lib/payment";
 import {
   parseBillingInterval,
   parseProvider,
@@ -11,6 +12,10 @@ import {
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
+/**
+ * POST /api/payment/checkout — start a checkout and return the gateway's URL.
+ * `provider` is optional; without it the router picks one from currency and locale.
+ */
 export async function POST(request: NextRequest) {
   try {
     const session = await auth.api.getSession({ headers: request.headers });
@@ -22,85 +27,79 @@ export async function POST(request: NextRequest) {
       type,
       planKey,
       interval = "monthly",
-      provider = "stripe",
+      provider: requested,
       currency = "usd",
+      locale,
     } = await request.json();
 
-    const parsedProvider = parseProvider(provider);
-    if (!parsedProvider) {
+    if (requested !== undefined && !parseProvider(requested)) {
       return NextResponse.json({ error: "Invalid payment provider" }, { status: 400 });
     }
-
     const billingInterval = parseBillingInterval(interval);
     if (!billingInterval) {
       return NextResponse.json({ error: "Invalid billing interval" }, { status: 400 });
     }
-
-    const paymentProvider = getPaymentProvider(parsedProvider);
-    let url: string;
-
-    if (type === "subscription") {
-      const plan = siteConfig.plans.find((p) => p.key === planKey);
-      if (!plan) {
-        return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
-      }
-
-      const resolvedPriceId = resolveSubscriptionPriceId({
-        config: siteConfig,
-        planKey,
-        provider: parsedProvider,
-        interval: billingInterval,
-      });
-
-      if (!resolvedPriceId) {
-        return NextResponse.json({ error: "Price ID not configured" }, { status: 400 });
-      }
-
-      const result = await paymentProvider.createSubscriptionCheckout({
-        userId: session.user.id,
-        email: session.user.email,
-        priceId: resolvedPriceId,
-        planKey,
-        interval: billingInterval,
-        successUrl: `${APP_URL}/settings/billing?success=true`,
-        cancelUrl: `${APP_URL}/settings/billing?canceled=true`,
-        currency,
-      });
-
-      url = result.url;
-    } else if (type === "credits") {
-      const pack = resolveCreditPack({
-        config: siteConfig,
-        planKey,
-        provider: parsedProvider,
-      });
-
-      if (!pack && parsedProvider !== "stripe") {
-        return NextResponse.json(
-          { error: "Credit pack checkout currently supports Stripe only" },
-          { status: 400 }
-        );
-      }
-
-      if (!pack) {
-        return NextResponse.json({ error: "Invalid credit pack" }, { status: 400 });
-      }
-
-      const result = await paymentProvider.createOneTimeCheckout({
-        userId: session.user.id,
-        email: session.user.email,
-        priceId: pack.stripePriceId,
-        planKey: pack.key,
-        description: `${pack.credits} credits`,
-        successUrl: `${APP_URL}/settings/billing?success=true`,
-        cancelUrl: `${APP_URL}/settings/billing?canceled=true`,
-        currency,
-      });
-
-      url = result.url;
-    } else {
+    if (currency !== "usd" && currency !== "cny") {
+      return NextResponse.json({ error: "Invalid currency" }, { status: 400 });
+    }
+    if (type !== "subscription" && type !== "credits") {
       return NextResponse.json({ error: "Invalid checkout type" }, { status: 400 });
     }
+
+    const catalog = type === "subscription" ? siteConfig.plans : siteConfig.creditPacks;
+    if (!catalog.some((item) => item.key === planKey)) {
+      return NextResponse.json(
+        { error: type === "subscription" ? "Invalid plan" : "Invalid credit pack" },
+        { status: 400 }
+      );
+    }
+
+    const priceFor = (provider: Parameters<typeof getPaymentProvider>[0]) =>
+      type === "subscription"
+        ? resolveSubscriptionPriceId({
+            config: siteConfig,
+            planKey,
+            provider,
+            interval: billingInterval,
+          })
+        : (resolveCreditPack({ config: siteConfig, planKey, provider })?.priceId ?? null);
+
+    const provider = resolvePaymentProvider({
+      requested,
+      currency,
+      locale: typeof locale === "string" ? locale : null,
+      routing: siteConfig.payment,
+      isAvailable: (name) => isProviderConfigured(name) && priceFor(name) !== null,
+    });
+    const priceId = provider && priceFor(provider);
+    if (!provider || !priceId) {
+      return NextResponse.json({ error: "Price ID not configured" }, { status: 400 });
+    }
+
+    const params = {
+      userId: session.user.id,
+      email: session.user.email,
+      priceId,
+      planKey: String(planKey),
+      successUrl: `${APP_URL}/settings/billing?success=true`,
+      cancelUrl: `${APP_URL}/settings/billing?canceled=true`,
+      currency,
+    } as const;
+
+    const gateway = getPaymentProvider(provider);
+    const { url } =
+      type === "subscription"
+        ? await gateway.createSubscriptionCheckout({ ...params, interval: billingInterval })
+        : await gateway.createOneTimeCheckout({ ...params, description: String(planKey) });
+
+    recordAuditEvent({
+      action: "billing.checkout_started",
+      actorId: session.user.id,
+      targetType: type,
+      targetId: params.planKey,
+      metadata: { provider },
+      headers: request.headers,
+    });
 
     return NextResponse.json({ url });
   } catch (error) {

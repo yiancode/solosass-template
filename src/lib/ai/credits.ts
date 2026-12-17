@@ -4,7 +4,13 @@ import { db } from "@/db";
 import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
 import { planBatchDeductions } from "./credit-batch-planner";
 
-type CreditSource = "purchase" | "subscription_grant" | "register_gift" | "admin_adjust" | "refund";
+type CreditSource =
+  | "purchase"
+  | "subscription_grant"
+  | "register_gift"
+  | "admin_adjust"
+  | "refund"
+  | "referral_bonus";
 
 interface CreditOptions {
   expiryDays?: number;
@@ -26,8 +32,10 @@ function normalizeCreditOptions(
 }
 
 function isDuplicateReferenceError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "23505") {
-    return false;
+  if (typeof error !== "object" || error === null) return false;
+  if (!("code" in error) || error.code !== "23505") {
+    // Drizzle wraps driver errors; the Postgres error is the cause.
+    return "cause" in error && isDuplicateReferenceError(error.cause);
   }
 
   const constraint =

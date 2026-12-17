@@ -1,102 +1,166 @@
-import type { CheckoutParams, OneTimeParams, PaymentProvider, PortalParams } from "./index";
+import {
+  checkoutMetadata,
+  normalizeMetadata,
+  parseDate,
+  paymentRequest,
+  requirePaymentEnv,
+} from "./http";
+import { verifyHexHmac } from "./signatures";
+import type {
+  CheckoutParams,
+  OneTimeParams,
+  PaymentProvider,
+  PortalParams,
+  ProviderSubscription,
+  ProviderWebhookEvent,
+  SubscriptionStatus,
+} from "./types";
+
+type Reference = string | { id: string } | null | undefined;
+
+interface CreemSubscription {
+  id: string;
+  product?: string | { id: string; billing_period?: string } | null;
+  customer?: Reference;
+  status: string;
+  current_period_start_date?: string | null;
+  current_period_end_date?: string | null;
+  canceled_at?: string | null;
+  metadata?: unknown;
+}
+
+interface CreemCheckout {
+  id: string;
+  order?: { id: string; type?: string; status?: string; amount_paid?: number; currency?: string };
+  customer?: Reference;
+  subscription?: Reference;
+  metadata?: unknown;
+}
+
+const STATUS: Record<string, SubscriptionStatus> = {
+  active: "active",
+  trialing: "trialing",
+  scheduled_cancel: "active",
+  canceled: "canceled",
+  past_due: "past_due",
+  unpaid: "past_due",
+  paused: "past_due",
+  expired: "past_due", // period ended without payment; Creem keeps retrying until it cancels
+};
+
+function idOf(value: Reference): string | null {
+  return typeof value === "string" ? value : (value?.id ?? null);
+}
 
 /**
- * Creem payment provider implementation.
- * Creem is a Stripe alternative with simpler pricing.
- * https://www.creem.io
+ * Creem — merchant of record (https://docs.creem.io).
  */
 export class CreemProvider implements PaymentProvider {
   name = "creem" as const;
 
-  private get apiKey() {
-    const key = process.env.CREEM_API_KEY;
-    if (!key) throw new Error("Missing CREEM_API_KEY");
-    return key;
-  }
-
-  private get webhookSecret() {
-    const secret = process.env.CREEM_WEBHOOK_SECRET;
-    if (!secret) throw new Error("Missing CREEM_WEBHOOK_SECRET");
-    return secret;
-  }
-
-  private get baseUrl() {
-    return "https://api.creem.io/v1";
-  }
-
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${path}`, {
+  private request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const apiKey = requirePaymentEnv("CREEM_API_KEY");
+    const host = apiKey.startsWith("creem_test_") ? "test-api.creem.io" : "api.creem.io";
+    return paymentRequest<T>(`https://${host}/v1${path}`, {
       method,
-      headers: {
-        "x-api-key": this.apiKey,
-        "Content-Type": "application/json",
-      },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { "x-api-key": apiKey },
+      body,
     });
-
-    if (!res.ok) {
-      const error = await res.text();
-      throw new Error(`Creem API error: ${error}`);
-    }
-
-    return res.json() as T;
   }
 
-  async createSubscriptionCheckout(params: CheckoutParams): Promise<{ url: string }> {
-    const result = await this.request<{ checkout_url: string }>("POST", "/checkouts", {
+  private async checkout(params: CheckoutParams | OneTimeParams): Promise<{ url: string }> {
+    const result = await this.request<{ checkout_url?: string }>("POST", "/checkouts", {
       product_id: params.priceId,
       success_url: params.successUrl,
-      customer_email: params.email,
-      metadata: {
-        userId: params.userId,
-        planKey: params.planKey,
-        interval: params.interval,
-      },
+      customer: { email: params.email },
+      metadata: checkoutMetadata(params),
     });
-
+    if (!result.checkout_url) throw new Error("Creem checkout URL is missing");
     return { url: result.checkout_url };
   }
 
-  async createOneTimeCheckout(params: OneTimeParams): Promise<{ url: string }> {
-    const result = await this.request<{ checkout_url: string }>("POST", "/checkouts", {
-      product_id: params.priceId,
-      success_url: params.successUrl,
-      customer_email: params.email,
-      metadata: {
-        userId: params.userId,
-        planKey: params.planKey,
-        description: params.description,
-      },
-    });
+  createSubscriptionCheckout(params: CheckoutParams) {
+    return this.checkout(params);
+  }
 
-    return { url: result.checkout_url };
+  createOneTimeCheckout(params: OneTimeParams) {
+    return this.checkout(params);
   }
 
   async createPortalSession(params: PortalParams): Promise<{ url: string }> {
-    // Creem uses a different portal approach
-    const result = await this.request<{ portal_url: string }>("POST", "/customers/portal", {
-      customer_id: params.customerId,
-      return_url: params.returnUrl,
-    });
-
-    return { url: result.portal_url };
+    const result = await this.request<{ customer_portal_link: string }>(
+      "POST",
+      "/customers/billing",
+      { customer_id: params.customerId }
+    );
+    return { url: result.customer_portal_link };
   }
 
-  async cancelSubscription(subscriptionId: string): Promise<void> {
-    await this.request("POST", `/subscriptions/${subscriptionId}/cancel`, {
-      cancel_at_period_end: true,
-    });
+  async cancelSubscription(providerSubscriptionId: string): Promise<void> {
+    await this.request(
+      "POST",
+      `/subscriptions/${encodeURIComponent(providerSubscriptionId)}/cancel`,
+      { mode: "scheduled" }
+    );
   }
 
-  constructWebhookEvent(body: string, signature: string): unknown {
-    // Creem webhook verification
-    const crypto = require("node:crypto");
-    const expectedSig = crypto.createHmac("sha256", this.webhookSecret).update(body).digest("hex");
+  async getSubscription(providerSubscriptionId: string): Promise<ProviderSubscription> {
+    const sub = await this.request<CreemSubscription>(
+      "GET",
+      `/subscriptions?subscription_id=${encodeURIComponent(providerSubscriptionId)}`
+    );
+    const metadata = normalizeMetadata(sub.metadata);
+    const period = typeof sub.product === "object" ? sub.product?.billing_period : undefined;
+    return {
+      id: sub.id,
+      customerId: idOf(sub.customer),
+      productId: idOf(sub.product),
+      status: STATUS[sub.status] ?? "incomplete",
+      interval: period === "every-year" ? "yearly" : period === "every-month" ? "monthly" : null,
+      currentPeriodStart: parseDate(sub.current_period_start_date),
+      currentPeriodEnd: parseDate(sub.current_period_end_date),
+      cancelAtPeriodEnd: sub.status === "scheduled_cancel",
+      canceledAt: parseDate(sub.canceled_at),
+      metadata,
+    };
+  }
 
-    if (`sha256=${expectedSig}` !== signature) {
-      throw new Error("Invalid webhook signature");
+  parseWebhookEvent(body: string, headers: Headers): ProviderWebhookEvent {
+    verifyHexHmac(body, headers.get("creem-signature"), requirePaymentEnv("CREEM_WEBHOOK_SECRET"));
+    const event = JSON.parse(body) as { id: string; eventType: string; object: unknown };
+    const base = { id: event.id, type: event.eventType };
+
+    if (event.eventType === "checkout.completed") {
+      const checkout = event.object as CreemCheckout;
+      const subscriptionId = idOf(checkout.subscription) ?? undefined;
+      return {
+        ...base,
+        customerId: idOf(checkout.customer),
+        metadata: normalizeMetadata(checkout.metadata),
+        subscriptionId,
+        periodPaid: subscriptionId !== undefined && checkout.order?.status === "paid",
+        ...(!subscriptionId &&
+          checkout.order?.status === "paid" && {
+            purchase: {
+              paymentId: checkout.id,
+              amountCents: checkout.order.amount_paid ?? null,
+              currency: checkout.order.currency ?? null,
+            },
+          }),
+      };
     }
 
-    return JSON.parse(body);
+    if (event.eventType?.startsWith("subscription.")) {
+      const sub = event.object as CreemSubscription;
+      return {
+        ...base,
+        customerId: idOf(sub.customer),
+        metadata: normalizeMetadata(sub.metadata),
+        subscriptionId: sub.id,
+        periodPaid: event.eventType === "subscription.paid",
+      };
+    }
+
+    return base;
   }
 }

@@ -1,56 +1,36 @@
-/**
- * Unified payment provider interface.
- * Swap between Stripe and Creem without changing business logic.
- */
+import { CreemProvider } from "./creem";
+import { DodoProvider } from "./dodo";
+import { PolarProvider } from "./polar";
+import type { PaymentProviderName } from "./provider-names";
+import { StripeProvider } from "./stripe";
+import type { PaymentProvider } from "./types";
 
-export interface CheckoutParams {
-  userId: string;
-  email: string;
-  priceId: string;
-  planKey: string;
-  interval: "monthly" | "yearly";
-  successUrl: string;
-  cancelUrl: string;
-  currency?: "usd" | "cny";
-}
-
-export interface OneTimeParams {
-  userId: string;
-  email: string;
-  priceId: string;
-  planKey: string;
-  description: string;
-  successUrl: string;
-  cancelUrl: string;
-  currency?: "usd" | "cny";
-}
-
-export interface PortalParams {
-  customerId: string;
-  returnUrl: string;
-}
-
-export interface PaymentProvider {
-  name: "stripe" | "creem";
-  createSubscriptionCheckout(params: CheckoutParams): Promise<{ url: string }>;
-  createOneTimeCheckout(params: OneTimeParams): Promise<{ url: string }>;
-  createPortalSession(params: PortalParams): Promise<{ url: string }>;
-  cancelSubscription(subscriptionId: string): Promise<void>;
-  constructWebhookEvent(body: string, signature: string): unknown;
-}
-
-export { CreemProvider } from "./creem";
-export { StripeProvider } from "./stripe";
+export { PAYMENT_PROVIDERS, type PaymentProviderName } from "./provider-names";
+export { resolvePaymentProvider } from "./router";
+export type * from "./types";
 
 /**
- * Get the appropriate payment provider based on config.
- * Can be extended to return different providers per currency/region.
+ * Unified payment layer. Business logic talks to `PaymentProvider` and never to a gateway's API.
  */
-export function getPaymentProvider(provider: "stripe" | "creem" = "stripe"): PaymentProvider {
-  if (provider === "creem") {
-    const { CreemProvider } = require("./creem");
-    return new CreemProvider();
-  }
-  const { StripeProvider } = require("./stripe");
-  return new StripeProvider();
+const providers: Record<PaymentProviderName, PaymentProvider> = {
+  stripe: new StripeProvider(),
+  creem: new CreemProvider(),
+  polar: new PolarProvider(),
+  dodo: new DodoProvider(),
+};
+
+export function getPaymentProvider(name: PaymentProviderName): PaymentProvider {
+  return providers[name];
+}
+
+const API_KEY_ENV: Record<PaymentProviderName, string> = {
+  stripe: "STRIPE_SECRET_KEY",
+  creem: "CREEM_API_KEY",
+  polar: "POLAR_ACCESS_TOKEN",
+  dodo: "DODO_PAYMENTS_API_KEY",
+};
+
+/** Whether credentials for a gateway are present. */
+export function isProviderConfigured(name: PaymentProviderName): boolean {
+  return Boolean(process.env[API_KEY_ENV[name]]);
 }

@@ -1,83 +1,93 @@
-import { and, eq, lte } from "drizzle-orm";
+import { and, eq, gt, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { subscription } from "@/db/schema/subscriptions";
 import { addCredits } from "@/lib/ai/credits";
-import { subscriptionCreditReference } from "@/lib/payment/subscription-credits";
+import {
+  monthsIntoPeriod,
+  SUBSCRIPTION_CREDIT_EXPIRY_DAYS,
+  subscriptionCreditReference,
+} from "@/lib/payment/subscription-credits";
+import { syncSubscription } from "@/lib/payment/sync-subscription";
+
+/** Gateways need a few hours to collect a renewal; a webhook later than this was missed. */
+const RENEWAL_GRACE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Cron job: Grant monthly credits to active subscribers.
- * Should run daily — only grants if the subscription period has renewed.
+ * Daily subscription credits job.
  *
- * Vercel Cron: runs daily at 00:00 UTC
+ * 1. Re-syncs subscriptions whose renewal webhook never arrived.
+ * 2. Grants the monthly credits of yearly plans, which are only billed once a year.
  */
 export async function GET(request: Request) {
-  // Verify cron secret
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
     const now = new Date();
+    let failed = 0;
 
-    // Find active subscriptions whose current period has ended (needs renewal)
-    const activeSubs = await db
+    const overdue = await db
+      .select({ provider: subscription.provider, providerId: subscription.providerId })
+      .from(subscription)
+      .where(
+        and(
+          eq(subscription.status, "active"),
+          lte(subscription.currentPeriodEnd, new Date(now.getTime() - RENEWAL_GRACE_MS))
+        )
+      );
+    for (const sub of overdue) {
+      try {
+        // Still active a day after the period ended means the renewal was collected.
+        await syncSubscription(sub.provider, sub.providerId, { periodPaid: true });
+      } catch (error) {
+        failed++;
+        console.error(`[Cron] Failed to sync ${sub.provider} ${sub.providerId}:`, error);
+      }
+    }
+
+    const yearly = await db
       .select()
       .from(subscription)
-      .where(and(eq(subscription.status, "active"), lte(subscription.currentPeriodEnd, now)));
-
+      .where(
+        and(
+          eq(subscription.status, "active"),
+          eq(subscription.interval, "yearly"),
+          gt(subscription.currentPeriodEnd, now)
+        )
+      );
     let granted = 0;
-
-    for (const sub of activeSubs) {
-      // Find the plan config
+    for (const sub of yearly) {
       const plan = siteConfig.plans.find((p) => p.key === sub.planId);
-      if (!plan) continue;
+      const month = sub.currentPeriodStart ? monthsIntoPeriod(sub.currentPeriodStart, now) : 0;
+      if (!plan || plan.credits <= 0 || month === 0) continue;
 
-      const creditsToGrant = plan.credits;
-      if (creditsToGrant <= 0) continue;
-
-      // Update subscription period (advance by 1 month/year)
-      const newPeriodStart = sub.currentPeriodEnd || now;
-      const newPeriodEnd = new Date(newPeriodStart);
-      if (sub.interval === "yearly") {
-        newPeriodEnd.setFullYear(newPeriodEnd.getFullYear() + 1);
-      } else {
-        newPeriodEnd.setMonth(newPeriodEnd.getMonth() + 1);
-      }
-
-      const creditsAdded = await addCredits(
+      const added = await addCredits(
         sub.userId,
-        creditsToGrant,
+        plan.credits,
         "subscription_grant",
         `Subscription credits: ${plan.name} plan`,
         {
-          expiryDays: 35,
+          expiryDays: SUBSCRIPTION_CREDIT_EXPIRY_DAYS,
           referenceId: subscriptionCreditReference(
             sub.provider,
             sub.providerId,
-            newPeriodStart,
-            newPeriodEnd
+            sub.currentPeriodStart,
+            sub.currentPeriodEnd,
+            month
           ),
         }
       );
-
-      await db
-        .update(subscription)
-        .set({
-          currentPeriodStart: newPeriodStart,
-          currentPeriodEnd: newPeriodEnd,
-          updatedAt: now,
-        })
-        .where(eq(subscription.id, sub.id));
-
-      if (creditsAdded) granted++;
+      if (added) granted++;
     }
 
     return NextResponse.json({
-      success: true,
-      processedSubscriptions: activeSubs.length,
+      success: failed === 0,
+      resynced: overdue.length - failed,
+      failed,
       creditsGranted: granted,
       timestamp: now.toISOString(),
     });

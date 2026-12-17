@@ -106,6 +106,7 @@
     "currentPlan": "当前套餐",
     "freePlan": "你目前使用免费套餐",
     "renewsOn": "订阅将于 {date} 续费",
+    "endsOn": "将于 {date} 到期",
     "planLabel": "{plan} 套餐",
     "freePlanLabel": "免费套餐",
     "creditPacks": "积分包",

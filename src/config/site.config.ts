@@ -5,6 +5,8 @@
  * No need to touch other files for basic customization.
  */
 
+import type { PaymentRoutingConfig } from "../lib/payment/router";
+
 export const siteConfig = {
   // Basic info
   name: "SoloSaaS",
@@ -112,6 +114,16 @@ export const siteConfig = {
     ],
   },
 
+  // Payment routing (see src/lib/payment/router.ts)
+  payment: {
+    defaultProvider: "stripe",
+    // Only Stripe offers WeChat Pay and Alipay here
+    byCurrency: { cny: "stripe" },
+    byLocale: {},
+    // Merchants of record first: they handle VAT and sales tax for global sales
+    fallbackOrder: ["polar", "dodo", "creem", "stripe"],
+  } satisfies PaymentRoutingConfig as PaymentRoutingConfig,
+
   // Pricing plans
   plans: [
     {
@@ -129,6 +141,8 @@ export const siteConfig = {
       ],
       stripePriceIds: { monthly: null, yearly: null },
       creemProductIds: { monthly: null, yearly: null },
+      polarProductIds: { monthly: null, yearly: null },
+      dodoProductIds: { monthly: null, yearly: null },
     },
     {
       key: "pro",
@@ -152,6 +166,14 @@ export const siteConfig = {
         monthly: process.env.CREEM_PRO_MONTHLY_PRODUCT_ID || "",
         yearly: process.env.CREEM_PRO_YEARLY_PRODUCT_ID || "",
       },
+      polarProductIds: {
+        monthly: process.env.POLAR_PRO_MONTHLY_PRODUCT_ID || "",
+        yearly: process.env.POLAR_PRO_YEARLY_PRODUCT_ID || "",
+      },
+      dodoProductIds: {
+        monthly: process.env.DODO_PRO_MONTHLY_PRODUCT_ID || "",
+        yearly: process.env.DODO_PRO_YEARLY_PRODUCT_ID || "",
+      },
     },
   ],
 
@@ -162,6 +184,9 @@ export const siteConfig = {
       credits: 500,
       price: 5,
       stripePriceId: process.env.STRIPE_CREDITS_500_PRICE_ID || "",
+      creemProductId: process.env.CREEM_CREDITS_500_PRODUCT_ID || "",
+      polarProductId: process.env.POLAR_CREDITS_500_PRODUCT_ID || "",
+      dodoProductId: process.env.DODO_CREDITS_500_PRODUCT_ID || "",
       expiryDays: 365, // credits expire after 1 year
     },
     {
@@ -169,6 +194,9 @@ export const siteConfig = {
       credits: 2000,
       price: 15,
       stripePriceId: process.env.STRIPE_CREDITS_2000_PRICE_ID || "",
+      creemProductId: process.env.CREEM_CREDITS_2000_PRODUCT_ID || "",
+      polarProductId: process.env.POLAR_CREDITS_2000_PRODUCT_ID || "",
+      dodoProductId: process.env.DODO_CREDITS_2000_PRODUCT_ID || "",
       expiryDays: 365,
     },
     {
@@ -176,6 +204,9 @@ export const siteConfig = {
       credits: 10000,
       price: 50,
       stripePriceId: process.env.STRIPE_CREDITS_10000_PRICE_ID || "",
+      creemProductId: process.env.CREEM_CREDITS_10000_PRODUCT_ID || "",
+      polarProductId: process.env.POLAR_CREDITS_10000_PRODUCT_ID || "",
+      dodoProductId: process.env.DODO_CREDITS_10000_PRODUCT_ID || "",
       expiryDays: 365,
     },
   ],

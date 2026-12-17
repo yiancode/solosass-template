@@ -3,8 +3,9 @@ import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { user } from "@/db/schema/auth";
 import { auth } from "@/lib/auth";
-import { CreemProvider } from "@/lib/payment/creem";
-import { StripeProvider } from "@/lib/payment/stripe";
+import { getPaymentProvider } from "@/lib/payment";
+import { parseProvider } from "@/lib/payment/checkout-guards";
+import { CUSTOMER_ID_FIELD } from "@/lib/payment/customers";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -15,33 +16,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { provider } = await request.json().catch(() => ({ provider: "stripe" }));
-    const [appUser] = await db.select().from(user).where(eq(user.id, session.user.id));
-
-    const returnUrl = `${APP_URL}/settings/billing`;
-
-    if (provider === "creem") {
-      if (!appUser?.creemCustomerId) {
-        return NextResponse.json({ error: "No Creem billing account found" }, { status: 404 });
-      }
-      const creem = new CreemProvider();
-      const { url } = await creem.createPortalSession({
-        customerId: appUser.creemCustomerId,
-        returnUrl,
-      });
-      return NextResponse.json({ url });
+    const body = await request.json().catch(() => ({}));
+    const provider = parseProvider(body.provider ?? "stripe");
+    if (!provider) {
+      return NextResponse.json({ error: "Invalid payment provider" }, { status: 400 });
     }
 
-    // Default: Stripe
-    if (!appUser?.stripeCustomerId) {
+    const [appUser] = await db.select().from(user).where(eq(user.id, session.user.id));
+    const customerId = appUser?.[CUSTOMER_ID_FIELD[provider]];
+    if (!customerId) {
       return NextResponse.json({ error: "No billing account found" }, { status: 404 });
     }
-    const stripe = new StripeProvider();
-    const { url } = await stripe.createPortalSession({
-      customerId: appUser.stripeCustomerId,
-      returnUrl,
-    });
 
+    const { url } = await getPaymentProvider(provider).createPortalSession({
+      customerId,
+      returnUrl: `${APP_URL}/settings/billing`,
+    });
     return NextResponse.json({ url });
   } catch (error) {
     console.error("[Portal] Error:", error);

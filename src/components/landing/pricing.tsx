@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 export function Pricing() {
   const t = useTranslations("pricing");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const { data: session } = useSession();
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
@@ -32,7 +33,7 @@ export function Pricing() {
       const res = await fetch("/api/payment/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "subscription", provider: "stripe", planKey, interval }),
+        body: JSON.stringify({ type: "subscription", planKey, interval, locale }),
       });
       if (!res.ok) throw new Error("Checkout failed");
       const { url } = await res.json();

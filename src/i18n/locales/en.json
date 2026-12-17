@@ -106,6 +106,7 @@
     "currentPlan": "Current Plan",
     "freePlan": "You're on the free plan",
     "renewsOn": "Your subscription renews on {date}",
+    "endsOn": "Ends on {date}",
     "planLabel": "{plan} Plan",
     "freePlanLabel": "Free Plan",
     "creditPacks": "Credit Packs",

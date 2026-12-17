@@ -1,41 +1,42 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import type { PaymentProviderName } from "@/lib/payment/provider-names";
 
 interface BillingActionsProps {
   className?: string;
   // For subscription management
   hasSubscription?: boolean;
-  hasStripeCustomer?: boolean;
-  hasCreemCustomer?: boolean;
-  subscriptionProvider?: "stripe" | "creem";
-  cancelAtPeriodEnd?: boolean | null;
+  /** The gateway knows this user, so its billing portal can be opened */
+  hasCustomer?: boolean;
+  subscriptionProvider?: PaymentProviderName;
   // For checkout
   planKey?: string;
   packKey?: string;
   type?: "subscription" | "credits";
   interval?: "monthly" | "yearly";
-  provider?: "stripe" | "creem";
+  /** Leave unset to let the server pick a gateway */
+  provider?: PaymentProviderName;
 }
 
 export function BillingActions({
   className,
   hasSubscription,
-  hasStripeCustomer,
-  hasCreemCustomer,
+  hasCustomer,
   subscriptionProvider,
   planKey,
   packKey,
   type,
   interval = "monthly",
-  provider = "stripe",
+  provider,
 }: BillingActionsProps) {
   const t = useTranslations("billing");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
@@ -63,7 +64,8 @@ export function BillingActions({
     try {
       const body: Record<string, string> = {
         type: type ?? "subscription",
-        provider,
+        locale,
+        ...(provider && { provider }),
       };
 
       if (type === "subscription" && planKey) {
@@ -91,7 +93,7 @@ export function BillingActions({
 
   // Subscription management button
   if (hasSubscription !== undefined) {
-    const canManage = hasSubscription && (hasStripeCustomer || hasCreemCustomer);
+    const canManage = hasSubscription && hasCustomer;
     if (canManage) {
       return (
         <Button variant="outline" className={className} onClick={handlePortal} disabled={loading}>
