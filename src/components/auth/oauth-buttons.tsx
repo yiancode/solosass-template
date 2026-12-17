@@ -32,8 +32,8 @@ export function OAuthButtons({ callbackURL = "/dashboard" }: OAuthButtonsProps) 
   const handleLinuxDo = async () => {
     setLoading("linuxdo");
     try {
-      await signIn.oauth2({
-        providerId: "linuxdo",
+      await signIn.social({
+        provider: "linuxdo",
         callbackURL,
       });
     } catch {

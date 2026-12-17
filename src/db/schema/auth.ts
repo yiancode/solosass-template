@@ -58,6 +58,7 @@ export const session = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    impersonatedBy: text("impersonated_by"), // set by the admin plugin
   },
   (table) => ({
     userIdIdx: index("session_user_id_idx").on(table.userId),

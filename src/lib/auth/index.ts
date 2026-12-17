@@ -11,7 +11,9 @@ import { sendResetPasswordEmail, sendVerificationEmail, sendWelcomeEmail } from 
 function requiredEnv(name: string) {
   const value = process.env[name];
   if (value) return value;
-  if (process.env.NODE_ENV !== "production") return `missing-${name}`;
+  // `next build` loads this module too, and images should be built without secrets
+  const isBuild = process.env.NEXT_PHASE === "phase-production-build";
+  if (isBuild || process.env.NODE_ENV !== "production") return `missing-${name}`;
   throw new Error(`${name} is required`);
 }
 
@@ -177,6 +179,7 @@ export const authOptions = {
                 tokenUrl: "https://connect.linux.do/oauth2/token",
                 userInfoUrl: "https://connect.linux.do/api/user",
                 scopes: ["read"],
+                pkce: false,
                 mapProfileToUser: (profile: Record<string, unknown>) => ({
                   name: (profile.name as string) || (profile.username as string),
                   email:
