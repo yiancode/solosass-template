@@ -2,6 +2,7 @@
 
 import {
   CreditCard,
+  Gift,
   ImageIcon,
   Key,
   LayoutDashboard,
@@ -10,6 +11,7 @@ import {
   Settings,
   Shield,
   Ticket,
+  Users,
   Webhook,
   X,
 } from "lucide-react";
@@ -18,6 +20,10 @@ import { usePathname as useNextPathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { NotificationBell } from "@/components/dashboard/notification-bell";
+import {
+  type WorkspaceOption,
+  WorkspaceSwitcher,
+} from "@/components/organizations/workspace-switcher";
 import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/config/site.config";
 import { cn } from "@/lib/utils";
@@ -25,6 +31,8 @@ import { cn } from "@/lib/utils";
 interface SidebarProps {
   userEmail: string;
   isAdmin: boolean;
+  workspaces: WorkspaceOption[];
+  activeWorkspaceId: string | null;
 }
 
 const getNavItems = (isAdmin: boolean, t: (key: string) => string) => [
@@ -32,6 +40,10 @@ const getNavItems = (isAdmin: boolean, t: (key: string) => string) => [
   { href: "/ai/chat", label: t("aiChat"), icon: MessageSquare, exact: false },
   { href: "/ai/image", label: t("aiImage"), icon: ImageIcon, exact: false },
   { href: "/settings/billing", label: t("billing"), icon: CreditCard, exact: true },
+  { href: "/settings/team", label: t("team"), icon: Users, exact: true },
+  ...(siteConfig.referrals.enabled
+    ? [{ href: "/settings/referrals", label: t("referrals"), icon: Gift, exact: true }]
+    : []),
   { href: "/settings/api-keys", label: t("apiKeys"), icon: Key, exact: true },
   { href: "/settings", label: t("settings"), icon: Settings, exact: true },
   ...(isAdmin
@@ -77,7 +89,12 @@ function NavLinks({
   );
 }
 
-export function DashboardSidebar({ userEmail, isAdmin }: SidebarProps) {
+export function DashboardSidebar({
+  userEmail,
+  isAdmin,
+  workspaces,
+  activeWorkspaceId,
+}: SidebarProps) {
   const t = useTranslations("sidebar");
   const rawPathname = useNextPathname();
   // Strip locale prefix: /zh/dashboard → /dashboard, /dashboard → /dashboard
@@ -118,6 +135,9 @@ export function DashboardSidebar({ userEmail, isAdmin }: SidebarProps) {
                 <X className="h-4 w-4" />
               </Button>
             </div>
+            <div className="px-3 pt-4">
+              <WorkspaceSwitcher workspaces={workspaces} activeId={activeWorkspaceId} />
+            </div>
             <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
               <NavLinks
                 items={navItems}
@@ -139,6 +159,9 @@ export function DashboardSidebar({ userEmail, isAdmin }: SidebarProps) {
             {siteConfig.name}
           </Link>
           <NotificationBell />
+        </div>
+        <div className="px-3 pt-4">
+          <WorkspaceSwitcher workspaces={workspaces} activeId={activeWorkspaceId} />
         </div>
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           <NavLinks items={navItems} pathname={pathname} />

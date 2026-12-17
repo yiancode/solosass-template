@@ -26,6 +26,7 @@ interface CreemSubscription {
   current_period_start_date?: string | null;
   current_period_end_date?: string | null;
   canceled_at?: string | null;
+  last_transaction?: { amount_paid?: number; currency?: string } | null;
   metadata?: unknown;
 }
 
@@ -139,14 +140,10 @@ export class CreemProvider implements PaymentProvider {
         metadata: normalizeMetadata(checkout.metadata),
         subscriptionId,
         periodPaid: subscriptionId !== undefined && checkout.order?.status === "paid",
+        amountCents: checkout.order?.amount_paid,
+        currency: checkout.order?.currency,
         ...(!subscriptionId &&
-          checkout.order?.status === "paid" && {
-            purchase: {
-              paymentId: checkout.id,
-              amountCents: checkout.order.amount_paid ?? null,
-              currency: checkout.order.currency ?? null,
-            },
-          }),
+          checkout.order?.status === "paid" && { purchase: { paymentId: checkout.id } }),
       };
     }
 
@@ -158,6 +155,8 @@ export class CreemProvider implements PaymentProvider {
         metadata: normalizeMetadata(sub.metadata),
         subscriptionId: sub.id,
         periodPaid: event.eventType === "subscription.paid",
+        amountCents: sub.last_transaction?.amount_paid,
+        currency: sub.last_transaction?.currency,
       };
     }
 

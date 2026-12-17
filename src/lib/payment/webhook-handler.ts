@@ -13,7 +13,7 @@ import { saveCustomerId } from "./customers";
 import { PaymentConfigError } from "./http";
 import { getPaymentProvider } from "./index";
 import type { PaymentProviderName } from "./provider-names";
-import { syncSubscription } from "./sync-subscription";
+import { syncSubscription, trackConversion } from "./sync-subscription";
 import type { ProviderWebhookEvent } from "./types";
 import {
   markWebhookEventFailed,
@@ -78,6 +78,8 @@ async function applyEvent(
     const result = await syncSubscription(provider, event.subscriptionId, {
       periodPaid: event.periodPaid,
       metadata: event.metadata,
+      amountCents: event.amountCents,
+      currency: event.currency,
     });
     handled = result === "synced" || handled;
   }
@@ -111,15 +113,21 @@ async function fulfillPurchase(
   );
   if (!added) return true;
 
+  await trackConversion(userId, {
+    listPriceCents: Math.round(pack.price * 100),
+    paidCents: event.amountCents,
+    currency: event.currency,
+  });
+
   recordAuditEvent({
     action: "billing.credits_purchased",
     actorId: userId,
     targetType: "payment",
     targetId: purchase.paymentId,
-    metadata: { provider, credits: pack.credits, amountCents: purchase.amountCents },
+    metadata: { provider, credits: pack.credits, amountCents: event.amountCents },
   });
 
-  const amount = formatAmount(purchase.amountCents, purchase.currency);
+  const amount = formatAmount(event.amountCents, event.currency);
   await sendPurchaseSuccessEmail(
     buyer.email,
     buyer.name || "there",
@@ -138,8 +146,8 @@ async function fulfillPurchase(
   return true;
 }
 
-function formatAmount(amountCents: number | null, currency: string | null): string {
-  if (amountCents === null) return "";
+function formatAmount(amountCents?: number | null, currency?: string | null): string {
+  if (amountCents === null || amountCents === undefined) return "";
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: (currency ?? "usd").toUpperCase(),

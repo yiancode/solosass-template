@@ -135,13 +135,9 @@ export class DodoProvider implements PaymentProvider {
         subscriptionId,
         // Zero-amount payments only authorize a mandate for a trial.
         periodPaid: subscriptionId !== undefined && (payment.total_amount ?? 0) > 0,
-        ...(!subscriptionId && {
-          purchase: {
-            paymentId: payment.payment_id,
-            amountCents: payment.total_amount ?? null,
-            currency: payment.currency ?? null,
-          },
-        }),
+        amountCents: payment.total_amount,
+        currency: payment.currency,
+        ...(!subscriptionId && { purchase: { paymentId: payment.payment_id } }),
       };
     }
 

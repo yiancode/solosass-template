@@ -296,7 +296,9 @@
     "apiKeys": "API 密钥",
     "admin": "管理后台",
     "coupons": "优惠码",
-    "webhooks": "Webhook 日志"
+    "webhooks": "Webhook 日志",
+    "team": "团队",
+    "referrals": "推荐奖励"
   },
   "blog": {
     "title": "博客",
@@ -413,5 +415,93 @@
     "title": "Webhook 日志",
     "subtitle": "所有 Webhook 事件的审计日志。",
     "empty": "暂无 Webhook 事件记录。"
+  },
+  "team": {
+    "title": "团队",
+    "subtitle": "邀请成员并管理他们的权限。",
+    "selectHint": "在侧边栏选择一个工作区以管理成员。",
+    "personal": "个人",
+    "manage": "管理工作区",
+    "switchWorkspace": "切换工作区",
+    "createTitle": "新建工作区",
+    "createDesc": "与他人协作,你将成为所有者。",
+    "name": "工作区名称",
+    "namePlaceholder": "例如:我的团队",
+    "create": "创建",
+    "created": "工作区已创建",
+    "inviteTitle": "邀请成员",
+    "inviteDesc": "对方必须使用你填写的邮箱登录。",
+    "email": "邮箱",
+    "emailPlaceholder": "name@company.com",
+    "role": "角色",
+    "invite": "发送邀请",
+    "invited": "邀请已创建",
+    "inviteLinkHint": "你也可以直接分享此链接,它只显示一次。",
+    "copyLink": "复制链接",
+    "copied": "已复制",
+    "expires": "{date} 到期",
+    "revoke": "撤销",
+    "members": "成员",
+    "memberCount": "{count} 位成员",
+    "you": "你",
+    "remove": "移除成员",
+    "leave": "退出工作区",
+    "removeConfirm": "确定将该成员移出工作区吗?",
+    "leaveConfirm": "确定退出该工作区吗?重新加入需要新的邀请。",
+    "roleUpdated": "角色已更新",
+    "inviteHeading": "加入工作区",
+    "inviteSignedInAs": "当前登录账号:{email}",
+    "inviteSignInHint": "请使用受邀邮箱登录或注册,然后重新打开此链接。",
+    "acceptInvite": "接受邀请",
+    "roles": {
+      "owner": "所有者",
+      "admin": "管理员",
+      "member": "成员"
+    },
+    "errors": {
+      "not_found": "未找到工作区或成员",
+      "forbidden": "你没有执行此操作的权限",
+      "last_owner": "工作区至少需要一位所有者",
+      "already_member": "该用户已是成员",
+      "invite_invalid": "邀请无效或已过期",
+      "invite_wrong_email": "该邀请发送给了其他邮箱,或你的邮箱尚未验证",
+      "limit_reached": "工作区数量已达上限",
+      "rate_limited": "请求过于频繁,请稍后再试",
+      "invalid": "请检查输入内容后重试",
+      "unknown": "出错了"
+    }
+  },
+  "referrals": {
+    "title": "推荐奖励",
+    "subtitle": "每位好友注册你可获得 {referrer} 积分,并获得其首笔付款的 {rate} 佣金。好友可获得 {referred} 积分。",
+    "yourLink": "你的推荐链接",
+    "yourLinkDesc": "通过此链接注册的用户都会计入你的推荐。",
+    "copy": "复制链接",
+    "clicks": "点击",
+    "signups": "注册",
+    "conversions": "付费",
+    "creditsEarned": "获得积分",
+    "commission": "佣金",
+    "recent": "最近推荐",
+    "empty": "还没有推荐记录,分享链接开始吧。",
+    "status": {
+      "pending": "未验证",
+      "rewarded": "已注册",
+      "converted": "已付费"
+    }
+  },
+  "waitlist": {
+    "title": "加入候补名单",
+    "subtitle": "上线时第一时间通知你。",
+    "emailLabel": "邮箱地址",
+    "emailPlaceholder": "you@example.com",
+    "submit": "加入候补",
+    "success": "已加入名单,我们会尽快联系你。",
+    "errors": {
+      "rate_limited": "尝试次数过多,请几分钟后再试。",
+      "invalid": "请输入有效的邮箱地址。",
+      "challenge": "无法验证你是真人,请重试。",
+      "unknown": "出错了,请重试。"
+    }
   }
 }

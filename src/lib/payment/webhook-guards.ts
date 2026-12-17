@@ -4,14 +4,10 @@ interface CreditPackLike {
   expiryDays?: number;
 }
 
-interface WebhookConfigLike {
-  creditPacks: ReadonlyArray<CreditPackLike>;
-}
-
-export function resolveCreditPackFromMetadata(
+export function resolveCreditPackFromMetadata<T extends CreditPackLike>(
   metadata: Record<string, string> | null | undefined,
-  config: WebhookConfigLike
-) {
+  config: { creditPacks: ReadonlyArray<T> }
+): T | null {
   const planKey = metadata?.planKey;
   if (!planKey) return null;
 

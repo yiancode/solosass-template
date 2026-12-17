@@ -143,13 +143,9 @@ export class PolarProvider implements PaymentProvider {
         metadata: normalizeMetadata(order.metadata),
         subscriptionId: order.subscription_id ?? undefined,
         periodPaid: Boolean(order.subscription_id),
-        ...(order.billing_reason === "purchase" && {
-          purchase: {
-            paymentId: order.id,
-            amountCents: order.total_amount ?? null,
-            currency: order.currency ?? null,
-          },
-        }),
+        amountCents: order.total_amount,
+        currency: order.currency,
+        ...(order.billing_reason === "purchase" && { purchase: { paymentId: order.id } }),
       };
     }
 

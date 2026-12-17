@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages } from "next-intl/server";
 import { Toaster } from "sonner";
+import { ReferralTracker } from "@/components/growth/referral-tracker";
 import { AnalyticsProvider } from "@/components/providers/analytics-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { siteConfig } from "@/config/site.config";
@@ -65,6 +66,7 @@ export default async function LocaleLayout({
             {children}
             <Toaster richColors />
             <AnalyticsProvider />
+            {siteConfig.referrals.enabled && <ReferralTracker />}
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>

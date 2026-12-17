@@ -125,11 +125,9 @@ export class StripeProvider implements PaymentProvider {
           // Delayed methods complete the session first and confirm the money later.
           ...(session.mode === "payment" &&
             session.payment_status !== "unpaid" && {
-              purchase: {
-                paymentId: session.id,
-                amountCents: session.amount_total,
-                currency: session.currency,
-              },
+              purchase: { paymentId: session.id },
+              amountCents: session.amount_total,
+              currency: session.currency,
             }),
         };
       }
@@ -151,7 +149,13 @@ export class StripeProvider implements PaymentProvider {
         };
         const subscriptionId =
           idOf(invoice.subscription) ?? idOf(invoice.parent?.subscription_details?.subscription);
-        return { ...base, subscriptionId: subscriptionId ?? undefined, periodPaid: true };
+        return {
+          ...base,
+          subscriptionId: subscriptionId ?? undefined,
+          periodPaid: true,
+          amountCents: invoice.amount_paid,
+          currency: invoice.currency,
+        };
       }
 
       default:

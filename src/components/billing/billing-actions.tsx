@@ -16,6 +16,8 @@ interface BillingActionsProps {
   subscriptionProvider?: PaymentProviderName;
   // For checkout
   planKey?: string;
+  /** Buy on behalf of this workspace */
+  organizationId?: string;
   packKey?: string;
   type?: "subscription" | "credits";
   interval?: "monthly" | "yearly";
@@ -29,6 +31,7 @@ export function BillingActions({
   hasCustomer,
   subscriptionProvider,
   planKey,
+  organizationId,
   packKey,
   type,
   interval = "monthly",
@@ -66,6 +69,7 @@ export function BillingActions({
         type: type ?? "subscription",
         locale,
         ...(provider && { provider }),
+        ...(organizationId && { organizationId }),
       };
 
       if (type === "subscription" && planKey) {

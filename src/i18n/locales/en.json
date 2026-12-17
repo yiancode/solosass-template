@@ -296,7 +296,9 @@
     "apiKeys": "API Keys",
     "admin": "Admin",
     "coupons": "Coupons",
-    "webhooks": "Webhook Logs"
+    "webhooks": "Webhook Logs",
+    "team": "Team",
+    "referrals": "Referrals"
   },
   "blog": {
     "title": "Blog",
@@ -413,5 +415,93 @@
     "title": "Webhook Logs",
     "subtitle": "Audit log of all incoming webhook events.",
     "empty": "No webhook events recorded yet."
+  },
+  "team": {
+    "title": "Team",
+    "subtitle": "Invite people and manage what they can do.",
+    "selectHint": "Pick a workspace in the sidebar to manage its members.",
+    "personal": "Personal",
+    "manage": "Manage workspaces",
+    "switchWorkspace": "Switch workspace",
+    "createTitle": "New workspace",
+    "createDesc": "Work with others under one name. You become its owner.",
+    "name": "Workspace name",
+    "namePlaceholder": "Acme Inc.",
+    "create": "Create",
+    "created": "Workspace created",
+    "inviteTitle": "Invite people",
+    "inviteDesc": "They must sign in with the email address you enter.",
+    "email": "Email",
+    "emailPlaceholder": "name@company.com",
+    "role": "Role",
+    "invite": "Send invite",
+    "invited": "Invite created",
+    "inviteLinkHint": "You can also share this link. It is shown only once.",
+    "copyLink": "Copy link",
+    "copied": "Copied",
+    "expires": "Expires {date}",
+    "revoke": "Revoke",
+    "members": "Members",
+    "memberCount": "{count, plural, one {# member} other {# members}}",
+    "you": "you",
+    "remove": "Remove member",
+    "leave": "Leave workspace",
+    "removeConfirm": "Remove this member from the workspace?",
+    "leaveConfirm": "Leave this workspace? You will need a new invite to come back.",
+    "roleUpdated": "Role updated",
+    "inviteHeading": "Join the workspace",
+    "inviteSignedInAs": "You are signed in as {email}.",
+    "inviteSignInHint": "Sign in or create an account with the invited email address, then open this link again.",
+    "acceptInvite": "Accept invite",
+    "roles": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "member": "Member"
+    },
+    "errors": {
+      "not_found": "Workspace or member not found",
+      "forbidden": "You do not have permission to do this",
+      "last_owner": "A workspace needs at least one owner",
+      "already_member": "This person is already a member",
+      "invite_invalid": "This invite is invalid or has expired",
+      "invite_wrong_email": "This invite was sent to a different or unverified email address",
+      "limit_reached": "You have reached the workspace limit",
+      "rate_limited": "Too many requests. Try again later.",
+      "invalid": "Check what you entered and try again",
+      "unknown": "Something went wrong"
+    }
+  },
+  "referrals": {
+    "title": "Referrals",
+    "subtitle": "Earn {referrer} credits per friend who joins, plus {rate} of their first payment. They start with {referred} bonus credits.",
+    "yourLink": "Your referral link",
+    "yourLinkDesc": "Anyone who signs up through this link counts as your referral.",
+    "copy": "Copy link",
+    "clicks": "Clicks",
+    "signups": "Signups",
+    "conversions": "Paying",
+    "creditsEarned": "Credits earned",
+    "commission": "Commission",
+    "recent": "Recent referrals",
+    "empty": "No referrals yet. Share your link to get started.",
+    "status": {
+      "pending": "Unverified",
+      "rewarded": "Joined",
+      "converted": "Paying"
+    }
+  },
+  "waitlist": {
+    "title": "Join the waitlist",
+    "subtitle": "Be the first to know when we launch.",
+    "emailLabel": "Email address",
+    "emailPlaceholder": "you@example.com",
+    "submit": "Join waitlist",
+    "success": "You're on the list. We'll be in touch.",
+    "errors": {
+      "rate_limited": "Too many attempts. Try again in a few minutes.",
+      "invalid": "Enter a valid email address.",
+      "challenge": "We could not verify that you are human. Try again.",
+      "unknown": "Something went wrong. Try again."
+    }
   }
 }

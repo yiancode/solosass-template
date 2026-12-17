@@ -240,6 +240,17 @@ export const siteConfig = {
     newUserCredits: 100, // credits given on registration
   },
 
+  // Referral program (see src/lib/growth/referrals.ts)
+  referrals: {
+    enabled: true,
+    referrerCredits: 100, // granted once the referred user verifies their email
+    referredCredits: 50,
+    creditExpiryDays: 365,
+    maxRewardsPerMonth: 50, // per referrer, limits farming
+    commissionRate: 0.2, // of the first payment; tracked here, paid out by you
+    cookieDays: 30,
+  },
+
   // Social links
   social: {
     twitter: "https://twitter.com/solosass",

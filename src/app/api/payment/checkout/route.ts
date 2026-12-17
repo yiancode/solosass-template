@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { siteConfig } from "@/config/site.config";
 import { recordAuditEvent } from "@/lib/audit";
 import { auth } from "@/lib/auth";
+import { OrganizationError, requireOrgRole } from "@/lib/organizations";
 import { getPaymentProvider, isProviderConfigured, resolvePaymentProvider } from "@/lib/payment";
 import {
   parseBillingInterval,
@@ -30,6 +31,7 @@ export async function POST(request: NextRequest) {
       provider: requested,
       currency = "usd",
       locale,
+      organizationId,
     } = await request.json();
 
     if (requested !== undefined && !parseProvider(requested)) {
@@ -76,6 +78,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Price ID not configured" }, { status: 400 });
     }
 
+    if (organizationId !== undefined) {
+      // Buying for a workspace changes its billing, so it takes an admin.
+      await requireOrgRole(String(organizationId), session.user.id, "admin");
+    }
+
     const params = {
       userId: session.user.id,
       email: session.user.email,
@@ -84,6 +91,7 @@ export async function POST(request: NextRequest) {
       successUrl: `${APP_URL}/settings/billing?success=true`,
       cancelUrl: `${APP_URL}/settings/billing?canceled=true`,
       currency,
+      organizationId: organizationId === undefined ? undefined : String(organizationId),
     } as const;
 
     const gateway = getPaymentProvider(provider);
@@ -97,12 +105,16 @@ export async function POST(request: NextRequest) {
       actorId: session.user.id,
       targetType: type,
       targetId: params.planKey,
+      organizationId: params.organizationId,
       metadata: { provider },
       headers: request.headers,
     });
 
     return NextResponse.json({ url });
   } catch (error) {
+    if (error instanceof OrganizationError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("[Checkout] Error:", error);
     return NextResponse.json({ error: "Checkout failed" }, { status: 500 });
   }

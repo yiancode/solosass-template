@@ -1,5 +1,7 @@
 import { Resend } from "resend";
 import { siteConfig } from "@/config/site.config";
+import { INVITE_EXPIRY_DAYS } from "@/lib/organizations/policy";
+import { OrganizationInviteTemplate } from "./templates/organization-invite";
 import { PurchaseSuccessEmailTemplate } from "./templates/purchase-success";
 import { ResetPasswordTemplate } from "./templates/reset-password";
 import { SubscriptionCancelledEmailTemplate } from "./templates/subscription-cancelled";
@@ -161,5 +163,35 @@ export async function sendSubscriptionCancelledEmail(
   if (error) {
     console.error("[Mail] Failed to send subscription cancelled email:", error);
     // Non-fatal
+  }
+}
+
+export async function sendOrganizationInviteEmail(
+  email: string,
+  inviterName: string,
+  organizationName: string,
+  url: string
+): Promise<void> {
+  if (!process.env.RESEND_API_KEY) {
+    console.log("[Mail] RESEND_API_KEY not set, skipping workspace invite email to", email);
+    return;
+  }
+
+  const { error } = await getResend().emails.send({
+    from: getFrom(),
+    to: email,
+    subject: `Join ${organizationName} on ${siteConfig.name}`,
+    react: OrganizationInviteTemplate({
+      inviterName,
+      organizationName,
+      url,
+      siteName: siteConfig.name,
+      expiresInDays: INVITE_EXPIRY_DAYS,
+    }),
+  });
+
+  if (error) {
+    console.error("[Mail] Failed to send workspace invite email:", error);
+    // Non-fatal: the inviter can share the link directly
   }
 }

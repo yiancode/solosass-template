@@ -68,7 +68,9 @@ test("polar: verifies new and legacy secrets, rejects tampering", () => {
   });
   const event = polar.parseWebhookEvent(body, sign(body, key));
   assert.equal(event.id, "msg_1");
-  assert.deepEqual(event.purchase, { paymentId: "ord_1", amountCents: 500, currency: "usd" });
+  assert.deepEqual(event.purchase, { paymentId: "ord_1" });
+  assert.equal(event.amountCents, 500);
+  assert.equal(event.currency, "usd");
   assert.deepEqual(event.metadata, { userId: "u1", planKey: "credits_500" });
   assert.equal(event.subscriptionId, undefined);
 

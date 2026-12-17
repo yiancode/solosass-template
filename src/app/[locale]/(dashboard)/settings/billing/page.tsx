@@ -13,6 +13,8 @@ import { user } from "@/db/schema/auth";
 import { creditAccount, creditTransaction } from "@/db/schema/credits";
 import { subscription } from "@/db/schema/subscriptions";
 import { auth } from "@/lib/auth";
+import { getWorkspaces } from "@/lib/organizations/active";
+import { hasRole } from "@/lib/organizations/policy";
 import { CUSTOMER_ID_FIELD } from "@/lib/payment/customers";
 
 export const metadata: Metadata = { title: "Billing" };
@@ -33,6 +35,10 @@ export default async function BillingPage() {
     .select()
     .from(subscription)
     .where(and(eq(subscription.userId, session.user.id), eq(subscription.status, "active")));
+
+  // Subscriptions bought while a workspace is selected are attributed to it.
+  const { active: workspace } = await getWorkspaces(session.user.id);
+  const billableWorkspace = workspace && hasRole(workspace.role, "admin") ? workspace : null;
 
   const recentTransactions = await db
     .select()
@@ -136,6 +142,7 @@ export default async function BillingPage() {
                       planKey={plan.key}
                       type="subscription"
                       interval="monthly"
+                      organizationId={billableWorkspace?.id}
                       className="w-full mt-3"
                     />
                   </div>

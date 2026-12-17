@@ -7,6 +7,7 @@ import { organization } from "@/db/schema/organizations";
 import { subscription } from "@/db/schema/subscriptions";
 import { addCredits } from "@/lib/ai/credits";
 import { recordAuditEvent } from "@/lib/audit";
+import { recordReferralConversion } from "@/lib/growth/referrals";
 import { sendSubscriptionCancelledEmail } from "@/mail";
 import { findUserIdByCustomer, saveCustomerId } from "./customers";
 import { getPaymentProvider } from "./index";
@@ -23,9 +24,23 @@ export interface SyncOptions {
   periodPaid?: boolean;
   /** Metadata from a verified webhook, for gateways that do not copy it to the subscription */
   metadata?: Record<string, string>;
+  /** Amount paid for the period, if known */
+  amountCents?: number | null;
+  currency?: string | null;
 }
 
 const MAX_ATTEMPTS = 3;
+
+/** Credit the referrer, if any. A failure here must not make the gateway resend a payment. */
+export async function trackConversion(
+  ...args: Parameters<typeof recordReferralConversion>
+): Promise<void> {
+  try {
+    await recordReferralConversion(...args);
+  } catch (error) {
+    console.error("[Referrals] Failed to record conversion:", error);
+  }
+}
 
 /** First candidate that is an actual user; metadata may name one that was deleted since. */
 async function resolveOwner(
@@ -130,6 +145,12 @@ export async function syncSubscription(
       }
     );
     if (granted) {
+      const price = values.interval === "yearly" ? planConfig.yearlyPrice : planConfig.monthlyPrice;
+      await trackConversion(values.userId, {
+        listPriceCents: Math.round(price * 100),
+        paidCents: options.amountCents,
+        currency: options.currency,
+      });
       recordAuditEvent({
         action: "credits.subscription_grant",
         organizationId: values.organizationId,

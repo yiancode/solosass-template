@@ -5,6 +5,7 @@ import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { addCredits } from "@/lib/ai/credits";
 import { recordAuditEvent } from "@/lib/audit";
+import { attributeSignup, rewardReferral } from "@/lib/growth/referrals";
 import { sendResetPasswordEmail, sendVerificationEmail, sendWelcomeEmail } from "@/mail";
 
 function requiredEnv(name: string) {
@@ -39,6 +40,9 @@ export const authOptions = {
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => {
       await sendVerificationEmail(user.email, user.name, url);
+    },
+    afterEmailVerification: async (user) => {
+      await runReferralHook(() => rewardReferral(user.id));
     },
   },
   socialProviders: {
@@ -134,6 +138,11 @@ export const authOptions = {
             headers: context?.headers,
           });
           await grantRegistrationCredits(user);
+          await runReferralHook(async () => {
+            await attributeSignup(user.id, context?.headers?.get("cookie"));
+            // OAuth providers vouch for the address, so there is no verification step to wait for.
+            if (user.emailVerified) await rewardReferral(user.id);
+          });
         },
       },
     },
@@ -190,6 +199,15 @@ export const authOptions = {
 } satisfies BetterAuthOptions;
 
 export const auth = betterAuth(authOptions);
+
+/** Referral bookkeeping must never block a signup. */
+async function runReferralHook(task: () => Promise<void>) {
+  try {
+    await task();
+  } catch (error) {
+    console.error("[Referrals] Hook failed:", error);
+  }
+}
 
 /**
  * Called after a new user is created.
