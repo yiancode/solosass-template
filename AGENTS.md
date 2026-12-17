@@ -6,9 +6,11 @@
 
 **SoloSaaS** 是一个面向独立开发者的开箱即用 AI SaaS Next.js 模板，核心功能：
 - 认证（Better Auth）：GitHub/Google/LinuxDo/微信扫码 + Email/Password
-- 支付：Stripe + Creem（订阅 + 积分包）
-- 积分系统：FIFO 批次消耗 + 过期管理
-- AI 多模型：Vercel AI SDK（OpenAI/Anthropic/Google/DeepSeek/Groq）
+- 支付：Stripe + Creem + Polar + Dodo Payments（订阅 + 积分包，统一接口 + 智能路由）
+- 积分系统：FIFO 批次消耗 + 过期管理 + 按 Token 计费
+- AI 多模型：Vercel AI SDK（OpenAI/Anthropic/Google/DeepSeek/Groq/OpenRouter）
+- MCP 服务器：`/api/mcp`，使用 API Key 认证
+- 团队工作区、推荐返利、候补名单
 - 国际化：next-intl（中/英）
 - 管理后台：用户管理、积分发放、使用统计
 
@@ -20,10 +22,12 @@
 | 样式 | Tailwind CSS 4 + shadcn/ui |
 | 认证 | Better Auth |
 | 数据库 | Drizzle ORM + PostgreSQL (Neon) |
-| 支付 | Stripe + Creem |
+| 支付 | Stripe + Creem + Polar + Dodo Payments |
 | AI | Vercel AI SDK |
 | 邮件 | Resend |
 | 存储 | Cloudflare R2 |
+| 限流 | Upstash Redis（可选）/ Postgres |
+| 部署 | Vercel / Docker / Cloudflare Workers（模板） |
 | 国际化 | next-intl |
 
 ## 目录结构关键路径
@@ -37,16 +41,26 @@ src/
 │   └── (marketing)/            # 落地页
 ├── app/api/                    # API 路由
 ├── components/                 # UI 组件
+├── components/seo/json-ld.tsx  # 结构化数据组件
 ├── config/site.config.ts       # 全局配置（改这里定制产品）
+├── config/pseo.config.ts       # 应用场景页内容（自动进入 sitemap 和 llms.txt）
 ├── db/schema/                  # Drizzle ORM Schema
+├── lib/ai/models.ts            # 模型注册表与价格
+├── lib/ai/metering.ts          # Token → 积分换算
 ├── lib/ai/credits.ts           # 积分核心逻辑
+├── lib/payment/                # 网关、路由、Webhook、订阅同步
+├── lib/mcp/server.ts           # MCP 工具与资源
+├── lib/organizations/          # 工作区与权限策略
+├── lib/growth/                 # 推荐返利
+├── lib/rate-limit.ts           # 分布式限流
+├── lib/audit.ts                # 审计日志
 ├── lib/auth/index.ts           # Better Auth 配置
 └── i18n/locales/               # 翻译文件（en.json / zh.json）
 ```
 
 ## 当前开发状态
 
-**总体完成度：约 98%**，P0 + P1 + P2 全部完成，产品功能完整。
+P0 + P1 + P2 及 2026 架构升级全部完成，产品功能完整。升级方案见 `docs/UPGRADE_PLAN_2026.md`。
 
 ### ✅ 已完成（含本次更新）
 - 认证系统（含微信扫码登录）
@@ -65,6 +79,15 @@ src/
 - **Analytics 接入**（PostHog 用户识别 + Plausible 页面统计，配置 env 即启用）
 - **错误页面优化**（500 页显示 error digest / 404 页含快速导航链接）
 - **Blog/Docs 示例内容**（部署指南 + 积分系统深度解析，中英双语）
+
+### ✅ 2026 架构升级（2026-12-17）
+- 组织 / 推荐 / 候补名单 / 审计 / 限流 Schema，分布式限流，Turnstile
+- 四网关统一支付层：Webhook 只作为触发信号，以网关 API 返回的状态为准
+- 模型注册表 + Token 计费（先冻结、后结算）+ MCP 服务器
+- robots / llms.txt / JSON-LD / 应用场景页
+- Docker、Cloudflare Workers 模板、`/api/health`
+
+已知限制：微信扫码注册不计入推荐归因；推荐佣金只记录，不自动打款；Workers 部署尚未在真实环境验证。
 
 ### ❌ 待完成
 
@@ -90,10 +113,10 @@ src/
 - [x] Blog/Docs 示例内容（新增部署文章 + 积分系统深度解析）✅ 2026-03-26
 
 **P3（可选）**
-- [ ] API Key 管理
-- [ ] 积分兑换码
-- [ ] 用户通知中心
-- [ ] Webhook 日志记录
+- [x] API Key 管理
+- [x] 积分兑换码
+- [x] 用户通知中心
+- [x] Webhook 日志记录
 
 ## 常用命令
 
@@ -110,7 +133,13 @@ pnpm db:generate
 # 代码格式化
 pnpm lint
 
-# 构建
+# 单元测试
+pnpm test
+
+# 集成测试（需要数据库，勿指向生产库）
+RUN_DB_INTEGRATION_TESTS=1 pnpm test:integration
+
+# 构建（内存较小的机器加 NODE_OPTIONS="--max-old-space-size=3072"）
 pnpm build
 ```
 
@@ -118,16 +147,23 @@ pnpm build
 
 1. **配置驱动**：产品内容修改优先改 `src/config/site.config.ts`，不要硬编码
 2. **国际化**：所有用户可见文字必须通过 `next-intl` 的 `t()` 函数，禁止硬编码
-3. **权限检查**：所有 API 路由必须先验证 session，admin API 还需验证 `role === "admin"`
-4. **积分操作**：一律使用 `lib/ai/credits.ts` 中的 `addCredits`/`deductCredits` 函数，不直接操作数据库
-5. **错误处理**：API 返回统一格式 `{ error: string }` 或 `{ data: ... }`
+3. **权限检查**：所有 API 路由必须先验证 session，admin API 还需验证 `role === "admin"`。例外：Webhook（签名）、Cron（`CRON_SECRET`）、MCP（API Key）、公开端点（waitlist / referrals track / health）
+4. **积分操作**：一律使用 `lib/ai/credits.ts`。费用已知用 `deductCredits`，AI 请求用 `holdCredits` + `settleCredits`，不直接操作数据库
+5. **错误处理**：API 返回统一格式 `{ error: string }` 或 `{ data: ... }`（MCP 使用 JSON-RPC 格式）
+6. **支付**：新网关实现 `lib/payment/types.ts` 的接口；不要信任 Webhook 里的订阅状态，统一走 `syncSubscription`
+7. **组织权限**：统一通过 `lib/organizations/policy.ts` 判断，不在路由里手写角色比较
+8. **限流与审计**：公开或高成本接口使用 `checkRateLimit`；敏感操作调用 `recordAuditEvent`
+9. **客户端组件**：只能从 `lib/ai/models.ts` 导入模型信息，不能导入 `lib/ai/providers.ts`
 
 ## 环境变量
 
 参考 `.env.example`，必填项：
 - `DATABASE_URL`
 - `BETTER_AUTH_SECRET`
-- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`（至少一个 OAuth）
+- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`（生产环境中，每个已启用的 OAuth 提供商都要配置）
 - `OPENAI_API_KEY`（AI 功能）
-- `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`（支付功能）
+- 至少一个支付网关的密钥：Stripe / Creem / Polar / Dodo Payments（支付功能）
 - `RESEND_API_KEY`（邮件功能）
+- `CRON_SECRET`（定时任务，未设置时接口拒绝所有请求）
+
+可选：`TURNSTILE_*`（人机验证）、`UPSTASH_REDIS_*`（限流，默认使用 Postgres）

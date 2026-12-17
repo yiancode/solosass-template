@@ -1,6 +1,6 @@
 ---
 title: "Deployment"
-description: "Deploy your SoloSaaS application to production with Vercel and Neon."
+description: "Deploy your SoloSaaS application to Vercel, Docker or Cloudflare Workers."
 published: true
 section: "Getting Started"
 order: 3
@@ -25,11 +25,12 @@ Set these in **Vercel** → **Settings** → **Environment Variables**:
 # App
 NEXT_PUBLIC_APP_URL="https://yourdomain.com"
 BETTER_AUTH_SECRET="your-secret-key"
+CRON_SECRET="a-random-secret"
 
 # Database (Neon recommended)
 DATABASE_URL="postgresql://..."
 
-# OAuth (at least one required)
+# OAuth (every provider enabled in site.config.ts)
 GITHUB_CLIENT_ID="..."
 GITHUB_CLIENT_SECRET="..."
 GOOGLE_CLIENT_ID="..."
@@ -42,7 +43,6 @@ ANTHROPIC_API_KEY="sk-ant-..."
 # Payments
 STRIPE_SECRET_KEY="sk_live_..."
 STRIPE_WEBHOOK_SECRET="whsec_..."
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..."
 
 # Email
 RESEND_API_KEY="re_..."
@@ -59,29 +59,53 @@ After setting `DATABASE_URL`, push the schema:
 pnpm db:push
 ```
 
-## Stripe Webhook Configuration
+## Webhooks
 
-Stripe needs to call your server when payments complete. In the Stripe dashboard:
+Gateways call your server when a payment completes. Register the endpoint in the dashboard of each gateway you use and copy its signing secret to your environment:
 
-1. Go to **Developers** → **Webhooks** → **Add endpoint**
-2. Enter `https://yourdomain.com/api/webhooks/stripe`
-3. Select events: `checkout.session.completed`, `customer.subscription.*`, `invoice.payment_succeeded`
-4. Copy the webhook signing secret to `STRIPE_WEBHOOK_SECRET`
+| Gateway | Endpoint | Events |
+| --- | --- | --- |
+| Stripe | `/api/webhooks/stripe` | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.*`, `invoice.paid` |
+| Creem | `/api/webhooks/creem` | All |
+| Polar | `/api/webhooks/polar` | `order.paid`, `subscription.*` |
+| Dodo Payments | `/api/webhooks/dodo` | `payment.succeeded`, `subscription.*` |
 
 ## Cron Jobs
 
-Add a daily cron job to expire unused subscription credits:
+Two daily jobs grant the monthly credits of yearly plans, recover missed renewals and expire old credits. Both require `CRON_SECRET`. Vercel runs them from `vercel.json`. On other platforms, call them once a day from any scheduler:
 
-```json title="vercel.json"
-{
-  "crons": [
-    {
-      "path": "/api/cron/expire-credits",
-      "schedule": "0 0 * * *"
-    }
-  ]
-}
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/subscription-credits
+curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/expire-credits
 ```
+
+## Docker
+
+The `Dockerfile` builds a small standalone image for a VPS, Coolify, Fly.io or any other container host:
+
+```bash
+docker build --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com -t my-saas .
+docker run -p 3000:3000 --env-file .env.production my-saas
+```
+
+`NEXT_PUBLIC_*` values are fixed at build time, so pass them as build arguments. All other variables are read when the container starts. In the env file, write values without quotes: Docker does not remove them.
+
+`GET /api/health` returns `200` when the app can reach its database and `503` when it cannot. The image does not change your database, so run `pnpm db:push` from a checkout before starting a new version.
+
+## Cloudflare Workers
+
+`wrangler.jsonc` and `open-next.config.ts` are starting points for [OpenNext](https://opennext.js.org/cloudflare). The tools are not installed by default:
+
+```bash
+pnpm add -D @opennextjs/cloudflare wrangler
+pnpm exec opennextjs-cloudflare build
+pnpm exec opennextjs-cloudflare preview
+pnpm exec opennextjs-cloudflare deploy
+```
+
+- Set each secret with `pnpm exec wrangler secret put <NAME>`.
+- Use [Hyperdrive](https://developers.cloudflare.com/hyperdrive/) for the database and keep its query caching off. Without it, every request opens a new connection to `DATABASE_URL`.
+- Test sign-in, checkout and AI chat in a preview before you send traffic to it.
 
 ## Custom Domain
 
@@ -94,6 +118,6 @@ Make sure to update `NEXT_PUBLIC_APP_URL` to match your custom domain, then rede
 - [ ] Landing page loads
 - [ ] Sign up flow works (check for verification email)
 - [ ] OAuth redirect URIs updated to production domain
-- [ ] Stripe checkout opens and completes
+- [ ] Checkout opens and completes
 - [ ] Credits granted after purchase
 - [ ] Admin dashboard accessible at `/admin` (requires admin role)

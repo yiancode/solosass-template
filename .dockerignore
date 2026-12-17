@@ -1,0 +1,23 @@
+# Secrets must never end up in an image layer
+.env*
+!.env.example
+
+.git
+.github
+.next
+.open-next
+.velite
+.wrangler
+.vercel
+node_modules
+drizzle
+coverage
+*.tsbuildinfo
+*.log
+
+Dockerfile
+.dockerignore
+deploy.sh
+ecosystem.config.js
+docs
+*.md

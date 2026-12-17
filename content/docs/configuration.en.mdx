@@ -40,33 +40,46 @@ Set your PostgreSQL connection string in `.env.local`:
 DATABASE_URL="postgresql://user:pass@host:5432/dbname"
 ```
 
-Run database migrations:
+Apply the schema:
 
 ```bash
-pnpm db:migrate
+pnpm db:push
 ```
 
 ## Payments
 
-SoloSaaS supports Stripe for payments. Add your Stripe keys:
+Stripe, Creem, Polar and Dodo Payments share one interface. Configure at least one; gateways without keys are skipped:
 
 ```env
 STRIPE_SECRET_KEY="sk_..."
 STRIPE_WEBHOOK_SECRET="whsec_..."
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_..."
+
+POLAR_ACCESS_TOKEN="polar_oat_..."
+POLAR_WEBHOOK_SECRET="..."
+POLAR_SERVER="production"
 ```
+
+Also set the product or price IDs listed in `.env.example`. `siteConfig.payment` decides which gateway a customer gets, by currency, by language, then by `fallbackOrder`.
+
+Creem, Polar and Dodo Payments are merchants of record: they sell on your behalf and handle VAT and sales tax worldwide. With Stripe, that is your responsibility.
 
 ## AI Models
 
-Configure AI model providers through environment variables:
+Add a key for each provider you use:
 
 ```env
 OPENAI_API_KEY="sk-..."
 ANTHROPIC_API_KEY="sk-ant-..."
-GOOGLE_GENERATIVE_AI_API_KEY="..."
+GOOGLE_AI_API_KEY="..."
 ```
 
-The AI system supports multiple providers through the Vercel AI SDK. You can enable or disable specific models in the site configuration.
+Then list the models in `siteConfig.ai.enabledModels`. Available models and their prices are in `src/lib/ai/models.ts`. Requests are billed by tokens; `siteConfig.ai.metering` sets your markup and the value of a credit.
+
+## Abuse Protection
+
+Rate limits are counted in Postgres by default. For high traffic, set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to use Redis instead.
+
+To protect the waitlist form with Cloudflare Turnstile, set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
 
 ## Internationalization
 

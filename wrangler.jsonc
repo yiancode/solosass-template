@@ -1,0 +1,19 @@
+{
+  // Cloudflare Workers deployment through OpenNext. Setup: content/docs/deployment.en.mdx
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "solosass",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // "service" must be the same as "name" above
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "solosass" }],
+  // Recommended: pool database connections close to your database.
+  // Create it with `wrangler hyperdrive create solosass --caching-disabled
+  // --connection-string="postgresql://..."`, then add its ID here.
+  // Caching has to stay off: credit balances and sessions must never be read stale.
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<HYPERDRIVE_ID>" }],
+
+  // Set secrets with `wrangler secret put <NAME>`, not in this file.
+  "observability": { "enabled": true }
+}

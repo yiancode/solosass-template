@@ -40,33 +40,46 @@ GOOGLE_CLIENT_SECRET="..."
 DATABASE_URL="postgresql://user:pass@host:5432/dbname"
 ```
 
-运行数据库迁移：
+同步数据库结构：
 
 ```bash
-pnpm db:migrate
+pnpm db:push
 ```
 
 ## 支付
 
-SoloSaaS 支持 Stripe 支付。添加你的 Stripe 密钥：
+Stripe、Creem、Polar 和 Dodo Payments 共用同一套接口。至少配置一个，未配置密钥的网关会被跳过：
 
 ```env
 STRIPE_SECRET_KEY="sk_..."
 STRIPE_WEBHOOK_SECRET="whsec_..."
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_..."
+
+POLAR_ACCESS_TOKEN="polar_oat_..."
+POLAR_WEBHOOK_SECRET="..."
+POLAR_SERVER="production"
 ```
+
+同时填写 `.env.example` 中列出的商品或价格 ID。`siteConfig.payment` 决定客户使用哪个网关，依次按币种、语言和 `fallbackOrder` 匹配。
+
+Creem、Polar 和 Dodo Payments 是 Merchant of Record，以其名义代为销售并处理全球 VAT 和销售税。使用 Stripe 时，税务由你自行负责。
 
 ## AI 模型
 
-通过环境变量配置 AI 模型提供商：
+为使用到的每个供应商填写密钥：
 
 ```env
 OPENAI_API_KEY="sk-..."
 ANTHROPIC_API_KEY="sk-ant-..."
-GOOGLE_GENERATIVE_AI_API_KEY="..."
+GOOGLE_AI_API_KEY="..."
 ```
 
-AI 系统通过 Vercel AI SDK 支持多个提供商。你可以在站点配置中启用或禁用特定模型。
+然后在 `siteConfig.ai.enabledModels` 中列出模型。可用模型及价格见 `src/lib/ai/models.ts`。请求按 Token 计费，`siteConfig.ai.metering` 用于设置加价倍率和单个积分的价值。
+
+## 防滥用
+
+限流默认使用 Postgres 计数。流量较大时，可设置 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN` 改用 Redis。
+
+如需用 Cloudflare Turnstile 保护候补名单表单，请设置 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 和 `TURNSTILE_SECRET_KEY`。
 
 ## 国际化
 

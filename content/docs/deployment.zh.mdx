@@ -1,8 +1,8 @@
 ---
 title: "部署上线"
-description: "使用 Vercel 和 Neon 将 SoloSaaS 应用部署到生产环境。"
+description: "将 SoloSaaS 部署到 Vercel、Docker 或 Cloudflare Workers。"
 published: true
-section: "Getting Started"
+section: "快速开始"
 order: 3
 ---
 
@@ -25,11 +25,12 @@ Vercel 自动处理 SSR、静态生成、边缘中间件，以及每个 Pull Req
 # 应用
 NEXT_PUBLIC_APP_URL="https://yourdomain.com"
 BETTER_AUTH_SECRET="你的密钥"
+CRON_SECRET="随机密钥"
 
 # 数据库（推荐 Neon）
 DATABASE_URL="postgresql://..."
 
-# OAuth（至少一个）
+# OAuth（site.config.ts 中启用的每个提供商）
 GITHUB_CLIENT_ID="..."
 GITHUB_CLIENT_SECRET="..."
 GOOGLE_CLIENT_ID="..."
@@ -42,7 +43,6 @@ ANTHROPIC_API_KEY="sk-ant-..."
 # 支付
 STRIPE_SECRET_KEY="sk_live_..."
 STRIPE_WEBHOOK_SECRET="whsec_..."
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..."
 
 # 邮件
 RESEND_API_KEY="re_..."
@@ -59,29 +59,53 @@ SoloSaaS 通过 Drizzle ORM 使用 PostgreSQL。推荐使用 [Neon](https://neon
 pnpm db:push
 ```
 
-## Stripe Webhook 配置
+## Webhook
 
-支付完成后，Stripe 需要回调你的服务器。在 Stripe 控制台：
+支付完成后，网关会回调你的服务器。在所用网关的控制台中注册地址，并将签名密钥填入环境变量：
 
-1. 进入 **Developers** → **Webhooks** → **Add endpoint**
-2. 填写 `https://yourdomain.com/api/webhooks/stripe`
-3. 勾选事件：`checkout.session.completed`、`customer.subscription.*`、`invoice.payment_succeeded`
-4. 复制签名密钥到 `STRIPE_WEBHOOK_SECRET`
+| 网关 | 地址 | 事件 |
+| --- | --- | --- |
+| Stripe | `/api/webhooks/stripe` | `checkout.session.completed`、`checkout.session.async_payment_succeeded`、`customer.subscription.*`、`invoice.paid` |
+| Creem | `/api/webhooks/creem` | 全部 |
+| Polar | `/api/webhooks/polar` | `order.paid`、`subscription.*` |
+| Dodo Payments | `/api/webhooks/dodo` | `payment.succeeded`、`subscription.*` |
 
 ## 定时任务
 
-添加每日 Cron 清理过期的订阅积分：
+两个每日任务负责发放年付套餐的每月积分、补偿丢失的续费通知，以及清理过期积分，都需要 `CRON_SECRET`。Vercel 会按 `vercel.json` 自动运行，其他平台请用任意调度器每天调用一次：
 
-```json title="vercel.json"
-{
-  "crons": [
-    {
-      "path": "/api/cron/expire-credits",
-      "schedule": "0 0 * * *"
-    }
-  ]
-}
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/subscription-credits
+curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/expire-credits
 ```
+
+## Docker
+
+`Dockerfile` 会构建精简的独立镜像，适用于 VPS、Coolify、Fly.io 等容器平台：
+
+```bash
+docker build --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com -t my-saas .
+docker run -p 3000:3000 --env-file .env.production my-saas
+```
+
+`NEXT_PUBLIC_*` 的值在构建时固定，需要通过构建参数传入，其他变量在容器启动时读取。env 文件中的值不要加引号，Docker 不会去除引号。
+
+`GET /api/health` 在应用能连接数据库时返回 `200`，否则返回 `503`。镜像不会修改数据库，启动新版本前请先在代码目录运行 `pnpm db:push`。
+
+## Cloudflare Workers
+
+`wrangler.jsonc` 和 `open-next.config.ts` 是 [OpenNext](https://opennext.js.org/cloudflare) 的起始模板，相关工具默认不安装：
+
+```bash
+pnpm add -D @opennextjs/cloudflare wrangler
+pnpm exec opennextjs-cloudflare build
+pnpm exec opennextjs-cloudflare preview
+pnpm exec opennextjs-cloudflare deploy
+```
+
+- 使用 `pnpm exec wrangler secret put <NAME>` 设置密钥。
+- 数据库建议使用 [Hyperdrive](https://developers.cloudflare.com/hyperdrive/)，并关闭查询缓存。否则每个请求都会新建到 `DATABASE_URL` 的连接。
+- 正式切换流量前，请在预览环境测试登录、支付和 AI 对话。
 
 ## 自定义域名
 
@@ -94,6 +118,6 @@ pnpm db:push
 - [ ] 落地页正常加载
 - [ ] 注册流程正常（检查验证邮件）
 - [ ] OAuth 回调地址已更新为生产域名
-- [ ] Stripe Checkout 可以打开并完成支付
+- [ ] 支付页面可以打开并完成支付
 - [ ] 购买成功后积分正确到账
 - [ ] 管理后台 `/admin` 可以正常访问（需要 admin 角色）
