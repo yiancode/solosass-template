@@ -36,3 +36,17 @@ export function planBatchDeductions(
 
   return plan;
 }
+
+/**
+ * Undo part of a deduction. Credits return in reverse order, so what stays spent is still what
+ * FIFO would have spent: the earliest-expiring credits.
+ */
+export function planBatchReturns(
+  deductions: PlannedDeduction[],
+  amount: number
+): PlannedDeduction[] {
+  return planBatchDeductions(
+    deductions.toReversed().map((item) => ({ id: item.batchId, remaining: item.amount })),
+    amount
+  );
+}

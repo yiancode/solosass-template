@@ -14,8 +14,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { siteConfig } from "@/config/site.config";
+import type { ImageSize } from "@/lib/ai/image-sizes";
 
-const IMAGE_CREDITS = 20;
+const IMAGE_CREDITS = siteConfig.ai.image.credits;
 
 interface ImageGeneratorProps {
   initialBalance: number;
@@ -24,7 +26,7 @@ interface ImageGeneratorProps {
 export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
   const t = useTranslations("image");
   const [prompt, setPrompt] = useState("");
-  const [size, setSize] = useState<"1024x1024" | "1792x1024" | "1024x1792">("1024x1024");
+  const [size, setSize] = useState<ImageSize>("1024x1024");
   const [loading, setLoading] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [balance, setBalance] = useState(initialBalance);
@@ -95,14 +97,14 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
 
             <div className="space-y-2">
               <Label>{t("size")}</Label>
-              <Select value={size} onValueChange={(v) => setSize(v as typeof size)}>
+              <Select value={size} onValueChange={(v) => setSize(v as ImageSize)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="1024x1024">{t("square")}</SelectItem>
-                  <SelectItem value="1792x1024">{t("landscape")}</SelectItem>
-                  <SelectItem value="1024x1792">{t("portrait")}</SelectItem>
+                  <SelectItem value="1536x1024">{t("landscape")}</SelectItem>
+                  <SelectItem value="1024x1536">{t("portrait")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -127,7 +129,7 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
           )}
 
           <p className="text-xs text-muted-foreground">
-            {t("poweredBy", { count: IMAGE_CREDITS })}
+            {t("poweredBy", { model: siteConfig.ai.image.model, count: IMAGE_CREDITS })}
           </p>
         </div>
 
@@ -144,8 +146,8 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
               <NextImage
                 src={imageUrl}
                 alt={prompt}
-                width={size === "1792x1024" ? 1792 : 1024}
-                height={size === "1024x1792" ? 1792 : 1024}
+                width={size === "1536x1024" ? 1536 : 1024}
+                height={size === "1024x1536" ? 1536 : 1024}
                 className="max-w-full max-h-full object-contain rounded"
                 unoptimized
               />

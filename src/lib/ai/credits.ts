@@ -2,7 +2,11 @@ import { and, asc, eq, gt, gte, isNull, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db } from "@/db";
 import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
-import { planBatchDeductions } from "./credit-batch-planner";
+import {
+  type PlannedDeduction,
+  planBatchDeductions,
+  planBatchReturns,
+} from "./credit-batch-planner";
 
 type CreditSource =
   | "purchase"
@@ -62,10 +66,10 @@ export async function deductCredits(
   userId: string,
   amount: number,
   description: string
-): Promise<void> {
-  if (amount <= 0) return;
+): Promise<PlannedDeduction[]> {
+  if (amount <= 0) return [];
 
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // 1. Atomically reserve credits on account row to avoid concurrent overspending.
     const [updatedAccount] = await tx
       .update(creditAccount)
@@ -116,7 +120,7 @@ export async function deductCredits(
       }
     }
 
-    // 3. Record transaction
+    // 4. Record transaction
     await tx.insert(creditTransaction).values({
       id: nanoid(),
       userId,
@@ -125,7 +129,97 @@ export async function deductCredits(
       balance: updatedAccount.balance,
       description,
     });
+
+    return deductionPlan;
   });
+}
+
+/** Credits set aside for a request whose final cost is not known yet. */
+export interface CreditHold {
+  id: string;
+  userId: string;
+  amount: number;
+  /** Batches the hold was taken from, so unused credits go back where they came from */
+  deductions: PlannedDeduction[];
+}
+
+/**
+ * Set aside the most a request can cost. Taking it up front means concurrent requests cannot
+ * spend the same credits twice.
+ *
+ * @throws Error if insufficient credits
+ */
+export async function holdCredits(
+  userId: string,
+  amount: number,
+  description: string
+): Promise<CreditHold> {
+  const deductions = await deductCredits(userId, amount, description);
+  return { id: nanoid(), userId, amount, deductions };
+}
+
+/**
+ * Charge the actual cost of a request and return the rest of the hold. Settling with 0 cancels
+ * the hold. Repeated calls have no effect.
+ *
+ * @returns the number of credits charged
+ */
+export async function settleCredits(
+  hold: CreditHold,
+  actual: number,
+  description: string
+): Promise<number> {
+  if (actual > hold.amount) {
+    // The estimate was too low. Collect the difference if it is there, but never fail a request
+    // that has already been answered.
+    try {
+      await deductCredits(hold.userId, actual - hold.amount, description);
+      return actual;
+    } catch (error) {
+      console.warn(`[Credits] Could not collect ${actual - hold.amount} extra credits:`, error);
+      return hold.amount;
+    }
+  }
+
+  const unused = hold.amount - Math.max(0, actual);
+  if (unused === 0) return hold.amount;
+  const referenceId = `hold:${hold.id}:release`;
+
+  try {
+    await db.transaction(async (tx) => {
+      const [account] = await tx
+        .update(creditAccount)
+        .set({
+          balance: sql`${creditAccount.balance} + ${unused}`,
+          lifetimeSpent: sql`GREATEST(0, ${creditAccount.lifetimeSpent} - ${unused})`,
+          updatedAt: new Date(),
+        })
+        .where(eq(creditAccount.userId, hold.userId))
+        .returning({ balance: creditAccount.balance });
+      if (!account) return; // account deleted meanwhile
+
+      for (const item of planBatchReturns(hold.deductions, unused)) {
+        await tx
+          .update(creditBatch)
+          .set({ remaining: sql`${creditBatch.remaining} + ${item.amount}` })
+          .where(eq(creditBatch.id, item.batchId));
+      }
+
+      // The unique reference makes a second settlement roll back as a whole.
+      await tx.insert(creditTransaction).values({
+        id: nanoid(),
+        userId: hold.userId,
+        type: "refund",
+        amount: unused,
+        balance: account.balance,
+        referenceId,
+        description,
+      });
+    });
+  } catch (error) {
+    if (!isDuplicateReferenceError(error)) throw error;
+  }
+  return hold.amount - unused;
 }
 
 /**

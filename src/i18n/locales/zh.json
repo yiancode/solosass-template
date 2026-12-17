@@ -134,15 +134,15 @@
     "placeholder": "输入消息...",
     "thinking": "思考中...",
     "creditsLabel": "{count} 积分",
-    "creditPerMessage": "每条消息消耗积分",
     "insufficientCredits": "积分不足，请购买更多积分。",
     "somethingWentWrong": "出错了，请重试。",
     "selectModel": "选择模型",
     "chatHistory": "对话历史",
     "deleteChat": "删除对话",
-    "creditsShort": "积分",
     "howCanIHelp": "今天我能帮你什么？",
-    "usingModel": "使用 {model}"
+    "usingModel": "使用 {model}",
+    "estimateShort": "约 {count} 积分",
+    "estimatePerMessage": "每条消息约 {count} 积分,按长度计费"
   },
   "image": {
     "title": "AI 图片生成",
@@ -159,10 +159,10 @@
     "credits": "积分",
     "needCredits": "需要 {count} 积分才能生成，你有 {balance} 积分。",
     "imageGenerated": "图片生成成功！",
-    "poweredBy": "由 DALL-E 3（OpenAI）驱动，每张图片消耗 {count} 积分。",
+    "poweredBy": "由 {model} 驱动，每张图片消耗 {count} 积分。",
     "square": "正方形 (1024 × 1024)",
-    "landscape": "横屏 (1792 × 1024)",
-    "portrait": "竖屏 (1024 × 1792)"
+    "landscape": "横屏 (1536 × 1024)",
+    "portrait": "竖屏 (1024 × 1536)"
   },
   "pricing": {
     "title": "简单透明的定价",

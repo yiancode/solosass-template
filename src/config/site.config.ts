@@ -86,7 +86,7 @@ export const siteConfig = {
       {
         question: "What AI models are supported?",
         answer:
-          "OpenAI (GPT-4o, o1), Anthropic (Claude 3.5), Google (Gemini), DeepSeek, Groq (Llama), and any OpenAI-compatible API via custom base URL.",
+          "OpenAI (GPT-6), Anthropic (Claude 5), Google (Gemini 4), DeepSeek, open-weight models on Groq, hundreds more through OpenRouter, and any OpenAI-compatible API via custom base URL.",
       },
       {
         question: "Can I use this for free?",
@@ -213,25 +213,30 @@ export const siteConfig = {
 
   // AI configuration
   ai: {
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
     systemPrompt: "You are a helpful AI assistant.",
+    // IDs from src/lib/ai/models.ts. Enable only models whose provider key you have set.
     enabledModels: [
-      "gpt-4o",
-      "gpt-4o-mini",
-      "claude-3-5-sonnet-20241022",
-      "gemini-1.5-pro",
-      "deepseek-chat",
-      "llama-3.3-70b-versatile",
+      "gpt-6-luna",
+      "gpt-6.2-sol",
+      "claude-opus-5-5",
+      "claude-haiku-5-5",
+      "gemini-4-hydrogen",
+      "deepseek-flash",
+      "openai/gpt-oss-120b",
     ],
-    freeModels: ["gpt-4o-mini", "deepseek-chat"],
-    creditsPerMessage: {
-      "gpt-4o": 10,
-      "gpt-4o-mini": 1,
-      "claude-3-5-sonnet-20241022": 10,
-      "gemini-1.5-pro": 5,
-      "deepseek-chat": 1,
-      "llama-3.3-70b-versatile": 2,
-    } as Record<string, number>,
+    freeModels: ["gpt-6-luna", "deepseek-flash"],
+    // Requests are billed by tokens: provider cost x markup / value of a credit
+    metering: {
+      creditValueUsd: 0.005, // the cheapest pack sells 10,000 credits for $50
+      markup: 1.5,
+      minCreditsPerRequest: 1,
+    },
+    // Optional flat price per message. Models listed here are not billed by tokens.
+    creditsPerMessage: {} as Record<string, number>,
+    maxInputTokens: 100_000,
+    maxOutputTokens: 8192, // includes thinking tokens
+    image: { model: "gpt-image-2.6-flare", quality: "medium", credits: 20 },
   },
 
   // Auth configuration

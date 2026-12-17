@@ -46,7 +46,8 @@ export const aiUsageLog = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    chatId: text("chat_id").references(() => aiChat.id),
+    // Usage outlives the chat: without this, chats with any usage cannot be deleted
+    chatId: text("chat_id").references(() => aiChat.id, { onDelete: "set null" }),
     model: text("model").notNull(),
     feature: text("feature").$type<"chat" | "image" | "mcp">().notNull().default("chat"),
     creditsCharged: integer("credits_charged").notNull(),

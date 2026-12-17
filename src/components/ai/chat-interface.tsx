@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { siteConfig } from "@/config/site.config";
+import { estimateMessageCredits } from "@/lib/ai/metering";
+import { isModelEnabled } from "@/lib/ai/models";
 import { cn } from "@/lib/utils";
 import { ChatHistory } from "./chat-history";
 import { ModelSelector } from "./model-selector";
@@ -30,19 +32,27 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, []);
 
+  const refreshBalance = useCallback(async () => {
+    try {
+      const res = await fetch("/api/credits/balance");
+      if (res.ok) setBalance((await res.json()).data.balance);
+    } catch {
+      // Keep showing the last known balance
+    }
+  }, []);
+
   const { messages, input, handleInputChange, handleSubmit, isLoading, setMessages } = useChat({
     api: "/api/ai/chat",
     body: { modelId: selectedModel, chatId },
     initialMessages: [],
     onResponse: (response) => {
       const newChatId = response.headers.get("X-Chat-Id");
-      const creditsUsed = response.headers.get("X-Credits-Used");
-
       if (newChatId && !chatId) setChatId(newChatId);
-      if (creditsUsed) setBalance((b) => Math.max(0, b - parseInt(creditsUsed, 10)));
     },
     onFinish: () => {
       setTimeout(scrollToBottom, 100);
+      // The final price depends on the tokens used, which only the server knows.
+      void refreshBalance();
     },
     onError: (error) => {
       const message = error.message;
@@ -75,7 +85,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
           })
         );
         setMessages(loaded);
-        if (data.chat?.model) setSelectedModel(data.chat.model);
+        if (isModelEnabled(data.chat?.model)) setSelectedModel(data.chat.model);
         setHistoryLoaded(true);
         setTimeout(scrollToBottom, 100);
       } catch {
@@ -122,7 +132,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
               <h2 className="text-xl font-semibold">{t("howCanIHelp")}</h2>
               <p className="text-muted-foreground mt-2">
                 {t("usingModel", { model: selectedModel })} &middot;{" "}
-                {siteConfig.ai.creditsPerMessage[selectedModel] ?? 1} {t("creditPerMessage")}
+                {t("estimatePerMessage", { count: estimateMessageCredits(selectedModel) })}
               </p>
             </div>
           ) : (
@@ -192,7 +202,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
             </Button>
           </form>
           <p className="text-center text-xs text-muted-foreground mt-2">
-            {siteConfig.ai.creditsPerMessage[selectedModel] ?? 1} {t("creditPerMessage")}
+            {t("estimatePerMessage", { count: estimateMessageCredits(selectedModel) })}
           </p>
         </div>
       </div>

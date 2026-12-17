@@ -8,8 +8,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { siteConfig } from "@/config/site.config";
-import { getEnabledModels } from "@/lib/ai/providers";
+import { estimateMessageCredits } from "@/lib/ai/metering";
+import { getEnabledModels } from "@/lib/ai/models";
 
 interface ModelSelectorProps {
   selectedModel: string;
@@ -31,8 +31,7 @@ export function ModelSelector({ selectedModel, onModelChange }: ModelSelectorPro
             <div className="flex items-center justify-between gap-4 w-full">
               <span>{model.name}</span>
               <span className="text-xs text-muted-foreground">
-                {siteConfig.ai.creditsPerMessage[model.id] ?? model.creditsPerMessage}{" "}
-                {t("creditsShort")}
+                {t("estimateShort", { count: estimateMessageCredits(model.id) })}
               </span>
             </div>
           </SelectItem>

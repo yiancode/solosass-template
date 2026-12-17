@@ -134,15 +134,15 @@
     "placeholder": "Type a message...",
     "thinking": "Thinking...",
     "creditsLabel": "{count} credits",
-    "creditPerMessage": "credit per message",
     "insufficientCredits": "Not enough credits. Please purchase more.",
     "somethingWentWrong": "Something went wrong. Please try again.",
     "selectModel": "Select Model",
     "chatHistory": "Chat History",
     "deleteChat": "Delete chat",
-    "creditsShort": "cr",
     "howCanIHelp": "How can I help you today?",
-    "usingModel": "Using {model}"
+    "usingModel": "Using {model}",
+    "estimateShort": "~{count} cr",
+    "estimatePerMessage": "~{count, plural, one {# credit} other {# credits}} per message, depending on length"
   },
   "image": {
     "title": "AI Image Generation",
@@ -159,10 +159,10 @@
     "credits": "credits",
     "needCredits": "Need {count} credits to generate. You have {balance}.",
     "imageGenerated": "Image generated!",
-    "poweredBy": "Powered by DALL-E 3 via OpenAI. Each image costs {count} credits.",
+    "poweredBy": "Powered by {model}. Each image costs {count} credits.",
     "square": "Square (1024 × 1024)",
-    "landscape": "Landscape (1792 × 1024)",
-    "portrait": "Portrait (1024 × 1792)"
+    "landscape": "Landscape (1536 × 1024)",
+    "portrait": "Portrait (1024 × 1536)"
   },
   "pricing": {
     "title": "Simple, Transparent Pricing",

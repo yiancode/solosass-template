@@ -70,27 +70,24 @@ This means purchased credits (which never expire) are protected — they're only
 
 ## Credit Cost by Model
 
-Different AI models have different costs. SoloSaaS lets you configure credit costs per model in `site.config.ts`:
+Different AI models have different costs, and long answers cost more than short ones. Requests are therefore billed by tokens, using the prices in `src/lib/ai/models.ts` and the settings in `site.config.ts`:
 
 ```typescript
-creditsPerMessage: {
-  "gpt-4o": 10,
-  "gpt-4o-mini": 1,
-  "claude-3-5-sonnet-20241022": 10,
-  "gemini-1.5-pro": 5,
-  "deepseek-chat": 1,
+metering: {
+  creditValueUsd: 0.005, // the cheapest pack sells 10,000 credits for $50
+  markup: 1.5,
+  minCreditsPerRequest: 1,
 }
 ```
 
-When a user sends a message, the API checks if they have enough credits for that model before streaming:
+To charge a flat price for a model instead, add it to `creditsPerMessage`.
+
+The final cost is only known after the model has answered. The API first holds the most a request can cost, then returns the unused credits to the batches they came from:
 
 ```typescript
-const creditCost = siteConfig.ai.creditsPerMessage[model] ?? 1;
-const balance = await getBalance(userId);
-
-if (balance < creditCost) {
-  return NextResponse.json({ error: "Insufficient credits" }, { status: 402 });
-}
+const hold = await holdCredits(userId, estimateMaxCredits(modelId, promptTokens, maxOutputTokens), "AI chat");
+// ...stream the answer, then:
+await settleCredits(hold, calculateTokenCredits(modelId, usage.promptTokens, usage.completionTokens), "AI chat");
 ```
 
 ## Transaction Logging

@@ -1,57 +1,55 @@
-import { createOpenAI } from "@ai-sdk/openai";
 import { experimental_generateImage as generateImage } from "ai";
 import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { aiUsageLog } from "@/db/schema/ai";
-import { deductCredits, getBalance, refundCredits } from "@/lib/ai/credits";
+import { type CreditHold, getBalance, holdCredits, settleCredits } from "@/lib/ai/credits";
+import { IMAGE_SIZES } from "@/lib/ai/image-sizes";
+import { getImageModel } from "@/lib/ai/providers";
 import { auth } from "@/lib/auth";
 import { rateLimitHeaders, reserveRateLimit } from "@/lib/rate-limit";
 
-const IMAGE_CREDITS = 20; // 20 credits per image generation
+export const maxDuration = 120;
+
+const RATE_LIMIT = { maxRequests: 5, windowSeconds: 60 };
+
+const requestSchema = z.object({
+  prompt: z.string().trim().min(1).max(4000),
+  size: z.enum(IMAGE_SIZES).default("1024x1024"),
+});
 
 export async function POST(request: NextRequest) {
-  const requestId = nanoid();
+  const { model, quality, credits } = siteConfig.ai.image;
   let releaseRateLimit = () => {};
-  let creditsReserved = false;
-  let userId: string | null = null;
-
-  const refundReservation = async (reason: string) => {
-    if (!creditsReserved || !userId) return;
-    creditsReserved = false;
-    await refundCredits(userId, IMAGE_CREDITS, reason, `ai-image-refund:${userId}:${requestId}`);
-  };
+  let hold: CreditHold | null = null;
 
   try {
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userId = session.user.id;
 
-    userId = session.user.id;
-    const { prompt, size = "1024x1024" } = await request.json();
-
-    if (!prompt) {
-      return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
+    const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid prompt or size" }, { status: 400 });
     }
+    const { prompt, size } = parsed.data;
 
-    // Rate limit: 5 image generations per minute
-    const rateResult = await reserveRateLimit(`ai-image:${userId}`, {
-      maxRequests: 5,
-      windowSeconds: 60,
-    });
+    const rateResult = await reserveRateLimit(`ai-image:${userId}`, RATE_LIMIT);
     releaseRateLimit = rateResult.release;
     if (!rateResult.success) {
       return NextResponse.json(
         { error: "Too many requests. Please slow down." },
-        { status: 429, headers: rateLimitHeaders(rateResult, 5) }
+        { status: 429, headers: rateLimitHeaders(rateResult, RATE_LIMIT.maxRequests) }
       );
     }
 
-    // Reserve credits before paying the model cost.
+    // Take the credits before paying the model cost.
     try {
-      await deductCredits(userId, IMAGE_CREDITS, "Image generation reserved: DALL-E 3");
-      creditsReserved = true;
+      hold = await holdCredits(userId, credits, `Image generation: ${model}`);
     } catch (error) {
       releaseRateLimit();
       if (!(error instanceof Error) || !error.message.includes("Insufficient credits")) {
@@ -59,52 +57,45 @@ export async function POST(request: NextRequest) {
       }
       const balance = await getBalance(userId);
       return NextResponse.json(
-        { error: "Insufficient credits", creditsRequired: IMAGE_CREDITS, balance },
+        { error: "Insufficient credits", creditsRequired: credits, balance },
         { status: 402 }
       );
     }
 
-    // Generate image
-    const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const startTime = Date.now();
-
-    const result = await generateImage({
-      model: openai.image("dall-e-3"),
+    const { image } = await generateImage({
+      model: getImageModel(model),
       prompt,
-      size: size as "1024x1024" | "1792x1024" | "1024x1792",
+      size,
+      providerOptions: { openai: { quality } },
     });
+    hold = null; // delivered, so a failure below must not refund it
 
-    const latencyMs = Date.now() - startTime;
-    const imageBase64 =
-      result.image.base64 ??
-      (result.image.uint8Array ? Buffer.from(result.image.uint8Array).toString("base64") : null);
-    const imageUrl = imageBase64 ? `data:image/png;base64,${imageBase64}` : null;
-
-    if (!imageUrl) {
-      await refundReservation("Refund for image generation with empty image response");
-      releaseRateLimit();
-      return NextResponse.json({ error: "Image generation failed" }, { status: 502 });
+    try {
+      await db.insert(aiUsageLog).values({
+        id: nanoid(),
+        userId,
+        model,
+        feature: "image",
+        creditsCharged: credits,
+        latencyMs: Date.now() - startTime,
+      });
+    } catch (error) {
+      console.error("[AI Image] Failed to log usage:", error);
     }
 
-    // Log usage
-    await db.insert(aiUsageLog).values({
-      id: nanoid(),
-      userId,
-      model: "dall-e-3",
-      feature: "image",
-      creditsCharged: IMAGE_CREDITS,
-      latencyMs,
-    });
-
-    releaseRateLimit();
     return NextResponse.json({
-      url: imageUrl,
-      creditsUsed: IMAGE_CREDITS,
+      url: `data:image/png;base64,${image.base64}`,
+      creditsUsed: credits,
     });
   } catch (error) {
     console.error("[AI Image] Error:", error);
     releaseRateLimit();
-    await refundReservation("Refund for failed image generation");
+    if (hold) {
+      await settleCredits(hold, 0, "Image generation failed").catch((cause) =>
+        console.error("[AI Image] Failed to release credits:", cause)
+      );
+    }
     return NextResponse.json({ error: "Image generation failed" }, { status: 500 });
   }
 }

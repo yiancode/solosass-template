@@ -70,27 +70,24 @@ const batches = await db
 
 ## 模型积分单价
 
-不同 AI 模型成本不同。在 `site.config.ts` 里配置每条消息的积分消耗：
+不同 AI 模型成本不同，长回答也比短回答更贵。因此请求按 Token 计费，价格来自 `src/lib/ai/models.ts`，计费参数在 `site.config.ts` 里配置：
 
 ```typescript
-creditsPerMessage: {
-  "gpt-4o": 10,
-  "gpt-4o-mini": 1,
-  "claude-3-5-sonnet-20241022": 10,
-  "gemini-1.5-pro": 5,
-  "deepseek-chat": 1,
+metering: {
+  creditValueUsd: 0.005, // the cheapest pack sells 10,000 credits for $50
+  markup: 1.5,
+  minCreditsPerRequest: 1,
 }
 ```
 
-用户发送消息前，API 会先检查积分是否足够：
+如果想对某个模型按条固定收费，把它加到 `creditsPerMessage` 即可。
+
+最终费用要等模型回答完才知道。API 会先冻结本次请求可能的最高费用，完成后把未用完的积分退回原批次：
 
 ```typescript
-const creditCost = siteConfig.ai.creditsPerMessage[model] ?? 1;
-const balance = await getBalance(userId);
-
-if (balance < creditCost) {
-  return NextResponse.json({ error: "积分不足" }, { status: 402 });
-}
+const hold = await holdCredits(userId, estimateMaxCredits(modelId, promptTokens, maxOutputTokens), "AI chat");
+// ...stream the answer, then:
+await settleCredits(hold, calculateTokenCredits(modelId, usage.promptTokens, usage.completionTokens), "AI chat");
 ```
 
 ## 交易日志
