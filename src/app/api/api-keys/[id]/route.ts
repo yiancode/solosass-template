@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { apiKey } from "@/db/schema/api-keys";
+import { recordAuditEvent } from "@/lib/audit";
 import { auth } from "@/lib/auth";
 
 /** DELETE /api/api-keys/[id] — revoke a key */
@@ -22,6 +23,14 @@ export async function DELETE(
   if (!deleted) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+
+  recordAuditEvent({
+    action: "api_key.revoked",
+    actorId: session.user.id,
+    targetType: "api_key",
+    targetId: id,
+    headers: request.headers,
+  });
 
   return NextResponse.json({ success: true });
 }

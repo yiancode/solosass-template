@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { addCredits } from "@/lib/ai/credits";
+import { recordAuditEvent } from "@/lib/audit";
 import { auth } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
@@ -16,6 +17,15 @@ export async function POST(request: NextRequest) {
   }
 
   await addCredits(userId, amount, "admin_adjust", `Admin grant by ${session.user.email}`);
+
+  recordAuditEvent({
+    action: "admin.credits_granted",
+    actorId: session.user.id,
+    targetType: "user",
+    targetId: userId,
+    metadata: { amount },
+    headers: request.headers,
+  });
 
   return NextResponse.json({ success: true });
 }

@@ -48,7 +48,7 @@ export const aiUsageLog = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     chatId: text("chat_id").references(() => aiChat.id),
     model: text("model").notNull(),
-    feature: text("feature").$type<"chat" | "image">().notNull().default("chat"),
+    feature: text("feature").$type<"chat" | "image" | "mcp">().notNull().default("chat"),
     creditsCharged: integer("credits_charged").notNull(),
     latencyMs: integer("latency_ms"),
     createdAt: timestamp("created_at").notNull().defaultNow(),

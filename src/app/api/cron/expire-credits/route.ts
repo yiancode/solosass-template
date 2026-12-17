@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
+import { purgeExpiredRateLimitBuckets } from "@/lib/rate-limit";
 
 /**
  * Cron job: Clean up expired credit batches.
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
 
   try {
     const now = new Date();
+    await purgeExpiredRateLimitBuckets(now);
 
     // Find expired batches with remaining credits
     const expiredBatches = await db

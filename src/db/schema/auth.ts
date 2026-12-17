@@ -1,4 +1,12 @@
-import { boolean, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 
 // Better Auth standard tables + extended fields
 export const user = pgTable(
@@ -16,6 +24,8 @@ export const user = pgTable(
     banExpires: timestamp("ban_expires"),
     stripeCustomerId: text("stripe_customer_id").unique(),
     creemCustomerId: text("creem_customer_id").unique(),
+    polarCustomerId: text("polar_customer_id"),
+    dodoCustomerId: text("dodo_customer_id"),
     // LinuxDo fields
     linuxdoId: text("linuxdo_id").unique(),
     linuxdoTrustLevel: integer("linuxdo_trust_level"),
@@ -28,6 +38,10 @@ export const user = pgTable(
   (table) => ({
     emailIdx: index("user_email_idx").on(table.email),
     roleIdx: index("user_role_idx").on(table.role),
+    // Unique indexes (not constraints): `drizzle-kit push` can add these to a populated table
+    // without its interactive "truncate?" prompt.
+    polarCustomerIdx: uniqueIndex("user_polar_customer_id_idx").on(table.polarCustomerId),
+    dodoCustomerIdx: uniqueIndex("user_dodo_customer_id_idx").on(table.dodoCustomerId),
   })
 );
 

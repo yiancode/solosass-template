@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { coupon, couponRedemption } from "@/db/schema/coupons";
 import { addCredits } from "@/lib/ai/credits";
+import { recordAuditEvent } from "@/lib/audit";
 import { auth } from "@/lib/auth";
 
 /**
@@ -66,6 +67,15 @@ export async function POST(request: NextRequest) {
 
   // Add credits outside transaction (uses its own transaction internally)
   await addCredits(session.user.id, c.credits, "admin_adjust", `Redeemed coupon: ${code}`);
+
+  recordAuditEvent({
+    action: "credits.coupon_redeemed",
+    actorId: session.user.id,
+    targetType: "coupon",
+    targetId: c.id,
+    metadata: { credits: c.credits },
+    headers: request.headers,
+  });
 
   return NextResponse.json({ credits: c.credits });
 }

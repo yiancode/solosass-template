@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { apiKey } from "@/db/schema/api-keys";
+import { recordAuditEvent } from "@/lib/audit";
 import { auth } from "@/lib/auth";
 
 /** Generate a cryptographically random API key, e.g. sk-abcdefgh... */
@@ -60,6 +61,14 @@ export async function POST(request: NextRequest) {
     userId: session.user.id,
     name,
     expiresAt: expiresAt ?? null,
+  });
+
+  recordAuditEvent({
+    action: "api_key.created",
+    actorId: session.user.id,
+    targetType: "api_key",
+    targetId: id,
+    headers: request.headers,
   });
 
   return NextResponse.json({ id, key: plaintext, keyPrefix: prefix, name, createdAt: new Date() });

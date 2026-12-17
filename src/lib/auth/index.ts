@@ -4,6 +4,7 @@ import { admin, genericOAuth } from "better-auth/plugins";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { addCredits } from "@/lib/ai/credits";
+import { recordAuditEvent } from "@/lib/audit";
 import { sendResetPasswordEmail, sendVerificationEmail, sendWelcomeEmail } from "@/mail";
 
 function requiredEnv(name: string) {
@@ -89,6 +90,16 @@ export const authOptions = {
         required: false,
         input: false,
       },
+      polarCustomerId: {
+        type: "string",
+        required: false,
+        input: false,
+      },
+      dodoCustomerId: {
+        type: "string",
+        required: false,
+        input: false,
+      },
       linuxdoId: {
         type: "string",
         required: false,
@@ -114,8 +125,28 @@ export const authOptions = {
   databaseHooks: {
     user: {
       create: {
-        after: async (user) => {
+        after: async (user, context) => {
+          recordAuditEvent({
+            action: "auth.user_created",
+            actorId: user.id,
+            targetType: "user",
+            targetId: user.id,
+            headers: context?.headers,
+          });
           await grantRegistrationCredits(user);
+        },
+      },
+    },
+    session: {
+      create: {
+        after: async (session, context) => {
+          recordAuditEvent({
+            action: "auth.session_created",
+            actorId: session.userId,
+            targetType: "session",
+            targetId: session.id,
+            headers: context?.headers,
+          });
         },
       },
     },

@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { coupon } from "@/db/schema/coupons";
+import { recordAuditEvent } from "@/lib/audit";
 import { auth } from "@/lib/auth";
 
 /** GET /api/admin/coupons — list all coupons */
@@ -59,6 +60,15 @@ export async function POST(request: NextRequest) {
       createdBy: session.user.id,
     })
     .returning();
+
+  recordAuditEvent({
+    action: "admin.coupon_created",
+    actorId: session.user.id,
+    targetType: "coupon",
+    targetId: created.id,
+    metadata: { code, credits, maxUses },
+    headers: request.headers,
+  });
 
   return NextResponse.json({ coupon: created });
 }

@@ -1,5 +1,6 @@
 import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { user } from "./auth";
+import { organization } from "./organizations";
 
 // Current balance snapshot per user
 export const creditAccount = pgTable(
@@ -10,6 +11,11 @@ export const creditAccount = pgTable(
       .notNull()
       .unique()
       .references(() => user.id, { onDelete: "cascade" }),
+    // Optional workspace this wallet is attributed to. Balances are still owned and spent per user;
+    // this column is the hook for building a shared workspace pool on top.
+    organizationId: text("organization_id").references(() => organization.id, {
+      onDelete: "set null",
+    }),
     balance: integer("balance").notNull().default(0),
     lifetimeEarned: integer("lifetime_earned").notNull().default(0),
     lifetimeSpent: integer("lifetime_spent").notNull().default(0),
@@ -18,6 +24,7 @@ export const creditAccount = pgTable(
   },
   (table) => ({
     userIdIdx: index("credit_account_user_id_idx").on(table.userId),
+    organizationIdIdx: index("credit_account_organization_id_idx").on(table.organizationId),
   })
 );
 
@@ -32,7 +39,14 @@ export const creditBatch = pgTable(
     originalAmount: integer("original_amount").notNull(),
     remaining: integer("remaining").notNull(),
     source: text("source")
-      .$type<"purchase" | "subscription_grant" | "register_gift" | "admin_adjust" | "refund">()
+      .$type<
+        | "purchase"
+        | "subscription_grant"
+        | "register_gift"
+        | "admin_adjust"
+        | "refund"
+        | "referral_bonus"
+      >()
       .notNull(),
     expiresAt: timestamp("expires_at"), // null = never expires
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -61,6 +75,7 @@ export const creditTransaction = pgTable(
         | "admin_adjust"
         | "expiry"
         | "register_gift"
+        | "referral_bonus"
       >()
       .notNull(),
     amount: integer("amount").notNull(), // positive = credit, negative = debit

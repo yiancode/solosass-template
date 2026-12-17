@@ -1,13 +1,14 @@
 import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import type { PaymentProviderName } from "../../lib/payment/provider-names";
 
 /**
- * Webhook Logs — audit trail for Stripe and Creem webhook events.
+ * Webhook Logs — audit trail for payment gateway webhook events.
  */
 export const webhookLog = pgTable(
   "webhook_log",
   {
     id: text("id").primaryKey(),
-    provider: text("provider").$type<"stripe" | "creem">().notNull(),
+    provider: text("provider").$type<PaymentProviderName>().notNull(),
     eventType: text("event_type").notNull(),
     // Provider-specific event ID for deduplication
     eventId: text("event_id").notNull(),
@@ -31,7 +32,7 @@ export const webhookEvent = pgTable(
   "webhook_event",
   {
     id: text("id").primaryKey(),
-    provider: text("provider").$type<"stripe" | "creem">().notNull(),
+    provider: text("provider").$type<PaymentProviderName>().notNull(),
     eventId: text("event_id").notNull(),
     eventType: text("event_type").notNull(),
     status: text("status").$type<"processing" | "processed" | "failed">().notNull(),
