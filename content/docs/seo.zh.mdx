@@ -1,0 +1,107 @@
+---
+title: "SEO 与 GEO"
+description: "llms.txt、llms-full.txt、robots.txt、站点地图、RSS、JSON-LD 和程序化应用场景页，以及它们各自的生成方式。"
+published: true
+section: "SEO 与内容"
+order: 30
+---
+
+搜索引擎和 AI 问答引擎读取的内容不同。SoloSaaS 从同一套来源生成这两类内容：`site.config.ts`、`pseo.config.ts` 和 `content/` 中的 MDX 文件。这里的 GEO（生成式引擎优化）指的是为 AI 助手提供关于你产品的、干净且互相链接的文本。
+
+| URL | 来源 | 说明 |
+| --- | --- | --- |
+| `/llms.txt` | `src/app/llms.txt/route.ts`，`src/lib/llms.ts` 中的 `buildLlmsTxt()` | 静态生成，`Cache-Control: public, max-age=3600` |
+| `/llms-full.txt` | `src/app/llms-full.txt/route.ts`，`buildLlmsFullTxt()` | 静态生成，缓存策略相同 |
+| `/robots.txt` | `src/app/robots.ts` | |
+| `/sitemap.xml` | `src/app/sitemap.ts` | |
+| `/feed.xml` | `src/app/feed.xml/route.ts` | 博客文章的 RSS |
+| `/api/og` | `src/app/api/og/route.tsx` | 1200×630 的 Open Graph 图片 |
+
+中间件会跳过这些路径，它们永远不会被重定向到某个语言版本。
+
+## llms.txt
+
+一份简短、带链接的概览，采用 [llms.txt](https://llmstxt.org) 格式，基于默认语言（英文）生成：
+
+```text
+# <siteConfig.name>
+> <siteConfig.description>
+<landing.hero.subheadline>
+## Docs          每篇文档一个链接：标题和描述取自 frontmatter
+## Use cases     每个已发布的应用场景一个链接
+## Pricing       site.config.ts 中的套餐和积分包
+## Optional      /llms-full.txt、siteConfig.social 中的 GitHub 链接、博客文章
+```
+
+请为这份列表认真写好文档和文章的 `description` 字段：AI 助手决定是否打开某个链接之前，看到的就是它。
+
+## llms-full.txt
+
+所有内容合并为一个 Markdown 文件：先是 `site.config.ts` 中的功能、定价和常见问题，然后是每篇英文文档、每个应用场景和每篇博客文章的完整 Markdown 源码，各自附带 `Source:` URL。文档内容取自 Velite 为每个 MDX 文件保存的 `raw` 字段。
+
+由于原始源码会原样发布，文档尽量保持为纯 Markdown。`<Callout>` 之类的 JSX 组件在这个文件中会以字面标签出现。
+
+## robots.txt
+
+所有爬虫，以及一份点名的搜索和 AI 爬虫列表，适用相同的规则：
+
+- **Allow**：`/`、`/api/og`
+- **Disallow**：`/api/`、`/admin`、`/ai/`、`/dashboard`、`/settings`、`/invite/`，以及 `/zh` 下对应的私有路径
+- **Sitemap**：`NEXT_PUBLIC_APP_URL` + `/sitemap.xml`
+
+点名列表（`robots.ts` 中的 `CRAWLERS`）包括 Googlebot、Bingbot、GPTBot、OAI-SearchBot、ChatGPT-User、ClaudeBot、Claude-SearchBot、Claude-User、PerplexityBot 和 Google-Extended。爬虫只遵守点名它的最具体的那一组规则，因此两组规则都写了完整内容。也正因为如此，从 `CRAWLERS` 中删除某个名字并不能屏蔽它：它会回退到 `*` 组，而 `*` 组允许访问同样的页面。要屏蔽某个爬虫，请为它单独添加一组 `disallow: ["/"]` 的规则。
+
+## 站点地图
+
+`sitemap.xml` 包含：
+
+- 每种语言下的 `/`、`/pricing`、`/docs`、`/blog` 和 `/use-cases`，均带 `hreflang` 备用链接；
+- 每种语言下每个已发布的应用场景，带备用链接；
+- 每篇已发布的文档和博客文章，只列出它实际存在的语言版本，不带备用链接，因为一个页面可能只有一种语言。博客文章根据 `date` 填写 `lastModified`。
+
+## 结构化数据
+
+JSON-LD 组件位于 `src/components/seo/json-ld.tsx`：
+
+| 页面 | 类型 |
+| --- | --- |
+| 首页 | `Organization`（名称、Logo、`social` 链接）、`SoftwareApplication`（套餐作为美元报价）、`FAQPage`（`landing.faq`） |
+| 文档页 | `TechArticle`、`BreadcrumbList` |
+| 博客文章 | `BlogPosting`、`BreadcrumbList` |
+| 应用场景 | `BreadcrumbList`、`FAQPage` |
+
+只有当问题在同一页面上可见时才输出 `FAQPage`。`serializeJsonLd()` 会转义 `<`，内容无法跳出 script 标签。
+
+## 元数据、规范链接与 hreflang
+
+根布局设置了标题模板（`%s | <siteConfig.name>`）、默认描述、Open Graph 数据，以及取自 `siteConfig.url` 的 `metadataBase`。`src/lib/seo.ts` 负责生成绝对 URL：`localizedUrl(path, locale)` 只为中文添加 `/zh` 前缀；`localizedAlternates(path, locale)` 为所有语言都存在的页面返回规范链接以及 `en`、`zh` 和 `x-default` 备用链接。
+
+所有绝对地址都依赖 `NEXT_PUBLIC_APP_URL`，构建前请把它设为生产域名。
+
+## Open Graph 图片
+
+`GET /api/og?title=...&description=...` 渲染一张带站点名称的 1200×630 图片。默认没有页面使用它：默认图片是 `siteConfig.ogImage`（`/og.png`），博客文章可以在 frontmatter 中设置 `image`。如果想使用自动生成的卡片，请把页面的 `openGraph.images` 指向 `/api/og`。
+
+## 应用场景页（程序化 SEO）
+
+`src/config/pseo.config.ts` 中的每一项都会在每种语言下生成 `/use-cases/<slug>` 页面，列在 `/use-cases` 上，并加入站点地图、`/llms.txt` 和 `/llms-full.txt`。模板自带三个：`ai-chatbot`、`ai-image-generator` 和 `mcp-server`。
+
+```typescript title="src/config/pseo.config.ts"
+{
+  slug: "ai-chatbot",
+  published: true,
+  content: {
+    en: {
+      title: "Build an AI chatbot SaaS",
+      description: "About 150 characters, used as the meta description.",
+      intro: "Opening paragraph.",
+      benefits: [{ title: "...", description: "..." }],
+      steps: ["...", "..."],
+      faq: [{ question: "...", answer: "..." }],
+    },
+    zh: { /* 相同字段的中文内容 */ },
+  },
+}
+```
+
+设置 `published: false` 可以让页面在所有地方隐藏。请写访客在你其他页面上找不到的内容：大量发布近乎雷同页面的网站会被搜索引擎降权。

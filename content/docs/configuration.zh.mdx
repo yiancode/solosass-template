@@ -1,86 +1,201 @@
 ---
 title: "配置说明"
-description: "自定义 SoloSaaS 项目的站点设置、品牌信息和第三方集成。"
+description: "site.config.ts 的全部设置，以及其他配置文件：应用场景页、国际化、Next.js、Drizzle 和 Velite。"
 published: true
-section: "快速开始"
-order: 2
+section: "入门"
+order: 4
 ---
 
-## 站点配置
+产品设置集中在 `src/config/site.config.ts` 一个文件中。密钥和随环境变化的值放在环境变量里，见[环境变量](/zh/docs/environment-variables)。
 
-主配置文件位于 `src/config/site.config.ts`，用于控制站点名称、描述、URL 和功能开关。
+## 站点基础信息
 
 ```typescript title="src/config/site.config.ts"
 export const siteConfig = {
-  name: "My SaaS",
-  description: "你的产品描述",
-  url: "https://yourdomain.com",
+  name: "SoloSaaS",
+  description: "An AI SaaS template for indie developers. Ship fast, ship smart.",
+  url: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+  ogImage: "/og.png",
+  // ...
 };
 ```
 
+| 字段 | 用途 |
+| --- | --- |
+| `name` | 页面标题、邮件发件人兜底值、MCP 服务器名称、JSON-LD 发布者、`llms.txt` 标题 |
+| `description` | Meta 描述、JSON-LD、`llms.txt` 摘要 |
+| `url` | 所有绝对 URL：站点地图、canonical 链接、推荐链接、MCP Origin 校验。请设置 `NEXT_PUBLIC_APP_URL`，不要直接改这里 |
+| `ogImage` | 默认 Open Graph 图片，路径相对于 `public/` |
+
+## 落地页
+
+`siteConfig.landing` 存放落地页数据，其中一部分会被翻译，另一部分不会：
+
+| 字段 | 说明 |
+| --- | --- |
+| `hero` | 只有 `ctaPrimary.href` 和 `ctaSecondary.href` 从这里渲染。Hero 区的可见文字来自 `src/i18n/locales/*.json` 中的 `landing.heroBadge`、`heroTitle`、`heroSubtitle`、`heroCta` 和 `heroCtaSecondary`。`hero.subheadline` 还会出现在 `/llms.txt` 中 |
+| `features` | `icon`、`title`、`description`。所有语言都原样渲染，并列入 `/llms-full.txt` |
+| `testimonials` | `name`、`handle`、`avatar`、`text`。自带的条目是占位内容，请替换或删除 |
+| `faq` | `question`、`answer`。显示在首页，同时输出为 `FAQPage` JSON-LD 并写入 `/llms-full.txt` |
+| `logoCloud` | `name`、`logo`（`public/logos/` 下的路径） |
+
+功能介绍、用户评价、FAQ 和套餐文案都是普通字符串，两种语言显示相同内容。如需翻译，请把它们移到语言文件中。
+
+## 支付路由
+
+```typescript
+payment: {
+  defaultProvider: "stripe",
+  byCurrency: { cny: "stripe" },   // 这里只有 Stripe 支持微信支付和支付宝
+  byLocale: {},                    // 例如 { zh: "creem" }
+  fallbackOrder: ["polar", "dodo", "creem", "stripe"],
+},
+```
+
+结账时依次尝试 `byCurrency`、`byLocale`、`defaultProvider` 和 `fallbackOrder`，使用第一个已配置凭据且为该商品设置了价格的网关。详见[支付与账单](/zh/docs/payments)。
+
+## 订阅套餐
+
+```typescript
+plans: [
+  {
+    key: "pro",
+    name: "Pro",
+    monthlyPrice: 19,
+    yearlyPrice: 190,
+    credits: 2000,            // 订阅有效期间每月发放
+    popular: true,
+    features: ["2000 AI credits/month", "..."],
+    stripePriceIds: { monthly: process.env.STRIPE_PRO_MONTHLY_PRICE_ID || "", yearly: "..." },
+    creemProductIds: { monthly: "...", yearly: "..." },
+    polarProductIds: { monthly: "...", yearly: "..." },
+    dodoProductIds: { monthly: "...", yearly: "..." },
+  },
+],
+```
+
+- `key` 会存入 `subscription.plan_id`，并作为 `planKey` 传给结账接口。有了付费用户之后不要再改名。
+- `monthlyPrice` 和 `yearlyPrice` 是以美元计的展示价格，实际扣款金额以网关中的价格或商品为准，请保持一致。
+- `credits` 每月发放一次：每次续费成功时发放，年付套餐由每日定时任务按月发放。
+- 各网关的 ID 把套餐映射到对应网关的商品。ID 为空表示该网关不能售卖这个套餐。Webhook 也用这些 ID 识别订阅所属的套餐。
+- `free` 套餐的 ID 全部为 `null`，只用于展示；免费用户就是没有订阅的用户。
+
+## 积分包
+
+```typescript
+creditPacks: [
+  {
+    key: "credits_500",
+    credits: 500,
+    price: 5,
+    stripePriceId: process.env.STRIPE_CREDITS_500_PRICE_ID || "",
+    creemProductId: "...",
+    polarProductId: "...",
+    dodoProductId: "...",
+    expiryDays: 365,
+  },
+  // credits_2000（$15）、credits_10000（$50）
+],
+```
+
+积分包是一次性购买。`expiryDays` 决定购买所得批次的过期时间。在网关中请把这些商品配置为一次性付款，而不是订阅。
+
+## AI
+
+```typescript
+ai: {
+  defaultModel: "gpt-6-luna",
+  systemPrompt: "You are a helpful AI assistant.",
+  enabledModels: ["gpt-6-luna", "gpt-6.2-sol", "claude-opus-5-5", "claude-haiku-5-5",
+                  "gemini-4-hydrogen", "deepseek-flash", "openai/gpt-oss-120b"],
+  freeModels: ["gpt-6-luna", "deepseek-flash"],
+  metering: { creditValueUsd: 0.005, markup: 1.5, minCreditsPerRequest: 1 },
+  creditsPerMessage: {},
+  maxInputTokens: 100_000,
+  maxOutputTokens: 8192,
+  image: { model: "gpt-image-2.6-flare", quality: "medium", credits: 20 },
+},
+```
+
+| 字段 | 作用 |
+| --- | --- |
+| `defaultModel` | 对话请求或 MCP 调用未指定模型时使用 |
+| `systemPrompt` | 对话的系统提示词，MCP 调用未提供时也使用它 |
+| `enabledModels` | 允许用户调用的模型 ID，取自 `src/lib/ai/models.ts`。只启用已配置供应商密钥的模型 |
+| `freeModels` | 预留给你自己使用，目前没有代码读取它，所以并不会让模型免费 |
+| `metering` | Token 计费：供应商成本 × `markup` ÷ `creditValueUsd`，最少 `minCreditsPerRequest` |
+| `creditsPerMessage` | 可选，为指定模型 ID 设置按次固定价格，不再按 Token 计费 |
+| `maxInputTokens` | 估算的 prompt 超过该值时拒绝请求（对话接口返回 413） |
+| `maxOutputTokens` | 单次请求的输出上限（包含思考 Token），也决定预扣积分的多少 |
+| `image` | `/api/ai/image` 使用的模型、质量和固定积分价格 |
+
+详细说明和计算示例见 [AI 模型与计费](/zh/docs/ai)。
+
 ## 认证
 
-SoloSaaS 使用 [Better Auth](https://better-auth.com) 处理用户认证。在环境变量中配置 OAuth 提供商：
-
-```env
-# GitHub OAuth
-GITHUB_CLIENT_ID="..."
-GITHUB_CLIENT_SECRET="..."
-
-# Google OAuth
-GOOGLE_CLIENT_ID="..."
-GOOGLE_CLIENT_SECRET="..."
+```typescript
+auth: {
+  enabledProviders: ["github", "google", "linuxdo", "wechat", "email"],
+  newUserCredits: 100,
+},
 ```
 
-## 数据库
+`enabledProviders` 控制显示哪些登录按钮，以及是否开启邮箱密码登录。只有同时设置了凭据，提供商才会注册到 Better Auth。微信相关路由不读取 `"wechat"`，见[身份认证](/zh/docs/authentication)。`newUserCredits` 在每个新账号注册时发放一次，永不过期。
 
-在 `.env.local` 中设置 PostgreSQL 连接字符串：
+## 推荐奖励
 
-```env
-DATABASE_URL="postgresql://user:pass@host:5432/dbname"
+```typescript
+referrals: {
+  enabled: true,
+  referrerCredits: 100,
+  referredCredits: 50,
+  creditExpiryDays: 365,
+  maxRewardsPerMonth: 50,
+  commissionRate: 0.2,
+  cookieDays: 30,
+},
 ```
 
-同步数据库结构：
+详见[推荐与候补名单](/zh/docs/growth)。
 
-```bash
-pnpm db:push
+## 社交链接与数据分析
+
+`social`（`twitter`、`github`、`discord`、`email`）用于页脚、`Organization` JSON-LD 和 `/llms.txt`。`analytics` 读取 `NEXT_PUBLIC_POSTHOG_KEY`、`NEXT_PUBLIC_POSTHOG_HOST` 和 `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`，只有设置了对应值的工具才会加载。
+
+## 应用场景页
+
+`src/config/pseo.config.ts` 定义程序化 SEO 页面。每个条目在所有语言下生成 `/use-cases/<slug>`，并加入站点地图和 `/llms.txt`：
+
+```typescript title="src/config/pseo.config.ts"
+{
+  slug: "ai-chatbot",
+  published: true,
+  content: {
+    en: { title, description, intro, benefits: [...], steps: [...], faq: [...] },
+    zh: { /* 相同字段 */ },
+  },
+}
 ```
 
-## 支付
-
-Stripe、Creem、Polar 和 Dodo Payments 共用同一套接口。至少配置一个，未配置密钥的网关会被跳过：
-
-```env
-STRIPE_SECRET_KEY="sk_..."
-STRIPE_WEBHOOK_SECRET="whsec_..."
-
-POLAR_ACCESS_TOKEN="polar_oat_..."
-POLAR_WEBHOOK_SECRET="..."
-POLAR_SERVER="production"
-```
-
-同时填写 `.env.example` 中列出的商品或价格 ID。`siteConfig.payment` 决定客户使用哪个网关，依次按币种、语言和 `fallbackOrder` 匹配。
-
-Creem、Polar 和 Dodo Payments 是 Merchant of Record，以其名义代为销售并处理全球 VAT 和销售税。使用 Stripe 时，税务由你自行负责。
-
-## AI 模型
-
-为使用到的每个供应商填写密钥：
-
-```env
-OPENAI_API_KEY="sk-..."
-ANTHROPIC_API_KEY="sk-ant-..."
-GOOGLE_AI_API_KEY="..."
-```
-
-然后在 `siteConfig.ai.enabledModels` 中列出模型。可用模型及价格见 `src/lib/ai/models.ts`。请求按 Token 计费，`siteConfig.ai.metering` 用于设置加价倍率和单个积分的价值。
-
-## 防滥用
-
-限流默认使用 Postgres 计数。流量较大时，可设置 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN` 改用 Redis。
-
-如需用 Cloudflare Turnstile 保护候补名单表单，请设置 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 和 `TURNSTILE_SECRET_KEY`。
+`content` 必须为每种语言提供内容。详见 [SEO 与 GEO](/zh/docs/seo)。
 
 ## 国际化
 
-SoloSaaS 默认支持英文和中文。翻译文件位于 `src/i18n/locales/`，直接编辑 JSON 文件即可添加或修改翻译。
+| 文件 | 作用 |
+| --- | --- |
+| `src/i18n/routing.ts` | `locales: ["en", "zh"]`、`defaultLocale: "en"`、`localePrefix: "as-needed"` |
+| `src/i18n/locales/en.json`、`zh.json` | 界面文字，按命名空间分组（`landing`、`billing`、`docs` 等） |
+| `src/i18n/request.ts` | 按请求的语言加载对应的消息文件 |
+
+新增语言时，先把它加入 `routing.ts` 并创建消息文件，再更新这些显式列出语言的地方：`velite.config.ts` 中的 `(en|zh)` 文件名匹配规则，`src/app/[locale]/(marketing)/docs/[slug]/page.tsx` 和 `src/app/feed.xml/route.ts` 中的 `["en", "zh"]` 数组，`src/i18n/request.ts` 中的语言类型，以及每个应用场景的 `content`。
+
+## 其他配置文件
+
+| 文件 | 说明 |
+| --- | --- |
+| `next.config.ts` | `output: "standalone"`；开启了 `typescript.ignoreBuildErrors` 和 `eslint.ignoreDuringBuilds`，请自行运行 `pnpm exec tsc --noEmit`；`images.remotePatterns` 允许 GitHub、Google 头像和 `*.r2.cloudflarestorage.com` |
+| `drizzle.config.ts` | Schema 为 `./src/db/schema/index.ts`，迁移输出到 `./drizzle`，缺少 `DATABASE_URL` 时直接报错 |
+| `velite.config.ts` | `docs` 和 `blog` 两个集合以及 MDX 插件，见[编写文档与博客](/zh/docs/content) |
+| `biome.json` | `pnpm lint` 使用的检查和格式化规则 |
+| `components.json` | 添加 shadcn/ui 组件时使用的配置 |
+| `vercel.json`、`Dockerfile`、`wrangler.jsonc`、`open-next.config.ts`、`ecosystem.config.js` | 部署目标，见[部署上线](/zh/docs/deployment) |

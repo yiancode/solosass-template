@@ -1,0 +1,114 @@
+---
+title: "API Routes"
+description: "Every route handler in src/app/api, how it authenticates, and where it is documented."
+published: true
+section: "Reference"
+order: 50
+---
+
+All routes live under `src/app/api/`. Unless noted otherwise, requests and responses are JSON, and errors look like `{ "error": "..." }` with a matching status code.
+
+**Auth** column: **Session** means a Better Auth session cookie (`401` without one). **Admin** means a session with `role = 'admin'` (`403` otherwise).
+
+## Authentication
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| `GET`, `POST /api/auth/*` | Public | Better Auth: sign-up, sign-in, OAuth callbacks, sessions, password reset, admin plugin |
+| `GET /api/wechat/qrcode` | Public | Start a WeChat login; returns `{ sceneId, qrcodeUrl, expiresAt }` |
+| `GET /api/wechat/sse?sceneId=...` | Public | Server-sent events until the login is confirmed, expired or timed out |
+| `GET /api/wechat/callback` | Public | WeChat OAuth redirect target |
+| `POST /api/wechat/complete` | Login token | `{ sceneId, loginToken }` from the SSE stream; sets the session cookie |
+
+See [Authentication](/docs/authentication).
+
+## Account
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| `GET /api/api-keys` | Session | List keys (prefix, name, last used, expiry) |
+| `POST /api/api-keys` | Session | `{ name?, expiresAt? }`; returns the plaintext `key` once |
+| `DELETE /api/api-keys/{id}` | Session | Revoke a key |
+| `POST /api/user/avatar` | Session | Multipart `file`, up to 2 MB; updates `user.image` |
+| `POST /api/upload` | Session | Multipart `file` (up to 10 MB) and optional `prefix`; returns `{ url, key }` |
+| `GET /api/notifications` | Session | Latest 50 notifications and `unreadCount` |
+| `PATCH /api/notifications` | Session | Mark all as read |
+| `PATCH /api/notifications/{id}` | Session | Mark one as read |
+
+## Billing and credits
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| `POST /api/payment/checkout` | Session | Start a checkout; returns `{ url }` |
+| `POST /api/payment/portal` | Session | `{ provider? }`; returns the gateway's billing portal `{ url }` |
+| `GET /api/credits/balance` | Session | `{ data: { balance } }` |
+| `POST /api/credits/redeem` | Session | `{ code }`; returns `{ credits }` |
+
+See [Payments & Billing](/docs/payments) and [Credits](/docs/credits).
+
+## AI
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| `POST /api/ai/chat` | Session | Streaming chat; 20 per minute |
+| `GET /api/ai/chats` | Session | Latest 30 chats |
+| `GET /api/ai/chats/{id}` | Session | One chat with its messages |
+| `DELETE /api/ai/chats/{id}` | Session | Delete a chat |
+| `POST /api/ai/image` | Session | Generate an image; 5 per minute |
+
+See [AI Models & Metering](/docs/ai).
+
+## Workspaces
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| `GET`, `POST /api/organizations` | Session | List or create workspaces |
+| `GET`, `PATCH`, `DELETE /api/organizations/{orgId}/members` | Session and role | List members, change a role, remove a member or leave |
+| `GET`, `POST`, `DELETE /api/organizations/{orgId}/invites` | Session, `admin` | List, create or revoke invites |
+| `POST /api/organizations/invites/accept` | Session | `{ token }`; join a workspace |
+
+See [Workspaces & Roles](/docs/organizations).
+
+## Growth
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| `GET /api/referrals` | Session | Referral link and funnel |
+| `POST /api/referrals/track` | Public | `{ code }`; counts a click and sets the referral cookie. 20 per hour per IP |
+| `POST /api/waitlist` | Public | Join the waitlist. 5 per 10 minutes per IP, Turnstile when configured |
+
+See [Referrals & Waitlist](/docs/growth).
+
+## Admin
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| `POST /api/admin/credits` | Admin | `{ userId, amount }`; grant credits |
+| `GET /api/admin/coupons` | Admin | List redeem codes |
+| `POST /api/admin/coupons` | Admin | `{ code, credits, maxUses?, expiresAt? }`; `409` if the code exists |
+| `DELETE /api/admin/coupons/{id}` | Admin | Delete a code |
+| `GET /api/admin/webhooks?provider=&status=&page=` | Admin | Webhook log, 50 rows per page; the filters apply within the page |
+
+## Integrations and infrastructure
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| `POST /api/mcp` | API key | MCP server; `GET` and `DELETE` return `405`. See [MCP Server](/docs/mcp-server) |
+| `POST /api/webhooks/stripe` | Signature | Stripe events |
+| `POST /api/webhooks/creem` | Signature | Creem events |
+| `POST /api/webhooks/polar` | Signature | Polar events |
+| `POST /api/webhooks/dodo` | Signature | Dodo Payments events |
+| `GET /api/cron/subscription-credits` | `CRON_SECRET` | Daily subscription re-sync and yearly-plan credits |
+| `GET /api/cron/expire-credits` | `CRON_SECRET` | Daily credit expiry |
+| `GET /api/health` | Public | `200` when the database answers, `503` otherwise |
+| `GET /api/og?title=&description=` | Public | Open Graph image |
+
+## Non-API routes
+
+| Path | Purpose |
+| --- | --- |
+| `/llms.txt`, `/llms-full.txt` | Site summaries for AI assistants |
+| `/robots.txt`, `/sitemap.xml` | Crawler rules and sitemap |
+| `/feed.xml` | RSS feed of blog posts |
+
+See [SEO & GEO](/docs/seo).

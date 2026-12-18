@@ -1,0 +1,165 @@
+---
+title: "AI 模型与计费"
+description: "基于 Vercel AI SDK 的 AI 网关：供应商、模型注册表、按 Token 计算积分，以及对话和图片接口。"
+published: true
+section: "核心功能"
+order: 14
+---
+
+AI 调用通过 Vercel AI SDK（v4）完成，涉及三个文件：
+
+| 文件 | 作用 | 能否在客户端组件中使用 |
+| --- | --- | --- |
+| `src/lib/ai/models.ts` | 模型注册表：ID、名称、供应商、价格 | 可以，不含密钥 |
+| `src/lib/ai/providers.ts` | 带 API 密钥的 SDK 客户端；`getModel()`、`getImageModel()` | **不可以**，仅限服务端 |
+| `src/lib/ai/metering.ts` | Token 换算积分、Token 估算 | 可以 |
+
+## 供应商
+
+| 供应商 ID | 密钥 | 客户端 |
+| --- | --- | --- |
+| `openai` | `OPENAI_API_KEY` | `@ai-sdk/openai` |
+| `anthropic` | `ANTHROPIC_API_KEY` | `@ai-sdk/anthropic` |
+| `google` | `GOOGLE_AI_API_KEY` | `@ai-sdk/google` |
+| `groq` | `GROQ_API_KEY` | `@ai-sdk/groq` |
+| `deepseek` | `DEEPSEEK_API_KEY` | OpenAI 兼容，`https://api.deepseek.com/v1` |
+| `together` | `TOGETHER_AI_API_KEY` | OpenAI 兼容，`https://api.together.xyz/v1` |
+| `openrouter` | `OPENROUTER_API_KEY` | OpenAI 兼容，`https://openrouter.ai/api/v1` |
+
+图片生成使用 OpenAI 的图片 API，密钥为 `OPENAI_API_KEY`。
+
+`src/lib/ai/provider-fetch.ts` 负责让 AI SDK v4 发出的请求适配当前的供应商 API：去掉 `temperature`（当前的推理模型会拒绝它），为 OpenAI 把 `max_tokens` 改名为 `max_completion_tokens`，并把 Gemini 的思考 Token 计入输出 Token，确保这部分也被计费。升级到更新的 SDK 大版本后可以移除这些适配。
+
+## 模型注册表
+
+`models.ts` 中的 `availableModels` 列出应用认识的所有模型，以及供应商的标价（每百万 Token 的美元价格）。文件注释注明价格截至 2026 年 12 月；计费以此为基础，上线前请核对。
+
+| 模型 ID | 供应商 | 输入 $/百万 | 输出 $/百万 | 默认启用 |
+| --- | --- | --- | --- | --- |
+| `gpt-6.3-astra` | openai | 8 | 40 | |
+| `gpt-6.2-sol` | openai | 2 | 10 | 是 |
+| `gpt-6.1-terra` | openai | 1 | 5 | |
+| `gpt-6-luna` | openai | 0.1 | 0.5 | 是（默认模型） |
+| `claude-opus-5-5` | anthropic | 4 | 20 | 是 |
+| `claude-sonnet-5-5` | anthropic | 2 | 10 | |
+| `claude-haiku-5-5` | anthropic | 0.1 | 0.5 | 是 |
+| `gemini-4-carbon` | google | 4 | 20 | |
+| `gemini-4-hydrogen` | google | 1.5 | 7.5 | 是 |
+| `deepseek-v4-pro` | deepseek | 1.32 | 3.96 | |
+| `deepseek-flash` | deepseek | 0.3 | 1.2 | 是 |
+| `openai/gpt-oss-120b` | groq | 0.33 | 0.71 | 是 |
+| `x-ai/grok-4.7` | openrouter | 2 | 6 | |
+| `z-ai/glm-5.4` | openrouter | 1.4 | 4.4 | |
+
+只有列在 `siteConfig.ai.enabledModels` 中的模型才能使用，对话和 MCP 请求调用其他模型会被拒绝。请只启用已配置供应商密钥的模型。
+
+## Token 计费
+
+一次请求的费用为：
+
+```text
+credits = ceil( (promptTokens × inputPrice + completionTokens × outputPrice) / 1,000,000
+                × markup ÷ creditValueUsd )
+credits = max(credits, minCreditsPerRequest)
+```
+
+按默认的 `metering`（`creditValueUsd: 0.005`、`markup: 1.5`、`minCreditsPerRequest: 1`）计算：
+
+| 模型 | 1,000 个输入 + 500 个输出 Token | 计算过程 |
+| --- | --- | --- |
+| `gpt-6-luna` | 1 积分 | $0.00035 × 1.5 ÷ 0.005 = 0.105，向上取整为 1 |
+| `claude-opus-5-5` | 5 积分 | $0.014 × 1.5 ÷ 0.005 = 4.2，向上取整为 5 |
+
+`creditValueUsd` 应等于你最便宜的积分包中每个积分的售价，这样任何请求都不会亏本。默认值对应 10,000 积分的积分包：$50 ÷ 10,000 = $0.005。
+
+如果要为某个模型按次收取固定价格，把它列入 `ai.creditsPerMessage`：
+
+```typescript
+creditsPerMessage: { "gpt-6-luna": 1 },
+```
+
+### 预扣多少
+
+调用模型之前，会先预扣最坏情况的费用：估算的 prompt 加上 `ai.maxOutputTokens`（8,192）的输出。以 1,000 个 prompt Token 为例，`gpt-6-luna` 预扣 2 积分，`claude-opus-5-5` 预扣 51 积分。回答完成后按实际费用扣费，其余退回（见[积分系统](/zh/docs/credits)）。因此用户的余额需要覆盖预扣额，而不仅仅是最终价格。调低 `maxOutputTokens` 可以减少预扣。
+
+prompt 大小根据文本估算：约 3.5 个 ASCII 字符算 1 个 Token，每个中文或其他非 ASCII 字符算 1.2 个 Token，每条消息另加 8 个 Token。供应商响应中缺少用量数据时，计费也使用同样的估算。
+
+## 对话 API
+
+```http
+POST /api/ai/chat
+{
+  "messages": [{ "role": "user", "content": "你好" }],
+  "modelId": "gpt-6-luna",
+  "chatId": null
+}
+```
+
+- `messages`：只允许 `user` 和 `assistant` 角色，客户端无法注入系统指令，始终使用 `ai.systemPrompt`。
+- `modelId`：默认为 `ai.defaultModel`。
+- `chatId`：不传或传 `null` 表示新建对话。响应头 `X-Chat-Id` 返回对话 ID，发送下一条消息时带上它。
+
+响应是 AI SDK 数据流（`toDataStreamResponse()`），由 `src/components/ai/chat-interface.tsx` 中的 `useChat` 消费。即使客户端断开，服务端也会把流读完，保证预扣一定会被结算。每条用户消息、助手消息（带 Token 数和积分）以及一条 `ai_usage_log` 记录都会被保存。
+
+| 状态码 | 响应体 | 触发条件 |
+| --- | --- | --- |
+| 400 | `Invalid request`、`Model not available` | 请求体无效，或模型不在 `enabledModels` 中 |
+| 401 | `Unauthorized` | 未登录 |
+| 402 | `{ "error": "Insufficient credits", "creditsRequired": 51, "balance": 20 }` | 余额低于预扣额 |
+| 404 | `Chat not found` | `chatId` 属于其他用户 |
+| 413 | `Conversation is too long` | 估算的 prompt 超过 `ai.maxInputTokens` |
+| 429 | `Too many requests…`，带 `X-RateLimit-*` 和 `Retry-After` 头 | 每分钟超过 20 次 |
+
+对话历史：`GET /api/ai/chats` 列出最近 30 个对话，`GET /api/ai/chats/{id}` 返回单个对话及其消息，`DELETE /api/ai/chats/{id}` 删除对话。界面位于 `/ai/chat`。
+
+## 图片 API
+
+```http
+POST /api/ai/image
+{ "prompt": "黎明时分的灯塔，水彩风格", "size": "1536x1024" }
+```
+
+- `prompt`：1 到 4,000 个字符。`size`：`1024x1024`（默认）、`1536x1024` 或 `1024x1536`。
+- 模型、质量和价格来自 `ai.image`（`gpt-image-2.6-flare`、`medium`、20 积分）。价格固定，调用前预扣，生成失败时退回。
+- 响应：`{ "url": "data:image/png;base64,...", "creditsUsed": 20 }`。图片以内联方式返回，不会被保存；需要保留时请上传到 R2。
+- 每个用户每分钟最多 5 次。界面位于 `/ai/image`。
+
+## 用量日志
+
+每条对话消息、每张图片和每次 MCP 生成都会在 `ai_usage_log` 中写入一行，包含模型、功能（`chat`、`image` 或 `mcp`）、扣除的积分和耗时。管理后台 `/admin` 会用它绘制图表。
+
+## 新增模型
+
+在 `availableModels` 中添加一项。`id` 必须是供应商 API 认可的模型 ID：
+
+```typescript title="src/lib/ai/models.ts"
+{
+  id: "claude-sonnet-5-5",
+  name: "Claude Sonnet 5.5",
+  provider: "anthropic",
+  pricing: { input: 2, output: 10 }, // 每百万 Token 的美元价格
+  description: "Speed and capability for everyday work",
+},
+```
+
+然后把这个 ID 加入 `siteConfig.ai.enabledModels`。
+
+## 新增供应商
+
+对于兼容 OpenAI Chat Completions 协议的 API：
+
+1. 在 `models.ts` 的 `ModelProvider` 联合类型中加入供应商 ID。
+2. 在 `providers.ts` 中用现有工具函数创建客户端，并加入 `clients`：
+
+```typescript title="src/lib/ai/providers.ts"
+const acme = openAiCompatible("acme", "https://api.acme.example/v1", process.env.ACME_API_KEY);
+
+const clients: Record<ModelProvider, (modelId: string) => LanguageModel> = {
+  // ...现有供应商
+  acme,
+};
+```
+
+3. 把密钥加入 `.env.example` 和各环境，并注册该供应商的模型。
+
+如果供应商有自己的 AI SDK 包，安装后参照 `anthropic` 和 `google` 的方式创建客户端。

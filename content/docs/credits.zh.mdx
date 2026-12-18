@@ -1,0 +1,133 @@
+---
+title: "积分系统"
+description: "积分账本：带过期时间的 FIFO 批次、AI 调用先预扣后结算、幂等发放、兑换码和过期任务。"
+published: true
+section: "核心功能"
+order: 13
+---
+
+积分是用户使用 AI 时消耗的货币。所有变更都通过 `src/lib/ai/credits.ts` 完成，不要直接修改积分相关的表。
+
+## 数据表
+
+| 表 | 每行代表 | 关键字段 |
+| --- | --- | --- |
+| `credit_account` | 一个用户 | `balance`、`lifetime_earned`、`lifetime_spent` |
+| `credit_batch` | 一次发放 | `original_amount`、`remaining`、`source`、`expires_at`（null 表示永不过期） |
+| `credit_transaction` | 一次变动 | `type`、`amount`（正数或负数）、变动后的 `balance`、`batch_id`、唯一的 `reference_id` |
+
+余额是一个快照，在同一个数据库事务中与批次保持同步。即使订阅是以工作区名义购买的，积分也归属于个人用户。
+
+## 积分来源
+
+| 来源（`credit_batch.source`） | 发放时机 | 数量 | 过期时间 |
+| --- | --- | --- | --- |
+| `register_gift` | 注册 | `auth.newUserCredits`（100） | 永不过期 |
+| `purchase` | 积分包付款 Webhook | 积分包的 `credits` | 积分包的 `expiryDays`（365 天） |
+| `subscription_grant` | 续费付款成功，或年付套餐的每日任务 | 套餐的 `credits`（Pro 为 2,000） | 35 天 |
+| `referral_bonus` | 推荐奖励 | `referrals.referrerCredits` / `referredCredits` | `referrals.creditExpiryDays`（365 天） |
+| `admin_adjust` | 管理员发放或兑换码 | 任意 | 永不过期 |
+| `refund` | `refundCredits()` | 任意 | 永不过期 |
+
+## FIFO 扣减
+
+`deductCredits(userId, amount, description)` 在一个事务中完成：
+
+1. 扣减 `credit_account.balance`，但仅当余额足够时才执行，因此并发请求无法超额消费。
+2. 从未过期的批次中扣除，按 `expires_at` 升序（永不过期的批次排在最后），再按 `created_at` 排序。
+3. 写入一条 `ai_usage` 流水。
+
+余额不足时抛出 `Insufficient credits: balance X, required Y`。最早过期的积分总是最先被使用，所以订阅积分（35 天）先于购买的积分包（365 天）被消耗，注册赠送的积分最后使用。
+
+## 预扣与结算
+
+AI 请求的费用要等模型回答后才知道。如果事后再扣费，并发请求就可能重复花掉同一笔积分，所以 AI 调用会先预扣最坏情况下的费用：
+
+```typescript
+import { holdCredits, settleCredits } from "@/lib/ai/credits";
+
+const hold = await holdCredits(userId, maxCost, "Video render"); // 余额不足时抛错
+try {
+  const actual = await renderVideo();
+  await settleCredits(hold, actual, "Video render: unused credits");
+} catch (error) {
+  await settleCredits(hold, 0, "Video render failed"); // 全部退回
+  throw error;
+}
+```
+
+- `settleCredits(hold, actual)` 保留 `actual` 积分，其余部分按相反顺序退回原批次。最终被扣掉的仍然是按 FIFO 应该扣掉的那部分。
+- 退回记录为一条 `refund` 流水，引用为 `hold:<holdId>:release`，所以重复结算不会产生效果。
+- 如果 `actual` 超过预扣额，在余额允许时补扣差额。已经给出回答的请求不会因此失败。
+
+费用事先已知时，直接调用 `deductCredits()`。
+
+## 发放积分
+
+```typescript
+import { addCredits } from "@/lib/ai/credits";
+
+const granted = await addCredits(userId, 500, "admin_adjust", "Beta tester bonus", {
+  expiryDays: 90,
+  referenceId: `beta-bonus:${userId}`,
+});
+// 如果该 referenceId 已使用过，返回 false
+```
+
+`referenceId` 让发放具有幂等性：使用同一引用的第二次调用返回 `false`，不做任何变更。模板使用了以下引用：
+
+| 引用 | 对应的发放 |
+| --- | --- |
+| `register:<userId>` | 注册赠送 |
+| `<gateway>:checkout:<paymentId>:credits` | 积分包 |
+| `subscription:<gateway>:<subscriptionId>:<periodStart>:<periodEnd>` | 一个计费周期的套餐积分 |
+| 同上，加 `:m<month>` | 年付套餐的每月发放 |
+| `referral:<eventId>:referred`、`referral:<eventId>:referrer` | 推荐奖励 |
+| `hold:<holdId>:release` | 预扣中未使用的部分 |
+
+管理员发放和兑换码没有使用引用。
+
+## 过期
+
+`GET /api/cron/expire-credits` 每天运行（Vercel 上为 UTC 01:00）。对每个仍有剩余积分的过期批次，它会清零批次、扣减余额（不会低于零），并写入一条 `expiry` 流水。同一个任务还会删除已经无用的限流计数桶。
+
+即使任务还没运行，过期批次也不会被使用；但在任务运行之前，余额中仍然包含它们，所以请每天调度一次。见[部署上线](/zh/docs/deployment)。
+
+## 兑换码
+
+管理员在 `/admin/coupons`（后台菜单「优惠码」）创建兑换码：码值（以大写存储）、积分数量、可选的最大使用次数和可选的过期日期。用户通过 API 兑换：
+
+```http
+POST /api/credits/redeem
+{ "code": "LAUNCH2027" }
+```
+
+响应为 `{ "credits": 500 }`。每个用户对同一个兑换码只能兑换一次。兑换所得是永不过期的 `admin_adjust` 批次。模板提供了 API 和 `couponRedeem` 翻译文案，但控制台中没有兑换表单，请在适合你产品的位置自行添加。
+
+## 管理员发放
+
+管理员在 `/admin/users` 的用户列表中发放积分，它调用：
+
+```http
+POST /api/admin/credits
+{ "userId": "...", "amount": 1000 }
+```
+
+发放的是永不过期的 `admin_adjust` 批次，并记录为 `admin.credits_granted` 审计事件。`/admin/users/[id]` 显示该用户的余额、累计数据和流水记录。
+
+## 查询余额
+
+- `GET /api/credits/balance` 返回当前用户的 `{ "data": { "balance": 1234 } }`。
+- 服务端使用 `getBalance(userId)`。
+- `/settings/billing` 显示余额和最近 10 条流水。
+- MCP 工具 `get_account_credits` 把余额返回给智能体。
+
+## 测试
+
+`src/lib/ai/credit-batch-planner.test.ts` 覆盖 FIFO 规划逻辑。`src/lib/ai/credits.integration.test.ts` 在真实数据库上并发扣减：
+
+```bash
+RUN_DB_INTEGRATION_TESTS=1 pnpm test:integration
+```
+
+它使用 `.env.local` 中的 `DATABASE_URL`，切勿指向生产库。

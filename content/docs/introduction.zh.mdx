@@ -1,0 +1,60 @@
+---
+title: "简介"
+description: "SoloSaaS 包含哪些功能、基于什么技术栈，以及这套文档的组织方式。"
+published: true
+section: "入门"
+order: 1
+---
+
+SoloSaaS 是一个采用 MIT 许可证的 Next.js 15 AI SaaS 模板。产品开始收费之前，往往要花好几周打磨这些基础设施：账号体系、四个支付网关的统一接口、按 Token 计费的积分账本、供用户 AI 智能体调用的 MCP 服务器、团队工作区，以及能被 AI 搜索引擎读懂的 SEO。这些模板都已经做好了。
+
+在线演示：[solo.ai80.vip](https://solo.ai80.vip)。
+
+## 功能一览
+
+| 模块 | 提供的能力 | 文档 |
+| --- | --- | --- |
+| 身份认证 | 基于 Better Auth 的邮箱密码、GitHub、Google、LinuxDo、微信扫码登录，以及管理员角色和封禁 | [身份认证](/zh/docs/authentication) |
+| 工作区 | 支持 `owner`、`admin`、`member` 角色的组织，邮件邀请，以工作区名义购买订阅 | [工作区与角色](/zh/docs/organizations) |
+| 支付 | Stripe、Creem、Polar、Dodo Payments 共用一个 `PaymentProvider` 接口，按币种和语言路由 | [支付与账单](/zh/docs/payments) |
+| 积分 | 带过期时间的 FIFO 积分批次、AI 调用先预扣后结算、幂等发放、兑换码 | [积分系统](/zh/docs/credits) |
+| AI | Vercel AI SDK、14 个模型的注册表、按 Token 定价、保存历史的流式对话、图片生成 | [AI 模型与计费](/zh/docs/ai) |
+| MCP 服务器 | `POST /api/mcp`，Streamable HTTP 传输，使用每个用户自己的 API 密钥认证，提供 4 个工具和 3 个资源 | [MCP 服务器](/zh/docs/mcp-server) |
+| 增长 | 发放积分奖励并记录佣金的推荐计划，带 Cloudflare Turnstile 的候补名单 | [推荐与候补名单](/zh/docs/growth) |
+| 运营 | 管理后台、事务邮件、站内通知、R2 文件上传、限流、审计日志、数据分析 | [管理后台与运维](/zh/docs/operations) |
+| SEO 与 GEO | `/llms.txt`、`/llms-full.txt`、`robots.txt`、`sitemap.xml`、RSS、JSON-LD、应用场景页 | [SEO 与 GEO](/zh/docs/seo) |
+| 内容 | 基于 Velite 的中英文 MDX 博客和文档 | [编写文档与博客](/zh/docs/content) |
+| 部署 | Vercel、Docker、VPS + PM2，以及尚未经过实测的 Cloudflare Workers 起步配置 | [部署上线](/zh/docs/deployment) |
+
+## 技术栈
+
+| 层次 | 选型 |
+| --- | --- |
+| 框架 | Next.js 15 App Router、React 19、TypeScript |
+| 样式 | Tailwind CSS 4、shadcn/ui，暗色模式使用 `next-themes` |
+| 认证 | Better Auth 1.7，启用 `admin` 和 `genericOAuth` 插件 |
+| 数据库 | PostgreSQL，通过 Drizzle ORM 和 `postgres` 驱动访问 |
+| 支付 | Stripe 使用官方 SDK；Creem、Polar、Dodo Payments 直接调用 REST API |
+| AI | Vercel AI SDK v4（`ai`、`@ai-sdk/openai`、`@ai-sdk/anthropic`、`@ai-sdk/google`、`@ai-sdk/groq`） |
+| 邮件 | Resend + React Email 模板 |
+| 存储 | 通过 S3 兼容 API 访问 Cloudflare R2 |
+| 限流 | Upstash Redis（REST），未配置时使用 Postgres |
+| 内容 | Velite（MDX）+ `rehype-pretty-code` |
+| 国际化 | `next-intl`，英文（默认）和中文 |
+| 工具链 | Biome 负责检查和格式化，测试使用 Node 内置测试运行器 + `tsx` |
+
+## 文档结构
+
+- **入门**：本页、[快速开始](/zh/docs/getting-started)、[架构概览](/zh/docs/architecture)和[配置说明](/zh/docs/configuration)。
+- **核心功能**：每个子系统一页，从身份认证到 MCP 服务器。
+- **增长与运营**：推荐计划、候补名单、管理后台及其周边服务。
+- **SEO 与内容**：面向机器的站点摘要、结构化数据，以及如何编写本站这样的 MDX 页面。
+- **部署**：各个托管平台，以及完整的[环境变量参考](/zh/docs/environment-variables)。
+- **参考**：所有 [API 路由](/zh/docs/api-routes)，以及常见问题的[故障排查](/zh/docs/troubleshooting)。
+
+## 已知限制
+
+- 通过微信扫码注册的用户不计入推荐归因。
+- 推荐佣金只记录在数据库中，需要你自行打款。
+- Cloudflare Workers 配置尚未在真实环境中验证。
+- `site.config.ts` 中的部分套餐文案只是营销文字。例如 Free 套餐写着“100 AI credits/month”，但代码只会在注册时发放一次 `newUserCredits`，并没有每月的免费积分。请把文案改成你实际提供的内容。

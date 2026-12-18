@@ -1,0 +1,123 @@
+---
+title: "Authentication"
+description: "Better Auth with email and password, GitHub, Google, LinuxDo and WeChat QR login, admin roles, and API keys."
+published: true
+section: "Core Features"
+order: 10
+---
+
+Authentication is handled by [Better Auth](https://better-auth.com). The server config is `src/lib/auth/index.ts`, the React client is `src/lib/auth/client.ts`, and every Better Auth endpoint is mounted at `/api/auth/*`.
+
+## Sessions
+
+| Setting | Value |
+| --- | --- |
+| Lifetime | 7 days (`session.expiresIn`) |
+| Refresh | Extended at most once a day (`session.updateAge`) |
+| Cookie cache | 1 hour. Role or ban changes can take up to an hour to reach an existing session |
+
+On the server, read the session with `auth.api.getSession({ headers })`. In client components, use `useSession()` from `@/lib/auth/client`.
+
+`BETTER_AUTH_SECRET` signs sessions. In production the app refuses to start without it. In development, and during `next build`, a placeholder is used so the app can boot.
+
+## Email and password
+
+Enabled when `"email"` is in `siteConfig.auth.enabledProviders`.
+
+- **Verification** is required exactly when `RESEND_API_KEY` is set. Sign-up then sends a verification email, unverified users cannot sign in, and clicking the link signs the user in. Without Resend, accounts work immediately, which suits local development and demos.
+- **Password reset**: `/forgot-password` sends a link to `/reset-password`.
+- **Change password**: on `/settings`.
+
+## OAuth providers
+
+| Provider | Credentials | Callback URL to register |
+| --- | --- | --- |
+| GitHub | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | `https://yourdomain.com/api/auth/callback/github` |
+| Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://yourdomain.com/api/auth/callback/google` |
+| LinuxDo | `LINUXDO_CLIENT_ID`, `LINUXDO_CLIENT_SECRET` | `https://yourdomain.com/api/auth/callback/linuxdo` |
+
+For local development, register `http://localhost:3000` callbacks with separate OAuth apps.
+
+A provider is registered with Better Auth only when it is in `enabledProviders` **and** both credentials are set. The sign-in page renders a button for every provider in `enabledProviders` regardless of credentials, so remove the ones you have not configured.
+
+LinuxDo is added through the `genericOAuth` plugin with the `read` scope. Its profile maps to `name`, `email`, `linuxdoId` and `linuxdoTrustLevel`. LinuxDo accounts without an email get the placeholder `<username>@linuxdo.placeholder`.
+
+**Account linking** is on for `github`, `google` and `linuxdo`: signing in with one of them links to an existing account with the same email instead of creating a second one.
+
+## WeChat QR login
+
+WeChat login uses the WeChat Official Account web authorization flow (`snsapi_userinfo`):
+
+```text
+/wechat-login        GET /api/wechat/qrcode   → sceneId + authorize URL, shown as a QR code (valid 5 minutes)
+                     GET /api/wechat/sse      → server-sent events, polls the login session every 2 s
+phone scans the QR   WeChat opens the authorize URL, the user approves
+                     GET /api/wechat/callback → exchanges the code, finds or creates the user, creates a session
+desktop              receives { status: "confirmed", loginToken } over SSE
+                     POST /api/wechat/complete → sets the session cookie in the desktop browser
+```
+
+Setup:
+
+1. Set `WECHAT_APP_ID` and `WECHAT_APP_SECRET` from your Official Account.
+2. In the Official Account settings, add your domain as the web authorization callback domain. The callback is `NEXT_PUBLIC_APP_URL` + `/api/wechat/callback`.
+3. Link to `/wechat-login` from your sign-in page. The template does not add that link for you, and the `"wechat"` entry in `enabledProviders` is not read by these routes.
+
+Users are matched by `openid`, then `unionid`. New users get the placeholder email `wechat_<openid>@wechat.placeholder` and the usual `newUserCredits`. WeChat sign-ups are not attributed to referrals. Behind Nginx, keep response buffering off for `/api/wechat/sse`; the route already sends `X-Accel-Buffering: no`.
+
+## What happens at sign-up
+
+The Better Auth `user.create.after` hook in `src/lib/auth/index.ts`:
+
+1. Records an `auth.user_created` audit event.
+2. Grants `siteConfig.auth.newUserCredits` with the reference `register:<userId>`, so it can never be granted twice, and sends the welcome email.
+3. Attributes the sign-up to a referrer if the visitor has a `referral_code` cookie. OAuth users whose provider reports a verified email are rewarded right away; email users are rewarded after verifying. See [Referrals & Waitlist](/docs/growth).
+
+None of these steps can fail a sign-up: errors are logged.
+
+## Roles, bans and the admin plugin
+
+`user.role` is `"user"` by default. Admin pages and `/api/admin/*` require `"admin"`. Grant the first admin in SQL:
+
+```sql
+UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
+```
+
+After that, admins manage users from the actions menu on `/admin/users`: switch them between `user` and `admin` and ban or unban them (through Better Auth's `admin` plugin), or grant credits. Banned users cannot sign in, and their API keys stop working.
+
+Workspace roles (`owner`, `admin`, `member`) are a separate system: see [Workspaces & Roles](/docs/organizations).
+
+## Account settings
+
+`/settings` lets users change their name, upload an avatar (stored in R2, see [Admin & Operations](/docs/operations)), change their password and delete their account.
+
+Deleting an account calls Better Auth's `deleteUser` endpoint, which is disabled unless the auth options enable it. Add this to `authOptions.user` in `src/lib/auth/index.ts` if you want the button to work:
+
+```typescript title="src/lib/auth/index.ts"
+user: {
+  deleteUser: { enabled: true },
+  additionalFields: { /* unchanged */ },
+},
+```
+
+## API keys
+
+API keys let programs act as a user. Today they authenticate the [MCP server](/docs/mcp-server).
+
+- Users create and revoke keys at `/settings/api-keys`.
+- A key is `sk-` followed by 64 hex characters. The plaintext is shown once; the database stores its SHA-256 hash and the first 10 characters for display.
+- `POST /api/api-keys` accepts `{ "name": "...", "expiresAt": "2027-01-01T00:00:00Z" }`. The settings page only sends a name, so keys created there never expire.
+- A key is rejected if it is unknown, expired, or its owner is banned. `lastUsedAt` is updated at most once a minute.
+
+To accept API keys in your own route, use the same helper as the MCP endpoint:
+
+```typescript
+import { authenticateApiKey } from "@/lib/api-keys";
+
+export async function GET(request: Request) {
+  const caller = await authenticateApiKey(request.headers.get("authorization"));
+  if (!caller) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  // caller.id is the user ID
+  return Response.json({ data: { userId: caller.id } });
+}
+```

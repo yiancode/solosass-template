@@ -1,0 +1,168 @@
+---
+title: "支付与账单"
+description: "Stripe、Creem、Polar、Dodo Payments 共用一个接口：网关路由、结账、客户门户，以及重新拉取权威状态的 Webhook 处理。"
+published: true
+section: "核心功能"
+order: 12
+---
+
+所有支付代码都在 `src/lib/payment/` 中。业务逻辑只与 `types.ts` 中的 `PaymentProvider` 接口交互，每个网关在各自的文件中实现它。
+
+| 网关 | 类型 | 文件 | 销售税由谁处理 |
+| --- | --- | --- | --- |
+| Stripe | 支付处理商 | `stripe.ts`（Stripe SDK） | 你自己 |
+| Creem | Merchant of Record | `creem.ts`（REST） | Creem |
+| Polar | Merchant of Record | `polar.ts`（REST） | Polar |
+| Dodo Payments | Merchant of Record | `dodo.ts`（REST） | Dodo Payments |
+
+Merchant of Record（MoR）以其名义代你销售，并处理全球的 VAT 和销售税。使用 Stripe 时税务由你负责，模板没有配置 Stripe Tax。
+
+## 配置网关
+
+可以只配置一个网关，也可以四个全配。每个网关都需要 API 密钥、Webhook 密钥，以及你通过它售卖的每个商品的商品 ID 或价格 ID。
+
+| 网关 | 凭据 | 测试模式 | Webhook 地址 |
+| --- | --- | --- | --- |
+| Stripe | `STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET` | 使用 `sk_test_` 密钥 | `/api/webhooks/stripe` |
+| Creem | `CREEM_API_KEY`、`CREEM_WEBHOOK_SECRET` | 以 `creem_test_` 开头的密钥会调用 `test-api.creem.io` | `/api/webhooks/creem` |
+| Polar | `POLAR_ACCESS_TOKEN`、`POLAR_WEBHOOK_SECRET` | `POLAR_SERVER=sandbox`；其他任何值都使用生产环境 | `/api/webhooks/polar` |
+| Dodo Payments | `DODO_PAYMENTS_API_KEY`、`DODO_PAYMENTS_WEBHOOK_KEY` | `DODO_PAYMENTS_ENVIRONMENT=test_mode`；其他任何值都使用正式环境 | `/api/webhooks/dodo` |
+
+各网关的商品 ID 和价格 ID 命名规则相同：
+
+| 商品 | Stripe | Creem / Polar / Dodo |
+| --- | --- | --- |
+| Pro 月付 | `STRIPE_PRO_MONTHLY_PRICE_ID` | `{CREEM,POLAR,DODO}_PRO_MONTHLY_PRODUCT_ID` |
+| Pro 年付 | `STRIPE_PRO_YEARLY_PRICE_ID` | `{CREEM,POLAR,DODO}_PRO_YEARLY_PRODUCT_ID` |
+| 500 积分 | `STRIPE_CREDITS_500_PRICE_ID` | `{CREEM,POLAR,DODO}_CREDITS_500_PRODUCT_ID` |
+| 2,000 积分 | `STRIPE_CREDITS_2000_PRICE_ID` | `{CREEM,POLAR,DODO}_CREDITS_2000_PRODUCT_ID` |
+| 10,000 积分 | `STRIPE_CREDITS_10000_PRICE_ID` | `{CREEM,POLAR,DODO}_CREDITS_10000_PRODUCT_ID` |
+
+Pro 商品请创建为周期性订阅（月付和年付），积分包创建为一次性付款。这些环境变量会填入 `site.config.ts` 的 `plans` 和 `creditPacks`；如需售卖其他商品，在那里新增条目并配置各自的 ID（见[配置说明](/zh/docs/configuration)）。
+
+然后在网关后台登记 Webhook 地址（`https://yourdomain.com` + 上表路径），并至少订阅以下事件：
+
+| 网关 | 事件 |
+| --- | --- |
+| Stripe | `checkout.session.completed`、`checkout.session.async_payment_succeeded`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`customer.subscription.paused`、`customer.subscription.resumed`、`invoice.paid` |
+| Creem | `checkout.completed` 和全部 `subscription.*` 事件 |
+| Polar | `order.paid` 和全部 `subscription.*` 事件 |
+| Dodo Payments | `payment.succeeded` 和全部 `subscription.*` 事件 |
+
+其他事件会被接收并记录为 `skipped`，不做任何处理。
+
+## 如何选择网关
+
+`router.ts` 中的 `resolvePaymentProvider()` 为每次结账选择网关。一个网关**可用**，指的是设置了它的 API 密钥，并且当前商品在该网关有非空的价格 ID。
+
+1. 如果请求指定了 `provider`，该网关可用时就使用它，否则请求失败，绝不会悄悄换成别的网关。
+2. 否则按以下顺序选择第一个可用的网关：`payment.byCurrency[currency]`、`payment.byLocale[locale]`、`payment.defaultProvider`，最后是 `payment.fallbackOrder`。
+
+按默认配置（`defaultProvider: "stripe"`、`byCurrency: { cny: "stripe" }`、`fallbackOrder: ["polar", "dodo", "creem", "stripe"]`），只要配置了 Stripe 就会选 Stripe；没有配置时由 MoR 网关接手。
+
+定价页和账单页会发送界面语言 `locale`，但不发送币种，所以结账默认使用 `usd`。只有你自己的界面发送 `"currency": "cny"` 时 `byCurrency` 才会生效。人民币结账时 Stripe Checkout 提供银行卡、微信支付和支付宝；美元结账只提供银行卡。依赖这些方式之前，请先在 Stripe 账户中启用它们。
+
+可用性只检查 API 密钥。请同时设置 Webhook 密钥，否则网关那边支付成功，而每个 Webhook 都会以 `500 Webhook is not configured` 失败。
+
+## 结账
+
+```http
+POST /api/payment/checkout
+Content-Type: application/json
+Cookie: <Better Auth 会话>
+
+{ "type": "subscription", "planKey": "pro", "interval": "yearly", "locale": "zh" }
+```
+
+| 字段 | 取值 | 默认值 |
+| --- | --- | --- |
+| `type` | `"subscription"` 或 `"credits"` | 必填 |
+| `planKey` | 订阅时为套餐 `key`，积分时为积分包 `key`（`credits_500` 等） | 必填 |
+| `interval` | `"monthly"` 或 `"yearly"` | `"monthly"` |
+| `provider` | `"stripe"`、`"creem"`、`"polar"` 或 `"dodo"` | 由路由器选择 |
+| `currency` | `"usd"` 或 `"cny"` | `"usd"` |
+| `locale` | 界面语言，用于 `byLocale` 路由 | 无 |
+| `organizationId` | 以工作区名义购买；调用者必须是该工作区的 `admin` 或 `owner` | 无 |
+
+响应为 `{ "url": "..." }`，即网关托管的结账页面。支付完成后客户回到 `/settings/billing?success=true`（取消时为 `?canceled=true`）。每次结账都带有 Webhook 用来识别买家的 metadata：`userId`、`planKey`，订阅时还有 `interval`，设置了工作区时还有 `organizationId`。
+
+错误返回 `{ "error": "..." }`：未登录返回 `401`；provider、interval、currency、type、套餐或积分包无效，或者没有可用网关（`Price ID not configured`）时返回 `400`；工作区权限错误返回 `403` 或 `404`；网关调用失败返回 `500`。
+
+## 客户门户
+
+```http
+POST /api/payment/portal
+{ "provider": "stripe" }
+```
+
+该路由查找用户在对应网关的客户 ID（`user.stripe_customer_id`、`creem_customer_id`、`polar_customer_id` 或 `dodo_customer_id`），返回网关自带账单门户的 `{ "url": "..." }`。客户 ID 由 Webhook 写入，所以从未完成过支付的用户会得到 `404 No billing account found`。`provider` 默认为 `"stripe"`，账单页会传入当前订阅所属的网关。
+
+客户在该门户中更换套餐、更新银行卡和取消订阅。`PaymentProvider.cancelSubscription()` 供你在自己的代码中调用，内置路由不会调用它。使用 Stripe 时，请在创建第一个门户会话前，先在 Stripe 后台保存客户门户配置。
+
+## Webhook：校验、去重、重新拉取
+
+每个 Webhook 路由只有一行代码，调用 `webhook-handler.ts` 中的 `handlePaymentWebhook(gateway, request)`：
+
+1. **校验**：`parseWebhookEvent()` 对原始请求体校验签名并统一事件格式。Stripe 使用 SDK 和 `stripe-signature` 头；Creem 使用 `creem-signature` 中的十六进制 HMAC-SHA256；Polar 和 Dodo 使用 [Standard Webhooks](https://www.standardwebhooks.com) 头（`webhook-id`、`webhook-timestamp`、`webhook-signature`），时间戳容差为 5 分钟。签名错误返回 `400`，缺少密钥返回 `500`。
+2. **去重**：在 `webhook_event` 中认领事件 ID。已处理事件的重复投递返回 `200` 和 `"duplicate": true`。另一次投递仍在处理时到达的请求返回 `409`，让网关稍后重试。处理失败的事件，以及处理中卡住超过 15 分钟的事件，可以再次处理。
+3. **执行**：一次性购买发放对应积分包的积分；任何涉及订阅的事件都会触发 `syncSubscription()`。
+4. **记录**：结果写入 `webhook_log`，状态为 `success`、`skipped` 或 `failed`，请求体截断到 8,000 个字符。管理员可以在 `/admin/webhooks`（「Webhook 日志」）查看。处理出错时返回 `500`，由网关重试。
+
+### 重新拉取权威状态（Canonical Re-fetch）
+
+`sync-subscription.ts` 中的 `syncSubscription()` 从不相信 Webhook 中的订阅状态。它把事件当作信号，调用网关 API 的 `getSubscription()`，保存网关此刻给出的状态。决策由 `sync-plan.ts` 中的纯函数 `planSubscriptionSync()` 做出：
+
+- **归属不会变更**：已有记录保留原用户；新记录的用户取自结账 metadata，或网关的客户 ID。
+- **丢弃过期读取**：如果已存储的记录来自一次更晚开始的拉取，本次结果作废。
+- **套餐以商品为准**：用网关当前的价格或商品 ID 与 `site.config.ts` 匹配，因此客户在网关门户里切换套餐也能同步。
+- **未知用户或套餐会被跳过**并输出警告，通常意味着同一网关账户在本应用之外售出的订阅。
+
+因此重复、延迟、乱序的事件最终都会收敛到同一行数据。
+
+### 何时发放积分
+
+只有当某个事件证明当前周期已付款，**并且**网关报告订阅为 `active` 时，才会发放订阅的套餐积分：
+
+| 网关 | 付款凭证 |
+| --- | --- |
+| Stripe | `invoice.paid`（或 `invoice.payment_succeeded`） |
+| Creem | 订单已支付的 `checkout.completed`，`subscription.paid` |
+| Polar | 订阅的 `order.paid` |
+| Dodo Payments | 金额大于零的 `payment.succeeded`，`subscription.renewed`，没有试用期的 `subscription.active` |
+
+发放引用为 `subscription:<gateway>:<subscriptionId>:<periodStart>:<periodEnd>`，所以每个计费周期只会发放一次。套餐积分 35 天后过期。
+
+一次性购买由以下事件完成：Stripe 的 `checkout.session.completed` 或 `checkout.session.async_payment_succeeded`（已付款时），Creem 的 `checkout.completed`，Polar 中 `billing_reason: "purchase"` 的 `order.paid`，以及 Dodo 中不属于订阅的 `payment.succeeded`。发放引用为 `<gateway>:checkout:<paymentId>:credits`，批次在积分包的 `expiryDays` 后过期。买家还会收到收据邮件和站内通知。
+
+退款、争议和拒付不会自动处理：已发放的积分会保留在账户中。请在管理后台调整余额，或者扩展 `parseWebhookEvent()` 实现自动化。
+
+### 丢失的续费与年付套餐
+
+`GET /api/cron/subscription-credits` 每天运行：
+
+1. 对周期结束超过 24 小时、仍为 active 的订阅重新同步。如果网关仍报告其为 active，说明续费已收款，发放新周期的积分。
+2. 为 active 的年付订阅按月发放积分，按计费年度内的月份做幂等。
+
+调度方式见[部署上线](/zh/docs/deployment)。
+
+## 订阅状态
+
+各网关的状态被映射为 `subscription.status` 中的五个值：`active`、`trialing`、`past_due`、`canceled` 和 `incomplete`。设置为到期取消的订阅保持 `active`，同时 `cancel_at_period_end = true`。订阅变为 `canceled` 时，订阅者会收到取消通知邮件。
+
+## 新增网关
+
+1. 在 `src/lib/payment/<name>.ts` 中实现 `PaymentProvider`（`createSubscriptionCheckout`、`createOneTimeCheckout`、`createPortalSession`、`cancelSubscription`、`getSubscription`、`parseWebhookEvent`）。
+2. 把名称加入 `provider-names.ts` 的 `PAYMENT_PROVIDERS`，在 `index.ts` 中注册实例和 API 密钥变量，并在 `checkout-guards.ts` 的 `PLAN_PRICE_FIELD` 和 `PACK_PRICE_FIELD` 中添加价格字段。
+3. 在 `src/db/schema/auth.ts` 的 `user` 表中添加客户 ID 列，并在 `customers.ts` 的 `CUSTOMER_ID_FIELD` 中映射。运行 `pnpm db:push`。
+4. 在 `site.config.ts` 的 `plans` 和 `creditPacks` 中添加价格 ID。
+5. 创建 `src/app/api/webhooks/<name>/route.ts`：
+
+```typescript
+import { handlePaymentWebhook } from "@/lib/payment/webhook-handler";
+
+export function POST(request: Request) {
+  return handlePaymentWebhook("<name>", request);
+}
+```
+
+`src/lib/payment/*.test.ts` 中的单元测试展示了如何在不访问网络的情况下测试现有网关。

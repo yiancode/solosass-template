@@ -1,86 +1,201 @@
 ---
 title: "Configuration"
-description: "Customize your SoloSaaS project settings, branding, and integrations."
+description: "Every setting in site.config.ts, plus the other config files: use cases, i18n, Next.js, Drizzle and Velite."
 published: true
 section: "Getting Started"
-order: 2
+order: 4
 ---
 
-## Site Configuration
+Product settings live in one file, `src/config/site.config.ts`. Secrets and per-environment values live in environment variables, documented in [Environment Variables](/docs/environment-variables).
 
-The main configuration file is located at `src/config/site.config.ts`. This controls your site name, description, URLs, and feature flags.
+## Site basics
 
 ```typescript title="src/config/site.config.ts"
 export const siteConfig = {
-  name: "My SaaS",
-  description: "Your product description",
-  url: "https://yourdomain.com",
+  name: "SoloSaaS",
+  description: "An AI SaaS template for indie developers. Ship fast, ship smart.",
+  url: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+  ogImage: "/og.png",
+  // ...
 };
 ```
 
-## Authentication
+| Key | Used for |
+| --- | --- |
+| `name` | Page titles, email sender fallback, MCP server name, JSON-LD publisher, `llms.txt` heading |
+| `description` | Meta description, JSON-LD, `llms.txt` summary |
+| `url` | Absolute URLs everywhere: sitemap, canonical links, referral links, MCP origin check. Set `NEXT_PUBLIC_APP_URL` instead of editing it |
+| `ogImage` | Default Open Graph image, relative to `public/` |
 
-SoloSaaS uses [Better Auth](https://better-auth.com) for authentication. Configure your providers in the environment variables:
+## Landing page
 
-```env
-# GitHub OAuth
-GITHUB_CLIENT_ID="..."
-GITHUB_CLIENT_SECRET="..."
+`siteConfig.landing` holds the landing page data. Part of it is translated and part is not:
 
-# Google OAuth
-GOOGLE_CLIENT_ID="..."
-GOOGLE_CLIENT_SECRET="..."
+| Key | Notes |
+| --- | --- |
+| `hero` | Only `ctaPrimary.href` and `ctaSecondary.href` are rendered from here. The visible hero text comes from `landing.heroBadge`, `heroTitle`, `heroSubtitle`, `heroCta` and `heroCtaSecondary` in `src/i18n/locales/*.json`. `hero.subheadline` is also used in `/llms.txt` |
+| `features` | `icon`, `title`, `description`. Rendered as-is in every locale and listed in `/llms-full.txt` |
+| `testimonials` | `name`, `handle`, `avatar`, `text`. The shipped entries are placeholders: replace or remove them |
+| `faq` | `question`, `answer`. Rendered on the home page, emitted as `FAQPage` JSON-LD and included in `/llms-full.txt` |
+| `logoCloud` | `name`, `logo` (paths under `public/logos/`) |
+
+Features, testimonials, FAQ and plan copy are plain strings, so both locales show the same text. Move them into the locale files if you need them translated.
+
+## Payment routing
+
+```typescript
+payment: {
+  defaultProvider: "stripe",
+  byCurrency: { cny: "stripe" },   // only Stripe offers WeChat Pay and Alipay here
+  byLocale: {},                    // e.g. { zh: "creem" }
+  fallbackOrder: ["polar", "dodo", "creem", "stripe"],
+},
 ```
 
-## Database
+A checkout uses the first gateway that has credentials and a price for the item, trying `byCurrency`, then `byLocale`, then `defaultProvider`, then `fallbackOrder`. See [Payments & Billing](/docs/payments).
 
-Set your PostgreSQL connection string in `.env.local`:
+## Plans
 
-```env
-DATABASE_URL="postgresql://user:pass@host:5432/dbname"
+```typescript
+plans: [
+  {
+    key: "pro",
+    name: "Pro",
+    monthlyPrice: 19,
+    yearlyPrice: 190,
+    credits: 2000,            // granted per month while the subscription is active
+    popular: true,
+    features: ["2000 AI credits/month", "..."],
+    stripePriceIds: { monthly: process.env.STRIPE_PRO_MONTHLY_PRICE_ID || "", yearly: "..." },
+    creemProductIds: { monthly: "...", yearly: "..." },
+    polarProductIds: { monthly: "...", yearly: "..." },
+    dodoProductIds: { monthly: "...", yearly: "..." },
+  },
+],
 ```
 
-Apply the schema:
+- `key` is stored in `subscription.plan_id` and sent as `planKey` to checkout. Do not rename it once customers exist.
+- `monthlyPrice` and `yearlyPrice` are display prices in USD. The amount charged is whatever the gateway's price or product says, so keep them in sync.
+- `credits` is granted every month: on each paid renewal, and by the daily cron for yearly plans.
+- The gateway IDs map a plan to products at each gateway. An empty ID means that gateway cannot sell that plan. Webhooks use the same IDs to recognize which plan a subscription belongs to.
+- The `free` plan has `null` IDs everywhere. It is a display entry; free users simply have no subscription.
 
-```bash
-pnpm db:push
+## Credit packs
+
+```typescript
+creditPacks: [
+  {
+    key: "credits_500",
+    credits: 500,
+    price: 5,
+    stripePriceId: process.env.STRIPE_CREDITS_500_PRICE_ID || "",
+    creemProductId: "...",
+    polarProductId: "...",
+    dodoProductId: "...",
+    expiryDays: 365,
+  },
+  // credits_2000 ($15), credits_10000 ($50)
+],
 ```
 
-## Payments
+Packs are one-time purchases. `expiryDays` sets when the purchased batch expires. Configure the gateway product as a one-time payment, not a subscription.
 
-Stripe, Creem, Polar and Dodo Payments share one interface. Configure at least one; gateways without keys are skipped:
+## AI
 
-```env
-STRIPE_SECRET_KEY="sk_..."
-STRIPE_WEBHOOK_SECRET="whsec_..."
-
-POLAR_ACCESS_TOKEN="polar_oat_..."
-POLAR_WEBHOOK_SECRET="..."
-POLAR_SERVER="production"
+```typescript
+ai: {
+  defaultModel: "gpt-6-luna",
+  systemPrompt: "You are a helpful AI assistant.",
+  enabledModels: ["gpt-6-luna", "gpt-6.2-sol", "claude-opus-5-5", "claude-haiku-5-5",
+                  "gemini-4-hydrogen", "deepseek-flash", "openai/gpt-oss-120b"],
+  freeModels: ["gpt-6-luna", "deepseek-flash"],
+  metering: { creditValueUsd: 0.005, markup: 1.5, minCreditsPerRequest: 1 },
+  creditsPerMessage: {},
+  maxInputTokens: 100_000,
+  maxOutputTokens: 8192,
+  image: { model: "gpt-image-2.6-flare", quality: "medium", credits: 20 },
+},
 ```
 
-Also set the product or price IDs listed in `.env.example`. `siteConfig.payment` decides which gateway a customer gets, by currency, by language, then by `fallbackOrder`.
+| Key | Effect |
+| --- | --- |
+| `defaultModel` | Used when a chat request or MCP call names no model |
+| `systemPrompt` | System prompt for chat, and for MCP completions that send none |
+| `enabledModels` | IDs from `src/lib/ai/models.ts` that users may call. Only enable models whose provider key is set |
+| `freeModels` | Declared for your own use. No code reads it yet, so it does not make a model free |
+| `metering` | Token pricing: provider cost × `markup` ÷ `creditValueUsd`, at least `minCreditsPerRequest` |
+| `creditsPerMessage` | Optional flat price per request for specific model IDs, bypassing token pricing |
+| `maxInputTokens` | Requests whose estimated prompt is larger are refused (413 in chat) |
+| `maxOutputTokens` | Output cap per request, thinking tokens included. Also sizes the credit hold |
+| `image` | Model, quality and flat credit price of `/api/ai/image` |
 
-Creem, Polar and Dodo Payments are merchants of record: they sell on your behalf and handle VAT and sales tax worldwide. With Stripe, that is your responsibility.
+Details and worked examples: [AI Models & Metering](/docs/ai).
 
-## AI Models
+## Auth
 
-Add a key for each provider you use:
-
-```env
-OPENAI_API_KEY="sk-..."
-ANTHROPIC_API_KEY="sk-ant-..."
-GOOGLE_AI_API_KEY="..."
+```typescript
+auth: {
+  enabledProviders: ["github", "google", "linuxdo", "wechat", "email"],
+  newUserCredits: 100,
+},
 ```
 
-Then list the models in `siteConfig.ai.enabledModels`. Available models and their prices are in `src/lib/ai/models.ts`. Requests are billed by tokens; `siteConfig.ai.metering` sets your markup and the value of a credit.
+`enabledProviders` controls which sign-in buttons render and whether email and password sign-in is on. A provider is only registered with Better Auth when its credentials are also set. `"wechat"` is not read by the WeChat routes; see [Authentication](/docs/authentication). `newUserCredits` is granted once per new account and never expires.
 
-## Abuse Protection
+## Referrals
 
-Rate limits are counted in Postgres by default. For high traffic, set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to use Redis instead.
+```typescript
+referrals: {
+  enabled: true,
+  referrerCredits: 100,
+  referredCredits: 50,
+  creditExpiryDays: 365,
+  maxRewardsPerMonth: 50,
+  commissionRate: 0.2,
+  cookieDays: 30,
+},
+```
 
-To protect the waitlist form with Cloudflare Turnstile, set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
+See [Referrals & Waitlist](/docs/growth).
+
+## Social links and analytics
+
+`social` (`twitter`, `github`, `discord`, `email`) feeds the footer, the `Organization` JSON-LD and `/llms.txt`. `analytics` reads `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` and `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`; each tool loads only when its value is set.
+
+## Use-case pages
+
+`src/config/pseo.config.ts` defines programmatic SEO pages. Each entry becomes `/use-cases/<slug>` in every locale and is added to the sitemap and `/llms.txt`:
+
+```typescript title="src/config/pseo.config.ts"
+{
+  slug: "ai-chatbot",
+  published: true,
+  content: {
+    en: { title, description, intro, benefits: [...], steps: [...], faq: [...] },
+    zh: { /* same fields */ },
+  },
+}
+```
+
+`content` must have an entry for every locale. See [SEO & GEO](/docs/seo).
 
 ## Internationalization
 
-SoloSaaS supports English and Chinese out of the box. Translation files are located in `src/i18n/locales/`. Add or modify translations by editing the JSON files directly.
+| File | Purpose |
+| --- | --- |
+| `src/i18n/routing.ts` | `locales: ["en", "zh"]`, `defaultLocale: "en"`, `localePrefix: "as-needed"` |
+| `src/i18n/locales/en.json`, `zh.json` | UI strings, grouped by namespace (`landing`, `billing`, `docs`, …) |
+| `src/i18n/request.ts` | Loads the message file for the request's locale |
+
+To add a language, add it to `routing.ts` and create its message file, then update the places that list locales explicitly: the `(en|zh)` filename pattern in `velite.config.ts`, the `["en", "zh"]` arrays in `src/app/[locale]/(marketing)/docs/[slug]/page.tsx` and `src/app/feed.xml/route.ts`, the locale type in `src/i18n/request.ts`, and the `content` of every use case.
+
+## Other config files
+
+| File | What to know |
+| --- | --- |
+| `next.config.ts` | `output: "standalone"`; `typescript.ignoreBuildErrors` and `eslint.ignoreDuringBuilds` are on, so run `pnpm exec tsc --noEmit` yourself; `images.remotePatterns` allows GitHub and Google avatars and `*.r2.cloudflarestorage.com` |
+| `drizzle.config.ts` | Schema `./src/db/schema/index.ts`, migrations in `./drizzle`, throws without `DATABASE_URL` |
+| `velite.config.ts` | `docs` and `blog` collections, MDX plugins. See [Writing Docs & Blog Posts](/docs/content) |
+| `biome.json` | Lint and format rules for `pnpm lint` |
+| `components.json` | shadcn/ui settings for adding components |
+| `vercel.json`, `Dockerfile`, `wrangler.jsonc`, `open-next.config.ts`, `ecosystem.config.js` | Deployment targets. See [Deployment](/docs/deployment) |

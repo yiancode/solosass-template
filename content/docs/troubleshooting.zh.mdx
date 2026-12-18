@@ -1,0 +1,117 @@
+---
+title: "故障排查与常见问题"
+description: "安装、登录、支付、AI、MCP 和部署中常见问题的解决办法，以及常见问题解答。"
+published: true
+section: "参考"
+order: 51
+---
+
+## 安装与构建
+
+**`pnpm db:push` 报错 `.env.local: not found`。** `db:*` 和 `test:integration` 脚本通过 `node --env-file=.env.local` 运行，即使变量已经导出到环境中，也要求该文件存在。请从 `.env.example` 创建它。
+
+**`DATABASE_URL is required for Drizzle commands`。** 缺少该变量时 `drizzle.config.ts` 会直接报错，请把它加入 `.env.local`。
+
+**`tsc` 报错 `Cannot find module '#site/content'`。** `#site/content` 指向自动生成、不纳入版本控制的 `.velite/` 目录。请先运行一次 `pnpm exec velite`（或 `pnpm dev` / `pnpm build`），再运行 `pnpm exec tsc --noEmit`。
+
+**有类型错误，`pnpm build` 却能通过。** `next.config.ts` 设置了 `typescript.ignoreBuildErrors`。请在 CI 中和部署前运行 `pnpm exec tsc --noEmit`。
+
+**`pnpm test` 找不到测试。** 该脚本向 `node --test` 传入了 glob 模式，请使用 Node.js 22。
+
+**某个功能你从未配置，却表现得像已经配置了一样。** `.env.example` 中有非空的占位值（`RESEND_API_KEY=re_...`、`STRIPE_SECRET_KEY=sk_test_...`、`OPENAI_API_KEY=sk-...`）。任何非空值都算已配置，请清除你不使用的那些。
+
+## 登录
+
+**能注册，但登录时提示邮箱未验证，也收不到邮件。** 设置了 `RESEND_API_KEY` 会强制要求邮箱验证，但邮件发送失败了：密钥是占位值，或者发件域名没有在 Resend 中验证。请修正密钥和 `RESEND_FROM`，或者在开发期间删除该密钥。
+
+**出现 `redirect_uri_mismatch` 或类似的 OAuth 错误。** 登录方式的回调地址必须恰好是 `NEXT_PUBLIC_APP_URL` + `/api/auth/callback/<provider>`，而 `NEXT_PUBLIC_APP_URL` 必须是用户实际访问的地址。
+
+**OAuth 按钮显示了，但点击后失败。** 按钮由 `siteConfig.auth.enabledProviders` 决定，而登录方式本身只有在设置了 Client ID 和 Secret 后才会注册。请设置它们，或者把该登录方式从列表中移除。
+
+**设置了 `role = 'admin'` 后，`/admin` 仍然跳转到 `/dashboard`。** 会话最多会缓存用户信息一小时。请退出后重新登录。
+
+**删除账号失败。** Better Auth 的 `deleteUser` 端点默认关闭，请按[身份认证](/zh/docs/authentication)中的说明开启。
+
+**应用报错 `BETTER_AUTH_SECRET is required`。** `NODE_ENV=production` 时该变量必填。请在运行环境中设置它，仅在构建时设置是不够的。
+
+**微信登录跳转并带有 `error=wechat_not_configured`，或微信拒绝了回调地址。** 请设置 `WECHAT_APP_ID` 和 `WECHAT_APP_SECRET`，并把你的域名登记为公众号的网页授权回调域名。
+
+**被邀请人无法接受工作区邀请。** 被邀请人必须使用已验证、且与受邀地址相同的邮箱登录。没有配置 Resend 时，邮箱密码账号永远无法完成验证；请使用 OAuth 登录或配置 Resend。
+
+## 支付
+
+**结账返回 `Price ID not configured`。** 该商品没有可用的支付网关。网关需要有 API 密钥，并且对应的套餐、计费周期或积分包必须配置了非空的价格 ID 或产品 ID。如果请求指定了 `provider`，则只会考虑该网关。
+
+**付款成功了，但积分没有到账。** 打开 `/admin/webhooks`：
+
+- **没有记录**：网关根本没有请求到你的服务器。请检查 Webhook 地址、订阅的事件，以及服务器能否从公网访问。
+- **没有记录，网关显示 `400`**：签名校验失败，说明密钥不对；`stripe listen` 打印的密钥与控制台端点的密钥不同。对于 Polar 和 Dodo，还要检查服务器时钟：时间戳偏差超过 5 分钟会被拒绝。
+- **没有记录，网关显示 `500 Webhook is not configured`**：缺少 Webhook 密钥变量。
+- **`skipped`**：事件没有匹配到任何内容。通常是网关中的价格 ID 或产品 ID 与环境变量中的不一致，导致无法识别套餐或积分包；也可能是订阅在本应用之外创建。
+- **`failed`**：错误信息列会说明原因。网关会重试失败的投递。
+
+**看不到「管理订阅」按钮，或者门户返回 `No billing account found`。** 客户 ID 是从 Webhook 中保存的。在该用户的某个 Webhook 处理成功之前，没有可打开的门户。使用 Stripe 时，还需要在控制台中保存一份客户门户配置。
+
+**年付订阅用户只收到过一次积分。** 年付套餐的每月积分由 `/api/cron/subscription-credits` 发放，请确保它每天运行。
+
+**某个 Webhook 返回了 `409`。** 同一事件的另一次投递正在处理中。网关会重试，重试时会被当作重复事件响应，无需处理。
+
+## AI
+
+**提示 `402 Insufficient credits`，但一条消息只需要几个积分。** 请求会先按最坏情况预扣：prompt 加上 `ai.maxOutputTokens` 个输出 Token。输出上限为 8,192 Token 时，`claude-opus-5-5` 处理一条短 prompt 也会预扣约 51 积分。响应中包含 `creditsRequired` 和 `balance`。请调低 `maxOutputTokens` 或充值。已过期的积分也会影响这里：在每日过期任务运行之前，余额中仍会显示它们，但它们已经无法使用。
+
+**`Model not available`。** 该模型 ID 不在 `siteConfig.ai.enabledModels` 中。
+
+**只有某一个供应商的对话失败。** 它的 API 密钥缺失或无效，服务器日志中会出现 `[AI Chat] Stream error`。请把该供应商的模型从 `enabledModels` 中移除，或设置密钥。
+
+**回答一次性全部出现，而不是流式输出。** 有代理在缓冲响应。使用 Nginx 时请设置 `proxy_buffering off`（见[部署上线](/zh/docs/deployment)）。
+
+**`429 Too many requests`。** 对话每个用户每分钟最多 20 次，图片 5 次。`Retry-After` 响应头会告诉你何时可以重试。
+
+## MCP
+
+**`401 Unauthorized`。** 请发送带完整密钥的 `Authorization: Bearer sk-...`（`sk-` 加 64 位十六进制字符）。已过期的密钥和被封禁用户的密钥会被拒绝。
+
+**`403 Origin not allowed`。** 请求来自其他源的网页，例如基于浏览器的调试工具。请使用不发送 `Origin` 的桌面或命令行客户端，或者从你自己的域名发起调用。
+
+**`400` 并提示 `Header mismatch`。** 使用 `2026-07-28` 协议的客户端必须发送 `MCP-Protocol-Version`、`Mcp-Method`，对于 `tools/call` 和 `resources/read` 还需要 `Mcp-Name`，并且都要与请求体一致。
+
+## 部署
+
+**链接、站点地图或规范链接指向 `localhost`。** 构建时缺少 `NEXT_PUBLIC_APP_URL`。请设置后重新构建。
+
+**Vercel 部署失败，提示与 Secret `app_url` 有关。** `vercel.json` 引用了 Vercel 的旧版 Secret。请删除其中的 `env` 块，把 `NEXT_PUBLIC_APP_URL` 设为普通环境变量。
+
+**定时任务路由返回 `401`。** 应用运行环境中没有设置 `CRON_SECRET`，或者调度器没有发送 `Authorization: Bearer <CRON_SECRET>`。
+
+**`/api/health` 返回 `503`。** 应用无法在 3 秒内连接数据库。请检查 `DATABASE_URL`、网络规则；在 Workers 上还要检查 Hyperdrive 绑定。
+
+**Docker env 文件中的变量不生效。** 去掉值两边的引号，Docker 会把引号当作值的一部分。
+
+**上传的图片无法加载。** `R2_PUBLIC_URL` 没有设为存储桶的公开访问地址，导致 URL 指向私有的 S3 端点。
+
+## 文档与内容
+
+**构建在某个 MDX 文件上失败。** 正文中的 `{`、`}` 或 `<` 被解析成了 JSX。请把它们放进反引号或进行转义。见[编写文档与博客](/zh/docs/content)。
+
+**新页面没有出现在侧边栏中。** 检查 `published` 是否为 `false`，文件名是否以 `.en.mdx` 或 `.zh.mdx` 结尾，以及 Velite 是否已经运行。
+
+## 常见问题
+
+**需要同时接入四个支付网关吗？** 不需要，一个就够。没有 API 密钥的网关会被跳过。
+
+**应该先接入哪个网关？** 如果面向全球销售且不想自己处理税务，选择 Merchant of Record（Creem、Polar 或 Dodo Payments）。如果需要微信支付和支付宝，选择 Stripe。
+
+**支持人民币吗？** 支持。当结账请求发送 `"currency": "cny"` 时，可以通过 Stripe 使用银行卡、微信支付和支付宝付款。内置页面不发送币种，因此按美元结账。
+
+**免费用户每月都能获得积分吗？** 不能。代码只在注册时发放一次 `newUserCredits`。Free 套餐中的“100 AI credits/month”只是 `site.config.ts` 中的展示文案；请修改它，或自行实现每月发放。
+
+**退款时会发生什么？** 不会自动处理，已经发放的积分会保留。请在管理后台中调整余额。
+
+**工作区成员可以共享积分吗？** 暂时不能。积分属于用户；`credit_account.organization_id` 是为共享积分池预留的扩展点。
+
+**`freeModels` 会生效吗？** 不会。它在 `site.config.ts` 中声明，但没有任何代码读取它。
+
+**如何添加一种语言？** 见[配置说明](/zh/docs/configuration)。
+
+**在哪里反馈 Bug？** 在 [GitHub](https://github.com/yiancode/solosass-template) 上。

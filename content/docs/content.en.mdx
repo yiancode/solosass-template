@@ -1,0 +1,117 @@
+---
+title: "Writing Docs & Blog Posts"
+description: "Add MDX docs and blog posts in English and Chinese: file naming, frontmatter, sidebar order, Markdown features and MDX pitfalls."
+published: true
+section: "SEO & Content"
+order: 31
+---
+
+Docs and blog posts are MDX files in `content/`, compiled by [Velite](https://velite.js.org) into `.velite/` and imported in code as `#site/content`. `pnpm dev` recompiles on save; `pnpm build` runs `velite` before `next build`.
+
+## File names and locales
+
+```text
+content/docs/<slug>.en.mdx    → /docs/<slug>
+content/docs/<slug>.zh.mdx    → /zh/docs/<slug>
+content/blog/<slug>.en.mdx    → /blog/<slug>
+content/blog/<slug>.zh.mdx    → /zh/blog/<slug>
+```
+
+The locale comes from the `.en` or `.zh` suffix; a file without one is treated as English. The URL uses only the file name, so subfolders do not create nested URLs, and two files with the same name in different folders collide. Give both translations of a page the same slug.
+
+## Doc frontmatter
+
+```yaml
+---
+title: "Payments & Billing"          # required, up to 200 characters
+description: "One or two sentences."  # required, up to 500 characters
+published: true                      # default true; false hides the page everywhere
+section: "Core Features"             # sidebar group, default "General"
+order: 12                            # sort key, default 999
+---
+```
+
+How the sidebar is built (`src/lib/docs.ts`):
+
+- Published docs of the current locale are sorted by `order`.
+- They are grouped by `section`, and groups appear in the order of their first page. Keep each section's `order` values in one contiguous range.
+- Previous and next links follow `order` across sections.
+- `/docs` redirects to the page with the lowest `order`.
+
+Sections are free text, so each locale names its own (`"Core Features"` and `"核心功能"`). Keep slugs, `order` and section boundaries identical across locales so both sidebars match.
+
+The `description` is shown under the title, used as the meta description and listed in `/llms.txt`. The full Markdown of English docs is published in `/llms-full.txt` (see [SEO & GEO](/docs/seo)).
+
+## Blog frontmatter
+
+```yaml
+---
+title: "Deploying to production"
+description: "Shown on cards, in meta tags, RSS and llms.txt."
+date: 2026-12-01            # required, ISO date; posts are sorted newest first
+published: true
+image: "/images/cover.png"  # optional, used for Open Graph and Twitter cards
+category: "Tutorial"        # optional, creates /blog/categories/<category>
+tags: ["deployment", "docker"]   # optional, creates /blog/tags/<tag>
+author: "SoloSaaS"          # default "SoloSaaS"
+---
+```
+
+Posts appear on `/blog`, in `/feed.xml`, in the sitemap and in `/llms.txt`.
+
+## Markdown features
+
+- **GitHub Flavored Markdown** (`remark-gfm`): tables, task lists, strikethrough, autolinked URLs.
+- **Heading anchors**: `rehype-slug` adds IDs and `rehype-autolink-headings` makes headings links. `##` and `###` headings form the "On this page" list.
+- **Code highlighting** (`rehype-pretty-code` with `github-light` and `github-dark-dimmed`). Add a language after the fence. A `title` shows a file name bar:
+
+````markdown
+```typescript title="src/config/site.config.ts"
+export const siteConfig = { name: "My SaaS" };
+```
+````
+
+- **Diagrams**: there is no Mermaid support. Draw diagrams as text in a ` ```text ` block, as the [Architecture](/docs/architecture) page does, or add a static image.
+- **Images**: put files in `public/` and reference them with absolute paths, e.g. `![Dashboard](/images/dashboard.png)`.
+- **Callouts**: the `Callout` component is available without an import:
+
+```mdx
+<Callout type="warning">
+  Never point integration tests at production.
+</Callout>
+```
+
+`type` is `info` (default), `warning`, `error` or `success`. JSX appears as literal tags in `/llms-full.txt`, so prefer plain Markdown in docs.
+
+## Links
+
+Link to other pages with absolute paths: `/docs/<slug>` in English pages and `/zh/docs/<slug>` in Chinese pages. Links starting with `http` open in a new tab.
+
+To check that every internal doc link points to an existing file:
+
+```bash
+for link in $(grep -rhoE '\]\(/(zh/)?docs/[a-z0-9-]+' content | sed 's/^](//' | sort -u); do
+  slug=${link##*/}; locale=en
+  case $link in /zh/*) locale=zh ;; esac
+  [ -f "content/docs/$slug.$locale.mdx" ] || echo "Broken: $link"
+done
+```
+
+## MDX pitfalls
+
+MDX parses JSX, so a few characters mean something in prose:
+
+| Write | Problem | Instead |
+| --- | --- | --- |
+| `{name}` or `<name>` in a sentence | Parsed as a JSX expression or tag; the build fails | Put it in backticks, or escape it: `\{`, `&lt;` |
+| `<!-- comment -->` | HTML comments are not supported | `{/* comment */}` |
+| `<https://example.com>` | Angle-bracket autolinks are not supported | `[example.com](https://example.com)` or a bare URL |
+
+Inside code blocks and inline code, everything is literal.
+
+## Checklist for a new page
+
+1. Create `content/docs/<slug>.en.mdx` and `content/docs/<slug>.zh.mdx` with the same slug, `order` and matching sections.
+2. Write a specific `description`: it ends up in search results and `/llms.txt`.
+3. Link to related pages with `/docs/...` and `/zh/docs/...`.
+4. Run `pnpm build` (or keep `pnpm dev` running) and open the page in both locales.

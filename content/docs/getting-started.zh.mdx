@@ -1,22 +1,25 @@
 ---
 title: "快速开始"
-description: "几分钟内完成 SoloSaaS 项目的搭建与运行。"
+description: "在本地运行 SoloSaaS：安装依赖、配置环境变量、创建数据库表，并以管理员身份登录。"
 published: true
-section: "快速开始"
-order: 1
+section: "入门"
+order: 2
 ---
 
 ## 前置条件
 
-开始之前，请确保已安装以下工具：
+- **Node.js 22**。Dockerfile 和部署脚本都使用 Node 22，`pnpm test` 也依赖 Node 测试运行器的 glob 支持。
+- **pnpm 10**。`package.json` 的 `packageManager` 固定为 `pnpm@10.0.0`。
+- **PostgreSQL**。本地、Docker、Neon、Supabase 或其他托管服务均可。
 
-- **Node.js** 20 或更高版本
-- **pnpm** 10 或更高版本
-- **PostgreSQL** 数据库（本地或托管均可）
+还没有 Postgres？可以用 Docker 启动一个：
 
-## 安装
+```bash
+docker run --name solosass-db -d -p 5432:5432 \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=solosass postgres:17
+```
 
-克隆仓库并安装依赖：
+## 1. 安装
 
 ```bash
 git clone https://github.com/yiancode/solosass-template.git my-saas
@@ -24,43 +27,98 @@ cd my-saas
 pnpm install
 ```
 
-## 环境配置
-
-复制示例环境变量文件：
+## 2. 配置环境变量
 
 ```bash
 cp .env.example .env.local
 ```
 
-填入必要的配置值：
+启动应用只需要四个值：
 
-```env
-DATABASE_URL="postgresql://user:pass@localhost:5432/mydb"
-BETTER_AUTH_SECRET="your-secret-key"
+```env title=".env.local"
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/solosass
+BETTER_AUTH_SECRET=   # openssl rand -base64 32
+CRON_SECRET=          # 任意随机字符串
 ```
 
-## 启动开发
+**请清空用不到的占位值。** `.env.example` 中有一些非空占位符，例如 `RESEND_API_KEY=re_...`、`STRIPE_SECRET_KEY=sk_test_...`、`OPENAI_API_KEY=sk-...` 和 `GROQ_API_KEY=gsk_...`。代码把任何非空值都视为已配置：
 
-运行开发服务器：
+- `RESEND_API_KEY` 保留占位值会强制开启邮箱验证，而验证邮件全部发送失败。
+- `STRIPE_SECRET_KEY` 保留占位值会让支付路由选中 Stripe，结账时在 Stripe API 处报错。
+
+`db:*` 脚本通过 `node --env-file=.env.local` 读取 `.env.local`，所以即使变量已经在 shell 中导出，这个文件也必须存在。
+
+全部变量见[环境变量](/zh/docs/environment-variables)。
+
+## 3. 创建数据库表
+
+```bash
+pnpm db:push
+```
+
+`db:push` 会比较 `src/db/schema/` 中的 Drizzle Schema 和数据库，并直接应用差异，这是开发阶段最快的方式。如果你更想要带版本的 SQL 迁移，可以先生成到 `./drizzle`，再执行：
+
+```bash
+pnpm db:generate   # 在 ./drizzle 生成 SQL 文件
+pnpm db:migrate    # 执行尚未应用的迁移
+```
+
+`drizzle/` 已写入 `.gitignore`，如果要提交迁移文件，请删掉那一行。同一个数据库请固定使用其中一种方式。
+
+## 4. 启动开发服务器
 
 ```bash
 pnpm dev
 ```
 
-在浏览器中打开 [http://localhost:3000](http://localhost:3000)，你应该能看到落地页。
+该命令同时运行 `velite --watch`（把 `content/` 编译到 `.velite/`）和 `next dev --turbopack`。打开 `http://localhost:3000`。
 
-## 项目结构
+## 5. 注册账号
 
+在 `/sign-up` 用邮箱和密码注册。未设置 `RESEND_API_KEY` 时没有验证步骤，注册后直接登录。每个新账号都会获得 `siteConfig.auth.newUserCredits`（100）积分。
+
+`siteConfig.auth.enabledProviders` 中列出的 GitHub、Google、LinuxDo 都会显示登录按钮，但只有设置了对应的 Client ID 和 Secret 才能使用。详见[身份认证](/zh/docs/authentication)。
+
+## 6. 设置管理员
+
+管理后台 `/admin` 要求 `role = 'admin'`。项目没有初始化脚本，请用 SQL 设置：
+
+```sql
+UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 ```
-src/
-├── app/            # Next.js App Router 页面
-├── components/     # React 组件
-├── config/         # 站点配置
-├── i18n/           # 国际化
-├── lib/            # 工具函数和共享逻辑
-└── styles/         # 全局样式
+
+然后退出并重新登录。会话会在 Cookie 中缓存用户信息最长一小时，在此之前新角色可能不会生效。
+
+## 7. 体验 AI 功能
+
+至少添加一个供应商密钥，例如 `OPENAI_API_KEY`，然后重启 `pnpm dev`。默认模型 `gpt-6-luna` 属于 OpenAI。请把没有配置密钥的供应商的模型从 `siteConfig.ai.enabledModels` 中移除，否则用户选中后会报错。然后打开 `/ai/chat`。
+
+## 8. 本地测试支付（可选）
+
+按照[支付与账单](/zh/docs/payments)配置一个网关。网关需要能访问你的 Webhook 地址，因此本地测试需要内网穿透。以 Stripe 为例，Stripe CLI 会转发事件，并输出用作 `STRIPE_WEBHOOK_SECRET` 的签名密钥：
+
+```bash
+stripe listen --forward-to localhost:3000/api/webhooks/stripe
 ```
+
+## 常用命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `pnpm dev` | Velite 监听模式 + `next dev --turbopack` |
+| `pnpm build` | `velite && next build`（standalone 输出） |
+| `pnpm start` | `next start` |
+| `pnpm lint` / `pnpm lint:fix` | Biome 检查，可选自动修复 |
+| `pnpm format` | Biome 格式化 |
+| `pnpm exec tsc --noEmit` | 类型检查。`next build` 会跳过类型错误（`ignoreBuildErrors`），请自行运行 |
+| `pnpm test` | 单元测试：`node --test --import tsx "src/**/*.test.ts"` |
+| `RUN_DB_INTEGRATION_TESTS=1 pnpm test:integration` | 针对 `.env.local` 中数据库的集成测试，切勿指向生产库 |
+| `pnpm db:push` / `db:generate` / `db:migrate` / `db:studio` | Drizzle Kit，读取 `.env.local` |
+| `pnpm email` | 在 3333 端口预览 React Email 邮件模板 |
 
 ## 下一步
 
-开发服务器运行起来之后，前往[配置说明](/zh/docs/configuration)自定义你的项目设置。
+- [架构概览](/zh/docs/architecture)：请求、支付和 AI 调用在代码中如何流转。
+- [配置说明](/zh/docs/configuration)：修改产品名称、设置套餐、选择模型。
+- [部署上线](/zh/docs/deployment)：发布到生产环境。

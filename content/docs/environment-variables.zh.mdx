@@ -1,0 +1,116 @@
+---
+title: "环境变量"
+description: "SoloSaaS 读取的每个环境变量：用途、哪些功能需要它，以及缺失时会发生什么。"
+published: true
+section: "部署"
+order: 41
+---
+
+开发时把 `.env.example` 复制为 `.env.local`。生产环境中，可以在托管平台的控制台、Docker env 文件，或 standalone 目录下的 `.env.local` 中设置变量（见[部署上线](/zh/docs/deployment)）。
+
+两条规则处处适用：
+
+- **任何非空值都算已设置。** 请清除 `.env.example` 中你不使用的服务的占位值；`RESEND_API_KEY=re_...` 或 `STRIPE_SECRET_KEY=sk_test_...` 会用无效凭据开启对应功能。
+- **`NEXT_PUBLIC_*` 变量在构建时固定。** 它们会被写入客户端代码，修改后必须重新构建。
+
+## 核心
+
+| 变量 | 是否必填 | 说明 |
+| --- | --- | --- |
+| `NEXT_PUBLIC_APP_URL` | 是 | 公开源地址，例如 `https://yourdomain.com`，默认 `http://localhost:3000`。用于绝对 URL、Better Auth、结账返回地址、邀请链接、站点地图和 MCP 的 Origin 校验。构建时固定 |
+| `DATABASE_URL` | 是 | PostgreSQL 连接字符串。缺少时 Drizzle 命令会失败 |
+| `BETTER_AUTH_SECRET` | 是 | 用于签名会话。可用 `openssl rand -base64 32` 生成。生产环境缺少时应用启动即报错 |
+| `CRON_SECRET` | 使用定时任务时 | `/api/cron/*` 的 Bearer 令牌。缺少时两个路由都会拒绝所有请求 |
+
+## 身份认证
+
+| 变量 | 是否必填 | 说明 |
+| --- | --- | --- |
+| `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` | 启用 `github` 时 | 回调：`/api/auth/callback/github` |
+| `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` | 启用 `google` 时 | 回调：`/api/auth/callback/google` |
+| `LINUXDO_CLIENT_ID`、`LINUXDO_CLIENT_SECRET` | 启用 `linuxdo` 时 | 回调：`/api/auth/callback/linuxdo` |
+| `WECHAT_APP_ID`、`WECHAT_APP_SECRET` | 使用微信扫码登录时 | 微信公众号凭据。缺少 `WECHAT_APP_ID` 时，`/api/wechat/qrcode` 返回 `503` |
+
+缺少凭据的登录方式不会被注册，但只要它在 `siteConfig.auth.enabledProviders` 中，按钮仍会显示。
+
+## 支付
+
+至少需要一个支付网关才能售卖。设置了 API 密钥的网关即视为已配置。
+
+| 变量 | 说明 |
+| --- | --- |
+| `STRIPE_SECRET_KEY` | `sk_test_...` 或 `sk_live_...` |
+| `STRIPE_WEBHOOK_SECRET` | `whsec_...`，来自 Webhook 端点或 `stripe listen` |
+| `STRIPE_PRO_MONTHLY_PRICE_ID`、`STRIPE_PRO_YEARLY_PRICE_ID` | Pro 套餐的周期性价格 |
+| `STRIPE_CREDITS_500_PRICE_ID`、`STRIPE_CREDITS_2000_PRICE_ID`、`STRIPE_CREDITS_10000_PRICE_ID` | 积分包的一次性价格 |
+| `CREEM_API_KEY` | 以 `creem_test_` 开头的密钥使用 Creem 测试 API |
+| `CREEM_WEBHOOK_SECRET` | 用于签名 `creem-signature` 请求头 |
+| `CREEM_PRO_MONTHLY_PRODUCT_ID`、`CREEM_PRO_YEARLY_PRODUCT_ID`、`CREEM_CREDITS_500_PRODUCT_ID`、`CREEM_CREDITS_2000_PRODUCT_ID`、`CREEM_CREDITS_10000_PRODUCT_ID` | Creem 产品 ID |
+| `POLAR_ACCESS_TOKEN` | 组织访问令牌 |
+| `POLAR_WEBHOOK_SECRET` | Standard Webhooks 密钥；旧格式和 `whsec_` 格式都支持 |
+| `POLAR_SERVER` | 设为 `sandbox` 使用沙盒 API；其他值或不设置时使用生产环境 |
+| `POLAR_PRO_MONTHLY_PRODUCT_ID`、`POLAR_PRO_YEARLY_PRODUCT_ID`、`POLAR_CREDITS_500_PRODUCT_ID`、`POLAR_CREDITS_2000_PRODUCT_ID`、`POLAR_CREDITS_10000_PRODUCT_ID` | Polar 产品 ID |
+| `DODO_PAYMENTS_API_KEY` | API 密钥 |
+| `DODO_PAYMENTS_WEBHOOK_KEY` | Standard Webhooks 密钥 |
+| `DODO_PAYMENTS_ENVIRONMENT` | 设为 `test_mode` 使用测试 API；其他值或不设置时使用正式环境 |
+| `DODO_PRO_MONTHLY_PRODUCT_ID`、`DODO_PRO_YEARLY_PRODUCT_ID`、`DODO_CREDITS_500_PRODUCT_ID`、`DODO_CREDITS_2000_PRODUCT_ID`、`DODO_CREDITS_10000_PRODUCT_ID` | Dodo 产品 ID |
+
+各网关的 Webhook 地址：`NEXT_PUBLIC_APP_URL` + `/api/webhooks/{stripe,creem,polar,dodo}`。
+
+## AI 供应商
+
+只需为 `siteConfig.ai.enabledModels` 中模型所属的供应商设置密钥。
+
+| 变量 | 供应商 |
+| --- | --- |
+| `OPENAI_API_KEY` | OpenAI，包括图片生成 |
+| `ANTHROPIC_API_KEY` | Anthropic |
+| `GOOGLE_AI_API_KEY` | Google Gemini |
+| `DEEPSEEK_API_KEY` | DeepSeek |
+| `GROQ_API_KEY` | Groq |
+| `TOGETHER_AI_API_KEY` | Together AI（注册表中默认没有模型使用它） |
+| `OPENROUTER_API_KEY` | OpenRouter |
+
+## 邮件
+
+| 变量 | 说明 |
+| --- | --- |
+| `RESEND_API_KEY` | 开启所有邮件，**同时**强制要求邮箱验证。缺少时跳过邮件并打印日志 |
+| `RESEND_FROM` | 发件人，例如 `"SoloSaaS <noreply@yourdomain.com>"` |
+| `RESEND_FROM_EMAIL` | `RESEND_FROM` 为空时的备用发件人。两者都为空时：`<siteConfig.name> <noreply@<应用域名>>` |
+
+## 存储（Cloudflare R2）
+
+| 变量 | 说明 |
+| --- | --- |
+| `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` | 文件上传和头像必需。缺少时上传返回 `500` |
+| `R2_BUCKET` | 存储桶名称，默认 `solosass` |
+| `R2_PUBLIC_URL` | 存储桶的公开访问地址（`r2.dev` 或自定义域名），用于返回的文件 URL |
+
+## 防滥用
+
+| 变量 | 说明 |
+| --- | --- |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | 在候补名单表单中渲染 Turnstile 组件。构建时固定 |
+| `TURNSTILE_SECRET_KEY` | 校验 Turnstile 令牌。缺少时跳过校验。两个变量要么都设置，要么都不设置 |
+| `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN` | 在 Upstash Redis 中计算限流。缺少时在 Postgres 中计数 |
+
+## 数据分析
+
+| 变量 | 说明 |
+| --- | --- |
+| `NEXT_PUBLIC_POSTHOG_KEY` | 开启 PostHog。构建时固定 |
+| `NEXT_PUBLIC_POSTHOG_HOST` | 默认 `https://us.i.posthog.com`。构建时固定 |
+| `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | 为该域名开启 Plausible。构建时固定 |
+
+## 测试
+
+| 变量 | 说明 |
+| --- | --- |
+| `RUN_DB_INTEGRATION_TESTS` | 设为 `1` 时，用 `.env.local` 中的 `DATABASE_URL` 运行 `*.integration.test.ts`。切勿使用生产数据库 |
+
+## 最小配置
+
+**本地开发**：`NEXT_PUBLIC_APP_URL`、`DATABASE_URL`、`BETTER_AUTH_SECRET`，想试用对话再加一个 AI 密钥。
+
+**生产环境**：四个核心变量、每个已启用登录方式的凭据、一个支付网关（密钥、Webhook 密钥、价格 ID）、已启用模型的 AI 密钥、`RESEND_API_KEY` 和 `RESEND_FROM`，用户需要上传头像时还要配置 R2。

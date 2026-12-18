@@ -1,0 +1,94 @@
+---
+title: "Referrals & Waitlist"
+description: "A referral program with credit rewards and recorded commissions, and a waitlist protected by rate limits and Cloudflare Turnstile."
+published: true
+section: "Growth & Operations"
+order: 20
+---
+
+## Referrals
+
+The referral engine is in `src/lib/growth/referrals.ts`, configured by `siteConfig.referrals`. Each referred user moves through one row in `referral_event`:
+
+```text
+click (?ref=code) → sign-up: pending → verified email: rewarded → first payment: converted
+```
+
+### Settings
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Turns the whole program on or off, including `/settings/referrals` |
+| `referrerCredits` | `100` | Credits for the referrer per rewarded referral |
+| `referredCredits` | `50` | Credits for the new user |
+| `creditExpiryDays` | `365` | Expiry of both rewards |
+| `maxRewardsPerMonth` | `50` | Rewarded referrals per referrer in a rolling 30 days. Beyond that the referrer gets 0 credits; the new user still gets theirs |
+| `commissionRate` | `0.2` | Share of the first payment recorded as commission |
+| `cookieDays` | `30` | Lifetime of the `referral_code` cookie |
+
+### How it works
+
+1. **Link.** Each user gets an 8-character code the first time they open `/settings/referrals`. Their link is `NEXT_PUBLIC_APP_URL` + `/?ref=<code>`; `?ref=` works on any page.
+2. **Click.** The `ReferralTracker` component in the root layout sends the code to `POST /api/referrals/track` and removes it from the address bar. The route counts the click and sets an HTTP-only `referral_code` cookie. The first code wins: a later link does not overwrite an existing cookie. Tracking is limited to 20 requests per hour per IP.
+3. **Sign-up.** The Better Auth `user.create` hook reads the cookie and creates a `pending` referral. Self-referrals are ignored, and a user can only ever be referred once.
+4. **Reward.** When the new user proves to be real, both sides get their credits and the referral becomes `rewarded`. Email users qualify by verifying their address; OAuth users qualify right away; anyone qualifies by paying. Rewards are keyed, so they are never paid twice.
+5. **Conversion.** The referred user's first payment (a paid subscription period or a credit pack) marks the referral `converted` and records `commission_cents`.
+
+Commission is `floor(min(listPrice, amountPaid) × commissionRate)` when the payment is in USD, so discounts are shared and taxes earn nothing. Payments in other currencies use the list price. The template records commissions but does not pay them out: settle them however you pay affiliates.
+
+### Dashboard and API
+
+`/settings/referrals` shows the link, clicks, sign-ups, conversions, credits earned, commission owed and the 20 most recent referrals. The same data comes from `GET /api/referrals` as `{ "data": { code, link, clicks, signups, conversions, rewardCredits, commissionCents, recent } }`.
+
+### Limitations
+
+- WeChat QR sign-ups are created outside Better Auth and are not attributed.
+- Without `RESEND_API_KEY`, email-and-password users never verify, so their referrals are rewarded only when they pay.
+
+## Waitlist
+
+Collect emails before launch at `/waitlist`, or place `WaitlistForm` from `src/components/growth/waitlist-form.tsx` on any page:
+
+```tsx
+<WaitlistForm source="hero" />
+```
+
+The form posts to a public endpoint:
+
+```http
+POST /api/waitlist
+{
+  "email": "ada@example.com",
+  "source": "hero",
+  "locale": "en",
+  "metadata": { "plan": "pro" },
+  "turnstileToken": "..."
+}
+```
+
+| Field | Rules |
+| --- | --- |
+| `email` | Required, stored lowercase, unique |
+| `source` | Optional, up to 64 characters, e.g. which form |
+| `locale` | Optional, `en` or `zh` |
+| `metadata` | Optional, up to 10 string pairs (keys up to 40, values up to 200 characters) |
+| `turnstileToken` | Required when Turnstile is configured |
+
+- A new entry and a duplicate email get the same `{ "data": { "joined": true } }`, so the endpoint cannot be used to check who signed up.
+- Limited to 5 requests per 10 minutes per IP (`429`, code `rate_limited`).
+- Entries are stored in `waitlist_entry`. There is no admin page for them yet; query the table or export it with `pnpm db:studio`.
+
+### Cloudflare Turnstile
+
+Create a Turnstile widget in the Cloudflare dashboard and set both keys:
+
+```env
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=0x...
+TURNSTILE_SECRET_KEY=0x...
+```
+
+- Without `TURNSTILE_SECRET_KEY`, the server skips the check, so local development needs no Cloudflare account.
+- With it, any answer other than a confirmed success from Cloudflare is rejected with `403` (code `challenge`).
+- The widget renders only when `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is set. It is a public variable, fixed at build time, so rebuild after changing it.
+
+Set both or neither: a secret without a site key rejects every submission.

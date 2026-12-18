@@ -1,0 +1,157 @@
+---
+title: "架构概览"
+description: "请求、支付、AI 调用和 MCP 调用如何在 SoloSaaS 中流转，以及各部分代码的位置。"
+published: true
+section: "入门"
+order: 3
+---
+
+## 总览
+
+```text
+浏览器 ───────── 页面和 /api/*          Better Auth 会话 Cookie
+MCP 客户端 ───── POST /api/mcp          Authorization: Bearer sk-…
+支付网关 ─────── POST /api/webhooks/…   网关签名
+定时调度器 ───── GET  /api/cron/…       Authorization: Bearer $CRON_SECRET
+        │
+        ▼
+Next.js 15 App Router
+  middleware.ts        next-intl 页面语言路由（不处理 API 路由）
+  app/[locale]/        (marketing) · (auth) · (dashboard) · (admin)
+  app/api/             路由处理器，各自完成认证
+        │
+        ▼
+src/lib
+  auth/                Better Auth 配置、会话 Cookie 工具
+  organizations/       工作区、邀请、policy.ts（角色规则）
+  payment/             路由、四个网关、Webhook 处理、syncSubscription
+  ai/                  模型注册表、供应商客户端、计费、积分账本
+  mcp/                 JSON-RPC 协议、Streamable HTTP 传输、工具、资源
+  growth/              推荐与佣金
+  api-keys.ts · rate-limit.ts · audit.ts · notifications.ts · storage/
+        │
+        ▼
+PostgreSQL（Drizzle，26 张表）· Stripe/Creem/Polar/Dodo · AI 供应商 · Resend · R2 · Upstash
+```
+
+路由处理器保持精简，业务规则都在 `src/lib` 中，也只有 `src/lib` 直接与支付网关和模型供应商通信。
+
+## 页面与语言
+
+`src/middleware.ts` 对除 `/api`、Next.js 内部路径、`robots.txt`、`sitemap.xml`、`feed.xml`、`llms.txt`、`llms-full.txt` 和图片文件之外的所有路径运行 `next-intl`。英文是默认语言，没有前缀（`/pricing`）；中文位于 `/zh` 下（`/zh/pricing`）。
+
+中间件不检查会话，因为 Better Auth 需要 Node.js API。受保护页面改为在各自的 layout 中检查：
+
+| 路由组 | 路径 | 访问控制 |
+| --- | --- | --- |
+| `(marketing)` | `/`、`/pricing`、`/blog`、`/docs`、`/use-cases`、`/waitlist` | 公开 |
+| `(auth)` | `/sign-in`、`/sign-up`、`/forgot-password`、`/reset-password`、`/wechat-login`、`/invite/[token]` | 公开 |
+| `(dashboard)` | `/dashboard`、`/ai/chat`、`/ai/image`、`/settings`、`/settings/billing`、`/settings/team`、`/settings/referrals`、`/settings/api-keys` | 未登录时跳转到 `/sign-in` |
+| `(admin)` | `/admin`、`/admin/users`、`/admin/users/[id]`、`/admin/coupons`、`/admin/webhooks` | 需要 `role = 'admin'` 的会话，否则跳转到 `/dashboard` |
+
+## API 路由如何认证
+
+`src/app/api` 下的每个处理器都自行校验调用方：
+
+| 调用方 | 机制 | 路由 |
+| --- | --- | --- |
+| 已登录用户 | `auth.api.getSession()` 读取 Better Auth Cookie | 大多数路由：AI、账单、积分、工作区、API 密钥、上传 |
+| 管理员 | 会话 + `session.user.role === "admin"` | `/api/admin/*` |
+| AI 智能体 | Bearer 形式的 API 密钥，哈希后在 `api_key` 表中查找 | `/api/mcp` |
+| 支付网关 | 对原始请求体的签名 | `/api/webhooks/{stripe,creem,polar,dodo}` |
+| 定时调度器 | `Authorization: Bearer $CRON_SECRET` | `/api/cron/*` |
+| 任何人 | 无需认证，关键处做了限流或人机验证 | `/api/health`、`/api/waitlist`、`/api/referrals/track`、`/api/og`、`/api/wechat/*`、`/api/auth/*` |
+
+完整列表见 [API 路由](/zh/docs/api-routes)。
+
+## 流程：一次购买
+
+```text
+POST /api/payment/checkout
+  └─ resolvePaymentProvider()  → 有凭据且该商品有价格的网关
+  └─ gateway.create…Checkout() → 托管结账页 URL，metadata { userId, planKey, interval, organizationId }
+客户在网关页面完成支付
+POST /api/webhooks/{gateway}
+  1. parseWebhookEvent()       校验签名，统一事件格式
+  2. startWebhookEvent()       在 webhook_event 中按事件 ID 去重
+  3. syncSubscription()        通过网关 API 重新拉取订阅
+  4. upsert subscription 行    归属不会变更；过期的拉取结果被丢弃
+  5. addCredits(referenceId)   套餐或积分包积分，带幂等键，重试不会重复发放
+  6. 写入 webhook_log          success、skipped 或 failed
+```
+
+订阅状态从不以 Webhook 请求体为准，Webhook 只表示“有东西变了”。详见[支付与账单](/zh/docs/payments)。
+
+## 流程：一次 AI 请求
+
+```text
+POST /api/ai/chat
+  ├─ 会话、请求 Schema、模型已启用、prompt ≤ ai.maxInputTokens
+  ├─ reserveRateLimit("ai-chat:<userId>", 每分钟 20 次)
+  ├─ holdCredits(最坏情况：估算的 prompt + ai.maxOutputTokens)   → 余额不足返回 402
+  ├─ streamText() → 供应商
+  └─ onFinish: settleCredits(实际 Token 的费用)
+               未用完的积分退回原批次
+               保存助手消息和 ai_usage_log 记录
+```
+
+MCP 工具 `generate_completion` 通过 `generateMeteredText()` 使用同样的预扣与结算。详见[积分系统](/zh/docs/credits)和 [AI 模型与计费](/zh/docs/ai)。
+
+## 流程：一次 MCP 调用
+
+```text
+POST /api/mcp
+  ├─ 如果带 Origin 头，必须与 NEXT_PUBLIC_APP_URL 一致            → 403
+  ├─ Authorization: Bearer sk-<64 位十六进制> → SHA-256 → api_key   → 401
+  ├─ 请求体 ≤ 1 MB                                                 → 413
+  └─ 单条 JSON-RPC 消息 → tools/list、tools/call、resources/read …  → JSON 响应
+```
+
+## 数据模型
+
+所有表都定义在 `src/db/schema/` 中，并由 `src/db/schema/index.ts` 统一导出。
+
+| 领域 | 表 | 文件 |
+| --- | --- | --- |
+| 认证 | `user`、`session`、`account`、`verification`、`wechat_login_session` | `auth.ts` |
+| 积分 | `credit_account`、`credit_batch`、`credit_transaction` | `credits.ts` |
+| 账单 | `subscription`、`webhook_event`、`webhook_log` | `subscriptions.ts`、`webhooks.ts` |
+| AI | `ai_chat`、`ai_message`、`ai_usage_log` | `ai.ts` |
+| 工作区 | `organization`、`organization_member`、`organization_invite` | `organizations.ts` |
+| 增长 | `referral_code`、`referral_event`、`waitlist_entry`、`coupon`、`coupon_redemption` | `referrals.ts`、`waitlist.ts`、`coupons.ts` |
+| 平台 | `api_key`、`audit_log`、`notification`、`rate_limit_bucket` | `api-keys.ts`、`audit.ts`、`notifications.ts`、`rate-limits.ts` |
+
+`src/db/index.ts` 创建一个 `postgres` 连接池，并在开发环境热重载时复用。在 Cloudflare Workers 上则改为每个请求一个小连接池（`src/db/workers.ts`）。
+
+## 目录结构
+
+```text
+content/
+├── blog/                 MDX 博客，<slug>.en.mdx / <slug>.zh.mdx
+└── docs/                 本文档
+src/
+├── app/[locale]/         页面：(marketing)、(auth)、(dashboard)、(admin)
+├── app/api/              路由处理器
+├── app/llms.txt/ · llms-full.txt/ · feed.xml/ · robots.ts · sitemap.ts
+├── components/           UI 组件；components/ui 为 shadcn/ui
+├── config/               site.config.ts、pseo.config.ts
+├── db/schema/            Drizzle 表定义
+├── i18n/                 routing.ts、request.ts、locales/en.json、locales/zh.json
+├── lib/                  业务逻辑（见上文）
+├── mail/                 Resend 客户端和 React Email 模板
+└── middleware.ts         next-intl
+```
+
+## 开发约定
+
+扩展代码时请遵守以下规则，保持代码库一致：
+
+1. 产品设置放在 `src/config/site.config.ts`，不要写死在组件里。
+2. 用户可见的文字通过 `next-intl` 的 `t()` 输出。
+3. 每个 API 路由先验证调用方（见上表）。
+4. 积分只通过 `src/lib/ai/credits.ts` 变更：已知费用用 `deductCredits`，AI 调用用 `holdCredits` + `settleCredits`，发放用 `addCredits`。
+5. 新支付网关实现 `src/lib/payment/types.ts` 中的 `PaymentProvider`。订阅状态来自 `syncSubscription`，绝不取自 Webhook 请求体。
+6. 工作区权限统一通过 `src/lib/organizations/policy.ts` 和 `requireOrgRole` 判断。
+7. 公开或高成本接口调用 `checkRateLimit` 或 `reserveRateLimit`，敏感操作调用 `recordAuditEvent`。
+8. 客户端组件只能从 `src/lib/ai/models.ts` 导入模型数据，不能导入持有 API 密钥的 `src/lib/ai/providers.ts`。
+9. 错误以 `{ "error": "..." }` 加对应的 HTTP 状态码返回，MCP 使用 JSON-RPC 错误格式。

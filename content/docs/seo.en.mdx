@@ -1,0 +1,107 @@
+---
+title: "SEO & GEO"
+description: "llms.txt, llms-full.txt, robots.txt, the sitemap, RSS, JSON-LD and programmatic use-case pages, and how each is generated."
+published: true
+section: "SEO & Content"
+order: 30
+---
+
+Search engines and AI answer engines read different things. SoloSaaS generates both from the same sources: `site.config.ts`, `pseo.config.ts` and the MDX files in `content/`. GEO (generative engine optimization) here means giving AI assistants clean, linked text about your product.
+
+| URL | Source | Notes |
+| --- | --- | --- |
+| `/llms.txt` | `src/app/llms.txt/route.ts`, `buildLlmsTxt()` in `src/lib/llms.ts` | Static, `Cache-Control: public, max-age=3600` |
+| `/llms-full.txt` | `src/app/llms-full.txt/route.ts`, `buildLlmsFullTxt()` | Static, same caching |
+| `/robots.txt` | `src/app/robots.ts` | |
+| `/sitemap.xml` | `src/app/sitemap.ts` | |
+| `/feed.xml` | `src/app/feed.xml/route.ts` | RSS for blog posts |
+| `/api/og` | `src/app/api/og/route.tsx` | 1200×630 Open Graph image |
+
+The middleware skips these paths, so they are never redirected to a locale.
+
+## llms.txt
+
+A short, linked overview in the [llms.txt](https://llmstxt.org) format, built from the default locale (English):
+
+```text
+# <siteConfig.name>
+> <siteConfig.description>
+<landing.hero.subheadline>
+## Docs          one link per doc: title and description from the frontmatter
+## Use cases     one link per published use case
+## Pricing       plans and credit packs from site.config.ts
+## Optional      /llms-full.txt, the GitHub link from siteConfig.social, blog posts
+```
+
+Write doc and post `description` fields for this list: they are what an assistant sees before deciding to follow a link.
+
+## llms-full.txt
+
+Everything in one Markdown file: features, pricing and FAQ from `site.config.ts`, then the full Markdown source of every English doc, use case and blog post, each with a `Source:` URL. Docs come from the `raw` field Velite stores for each MDX file.
+
+Because the raw source is published as-is, keep docs plain Markdown where you can. A JSX component such as `<Callout>` appears in this file as literal tags.
+
+## robots.txt
+
+All crawlers, and a named list of search and AI crawlers, get the same rules:
+
+- **Allow**: `/`, `/api/og`
+- **Disallow**: `/api/`, `/admin`, `/ai/`, `/dashboard`, `/settings`, `/invite/`, and the same private paths under `/zh`
+- **Sitemap**: `NEXT_PUBLIC_APP_URL` + `/sitemap.xml`
+
+The named list (`CRAWLERS` in `robots.ts`) is Googlebot, Bingbot, GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-SearchBot, Claude-User, PerplexityBot and Google-Extended. A crawler obeys only the most specific group that names it, which is why both groups carry the full rules. Removing a name from `CRAWLERS` therefore does not block it: it falls back to the `*` group, which allows the same pages. To block a crawler, add a group for it with `disallow: ["/"]`.
+
+## Sitemap
+
+`sitemap.xml` lists:
+
+- `/`, `/pricing`, `/docs`, `/blog` and `/use-cases` in every locale, each with `hreflang` alternates;
+- every published use case in every locale, with alternates;
+- every published doc and blog post in the locales it exists in, without alternates, since a page may exist in one language only. Posts include `lastModified` from their `date`.
+
+## Structured data
+
+JSON-LD components live in `src/components/seo/json-ld.tsx`:
+
+| Page | Types |
+| --- | --- |
+| Home | `Organization` (name, logo, `social` links), `SoftwareApplication` (plans as USD offers), `FAQPage` (`landing.faq`) |
+| Docs page | `TechArticle`, `BreadcrumbList` |
+| Blog post | `BlogPosting`, `BreadcrumbList` |
+| Use case | `BreadcrumbList`, `FAQPage` |
+
+Only emit `FAQPage` for questions that are visible on the same page. `serializeJsonLd()` escapes `<` so content cannot break out of the script tag.
+
+## Metadata, canonical URLs and hreflang
+
+The root layout sets a title template (`%s | <siteConfig.name>`), the default description, Open Graph data and `metadataBase` from `siteConfig.url`. `src/lib/seo.ts` builds absolute URLs: `localizedUrl(path, locale)` adds `/zh` for Chinese only, and `localizedAlternates(path, locale)` returns the canonical URL plus `en`, `zh` and `x-default` alternates for pages that exist in every locale.
+
+Everything absolute depends on `NEXT_PUBLIC_APP_URL`. Set it to the production domain before building.
+
+## Open Graph image
+
+`GET /api/og?title=...&description=...` renders a 1200×630 image with the site name. No page uses it by default; the default image is `siteConfig.ogImage` (`/og.png`), and blog posts can set `image` in their frontmatter. Point a page's `openGraph.images` at `/api/og` if you want generated cards.
+
+## Use-case pages (programmatic SEO)
+
+Each entry in `src/config/pseo.config.ts` becomes `/use-cases/<slug>` in every locale, is listed on `/use-cases`, and is added to the sitemap, `/llms.txt` and `/llms-full.txt`. The template ships three: `ai-chatbot`, `ai-image-generator` and `mcp-server`.
+
+```typescript title="src/config/pseo.config.ts"
+{
+  slug: "ai-chatbot",
+  published: true,
+  content: {
+    en: {
+      title: "Build an AI chatbot SaaS",
+      description: "About 150 characters, used as the meta description.",
+      intro: "Opening paragraph.",
+      benefits: [{ title: "...", description: "..." }],
+      steps: ["...", "..."],
+      faq: [{ question: "...", answer: "..." }],
+    },
+    zh: { /* the same fields, in Chinese */ },
+  },
+}
+```
+
+Set `published: false` to hide a page everywhere. Write something a visitor could not find on your other pages: search engines demote sites that publish many near-identical pages.

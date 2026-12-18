@@ -1,0 +1,132 @@
+---
+title: "管理后台与运维"
+description: "管理后台、事务邮件、站内通知、R2 文件上传、限流、审计日志、数据分析和健康检查。"
+published: true
+section: "增长与运营"
+order: 21
+---
+
+## 管理后台
+
+管理后台页面要求 `user.role = 'admin'`（设置方法见[身份认证](/zh/docs/authentication)）。
+
+| 页面 | 内容 |
+| --- | --- |
+| `/admin` | 用户总数和新增用户、有效订阅数、预估月收入（有效订阅 × 套餐价格，年付除以 12）、近 30 天购买的积分、近 7 天每日 AI 请求数、最近的 AI 使用记录 |
+| `/admin/users` | 按名称或邮箱搜索，分页显示。可对每个用户切换 `user` / `admin` 角色、封禁或解封、发放积分 |
+| `/admin/users/[id]` | 余额、累计数据、流水记录、订阅信息 |
+| `/admin/coupons` | 创建和删除兑换码（见[积分系统](/zh/docs/credits)） |
+| `/admin/webhooks` | `webhook_log` 表，可按网关和状态筛选，显示请求体和错误信息 |
+
+概览页的收入是根据标价估算的，并非网关的实际结算金额。
+
+## 邮件
+
+邮件由 `src/mail/index.ts` 通过 [Resend](https://resend.com) 发送，使用 `src/mail/templates/` 中的 React Email 模板：
+
+| 模板 | 发送时机 |
+| --- | --- |
+| `verify-email.tsx` | 邮箱密码注册（开启验证时） |
+| `reset-password.tsx` | `/forgot-password` |
+| `welcome.tsx` | 注册赠送积分发放成功 |
+| `purchase-success.tsx` | 积分包付款成功 |
+| `subscription-cancelled.tsx` | 订阅变为 `canceled` |
+| `organization-invite.tsx` | 工作区管理员发出邀请 |
+
+- 发件人依次取 `RESEND_FROM`、`RESEND_FROM_EMAIL`，都为空时使用 `<siteConfig.name> <noreply@应用域名>`。请先在 Resend 中验证该域名。
+- 没有 `RESEND_API_KEY` 时，所有邮件都会被跳过并在控制台打印日志，同时邮箱验证也会关闭。
+- 运行 `pnpm email`，在 `http://localhost:3333` 预览邮件模板。
+
+## 站内通知
+
+通知保存在 `notification` 表中，由控制台侧边栏的铃铛图标展示。模板在用户购买积分包时创建通知；你可以这样添加自己的通知：
+
+```typescript
+import { createNotification } from "@/lib/notifications";
+
+await createNotification(userId, "system", "计划维护", "我们将在 UTC 02:00 暂停服务。");
+```
+
+类型包括 `payment_success`、`credit_added`、`credit_expiring` 和 `system`。API：`GET /api/notifications` 返回最近 50 条及 `unreadCount`，`PATCH /api/notifications` 全部标为已读，`PATCH /api/notifications/{id}` 标记单条。
+
+## 文件上传（Cloudflare R2）
+
+`src/lib/storage/index.ts` 自行签名对 R2 S3 兼容 API 的请求，不需要 AWS SDK。请设置 `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_BUCKET`（默认 `solosass`）和 `R2_PUBLIC_URL`。
+
+| 路由 | 接受 | 存储位置 |
+| --- | --- | --- |
+| `POST /api/upload` | multipart 的 `file`（JPEG、PNG、GIF 或 WebP，最大 10 MB），以及可选的 `prefix`（默认 `uploads`） | `<prefix>/<userId>/<timestamp>-<random>.<ext>`，返回 `{ url, key }` |
+| `POST /api/user/avatar` | multipart 的 `file`（JPEG、PNG、WebP 或 GIF，最大 2 MB） | `avatars/<userId>/<id>.<ext>`，更新 `user.image` 并返回 `{ url }` |
+
+返回的 URL 为 `R2_PUBLIC_URL` + `/` + key。请把 `R2_PUBLIC_URL` 设为存储桶的公开访问地址（`r2.dev` 子域名或自定义域名）；未设置时 URL 会回退到私有的 S3 端点，浏览器无法加载。如果用 `next/image` 渲染这些图片，请把该域名加入 `next.config.ts` 的 `images.remotePatterns`。
+
+## 限流
+
+`src/lib/rate-limit.ts` 用两个固定窗口近似实现滑动窗口：每个请求只需一次原子自增，计数在多个 Serverless 实例之间保持一致。
+
+- **存储**：设置了 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN` 时使用 Upstash Redis（REST），否则使用 Postgres（`rate_limit_bucket` 表）。Redis 不可达时由 Postgres 接替；两者都不可达时放行请求，避免限流器故障拖垮整个产品。
+- **被拒绝的请求不计数**，客户端重试不会把自己锁死。
+
+内置限流规则：
+
+| 键 | 限制 |
+| --- | --- |
+| `ai-chat:<userId>` | 每分钟 20 次 |
+| `ai-image:<userId>` | 每分钟 5 次 |
+| `mcp-completion:<userId>` | 每分钟 20 次 |
+| `waitlist:<ip>` | 每 10 分钟 5 次 |
+| `referral:<ip>` | 每小时 20 次 |
+| `org-invite:<orgId>` | 每小时 30 次 |
+
+在自己的路由中使用：
+
+```typescript
+import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/security/request";
+
+const config = { maxRequests: 10, windowSeconds: 60 };
+const limit = await checkRateLimit(`export:${getClientIp(request.headers) ?? "unknown"}`, config);
+if (!limit.success) {
+  return Response.json(
+    { error: "Too many requests" },
+    { status: 429, headers: rateLimitHeaders(limit, config.maxRequests) }
+  );
+}
+```
+
+`reserveRateLimit()` 返回同样的结果外加 `release()`，任务失败时可以归还名额，AI 路由就是这样做的。`getClientIp()` 依次读取 `cf-connecting-ip`、`x-real-ip` 和 `x-forwarded-for`。只有在会覆盖这些请求头的代理之后，它们才可信，所以 IP 只能用于限流，不能用于授权。
+
+## 审计日志
+
+`src/lib/audit.ts` 中的 `recordAuditEvent()` 在响应发出后（通过 Next.js 的 `after()`）写入 `audit_log`，不会拖慢请求，也不会导致请求失败：
+
+```typescript
+recordAuditEvent({
+  action: "api_key.created",
+  actorId: session.user.id,
+  targetType: "api_key",
+  targetId: id,
+  headers: request.headers, // 用于记录客户端 IP
+});
+```
+
+已记录的操作包括注册和会话、管理员发放积分和管理兑换码、API 密钥、结账、购买和订阅同步、订阅/兑换码/推荐带来的积分发放，以及所有工作区变更。新增操作名称请加入 `AuditAction` 联合类型。不要在 `metadata` 中放入密钥、令牌或消息内容。
+
+通过 Better Auth admin 插件进行的角色修改和封禁不会被审计，目前也没有审计日志的后台页面，请直接查询 `audit_log`。
+
+## 数据分析
+
+| 工具 | 变量 | 行为 |
+| --- | --- | --- |
+| PostHog | `NEXT_PUBLIC_POSTHOG_KEY`、`NEXT_PUBLIC_POSTHOG_HOST` | 加载 PostHog 脚本；用 ID、邮箱和昵称识别已登录用户，退出登录时重置 |
+| Plausible | `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | 为该域名加载 `https://plausible.io/js/script.js` |
+
+两者都是公开变量，在构建时固定。值为空时不会加载任何脚本。
+
+## 健康检查
+
+`GET /api/health` 执行 `select 1`，超时时间 3 秒。返回 `200 { "data": { "status": "ok" } }` 或 `503 { "error": "Database unavailable" }`，响应不缓存。Docker 镜像用它作为 `HEALTHCHECK`，负载均衡和可用性监控也请指向它。
+
+## 定时任务
+
+两个每日任务保证积分和订阅数据正确：`/api/cron/subscription-credits` 和 `/api/cron/expire-credits`。调度方式见[部署上线](/zh/docs/deployment)，具体作用见[支付与账单](/zh/docs/payments)和[积分系统](/zh/docs/credits)。

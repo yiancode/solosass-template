@@ -1,0 +1,114 @@
+---
+title: "API 路由"
+description: "src/app/api 中的每个路由处理器、它的认证方式，以及对应的文档页面。"
+published: true
+section: "参考"
+order: 50
+---
+
+所有路由都位于 `src/app/api/` 下。除非另有说明，请求和响应均为 JSON，错误格式为 `{ "error": "..." }`，并带有相应的状态码。
+
+**认证**列中，**会话**表示 Better Auth 会话 Cookie（没有时返回 `401`）；**管理员**表示 `role = 'admin'` 的会话（否则返回 `403`）。
+
+## 身份认证
+
+| 方法与路径 | 认证 | 用途 |
+| --- | --- | --- |
+| `GET`、`POST /api/auth/*` | 公开 | Better Auth：注册、登录、OAuth 回调、会话、重置密码、admin 插件 |
+| `GET /api/wechat/qrcode` | 公开 | 发起微信登录，返回 `{ sceneId, qrcodeUrl, expiresAt }` |
+| `GET /api/wechat/sse?sceneId=...` | 公开 | 服务器推送事件，直到登录确认、过期或超时 |
+| `GET /api/wechat/callback` | 公开 | 微信 OAuth 重定向目标 |
+| `POST /api/wechat/complete` | 登录令牌 | 提交 SSE 流中拿到的 `{ sceneId, loginToken }`，设置会话 Cookie |
+
+见[身份认证](/zh/docs/authentication)。
+
+## 账号
+
+| 方法与路径 | 认证 | 用途 |
+| --- | --- | --- |
+| `GET /api/api-keys` | 会话 | 列出密钥（前缀、名称、最近使用时间、过期时间） |
+| `POST /api/api-keys` | 会话 | `{ name?, expiresAt? }`，明文 `key` 只返回一次 |
+| `DELETE /api/api-keys/{id}` | 会话 | 撤销密钥 |
+| `POST /api/user/avatar` | 会话 | multipart 的 `file`，最大 2 MB，更新 `user.image` |
+| `POST /api/upload` | 会话 | multipart 的 `file`（最大 10 MB）和可选的 `prefix`，返回 `{ url, key }` |
+| `GET /api/notifications` | 会话 | 最近 50 条通知和 `unreadCount` |
+| `PATCH /api/notifications` | 会话 | 全部标为已读 |
+| `PATCH /api/notifications/{id}` | 会话 | 单条标为已读 |
+
+## 账单与积分
+
+| 方法与路径 | 认证 | 用途 |
+| --- | --- | --- |
+| `POST /api/payment/checkout` | 会话 | 发起结账，返回 `{ url }` |
+| `POST /api/payment/portal` | 会话 | `{ provider? }`，返回网关账单门户的 `{ url }` |
+| `GET /api/credits/balance` | 会话 | `{ data: { balance } }` |
+| `POST /api/credits/redeem` | 会话 | `{ code }`，返回 `{ credits }` |
+
+见[支付与账单](/zh/docs/payments)和[积分系统](/zh/docs/credits)。
+
+## AI
+
+| 方法与路径 | 认证 | 用途 |
+| --- | --- | --- |
+| `POST /api/ai/chat` | 会话 | 流式对话，每分钟 20 次 |
+| `GET /api/ai/chats` | 会话 | 最近 30 个对话 |
+| `GET /api/ai/chats/{id}` | 会话 | 单个对话及其消息 |
+| `DELETE /api/ai/chats/{id}` | 会话 | 删除对话 |
+| `POST /api/ai/image` | 会话 | 生成图片，每分钟 5 次 |
+
+见 [AI 模型与计费](/zh/docs/ai)。
+
+## 工作区
+
+| 方法与路径 | 认证 | 用途 |
+| --- | --- | --- |
+| `GET`、`POST /api/organizations` | 会话 | 列出或创建工作区 |
+| `GET`、`PATCH`、`DELETE /api/organizations/{orgId}/members` | 会话及角色 | 列出成员、修改角色、移除成员或退出 |
+| `GET`、`POST`、`DELETE /api/organizations/{orgId}/invites` | 会话，`admin` | 列出、创建或撤销邀请 |
+| `POST /api/organizations/invites/accept` | 会话 | `{ token }`，加入工作区 |
+
+见[工作区与角色](/zh/docs/organizations)。
+
+## 增长
+
+| 方法与路径 | 认证 | 用途 |
+| --- | --- | --- |
+| `GET /api/referrals` | 会话 | 推荐链接和转化漏斗 |
+| `POST /api/referrals/track` | 公开 | `{ code }`，记录点击并设置推荐 Cookie。每个 IP 每小时 20 次 |
+| `POST /api/waitlist` | 公开 | 加入候补名单。每个 IP 每 10 分钟 5 次，配置后需通过 Turnstile |
+
+见[推荐与候补名单](/zh/docs/growth)。
+
+## 管理后台
+
+| 方法与路径 | 认证 | 用途 |
+| --- | --- | --- |
+| `POST /api/admin/credits` | 管理员 | `{ userId, amount }`，发放积分 |
+| `GET /api/admin/coupons` | 管理员 | 列出兑换码 |
+| `POST /api/admin/coupons` | 管理员 | `{ code, credits, maxUses?, expiresAt? }`，兑换码已存在时返回 `409` |
+| `DELETE /api/admin/coupons/{id}` | 管理员 | 删除兑换码 |
+| `GET /api/admin/webhooks?provider=&status=&page=` | 管理员 | Webhook 日志，每页 50 行；筛选只在当前页内生效 |
+
+## 集成与基础设施
+
+| 方法与路径 | 认证 | 用途 |
+| --- | --- | --- |
+| `POST /api/mcp` | API 密钥 | MCP 服务器；`GET` 和 `DELETE` 返回 `405`。见 [MCP 服务器](/zh/docs/mcp-server) |
+| `POST /api/webhooks/stripe` | 签名 | Stripe 事件 |
+| `POST /api/webhooks/creem` | 签名 | Creem 事件 |
+| `POST /api/webhooks/polar` | 签名 | Polar 事件 |
+| `POST /api/webhooks/dodo` | 签名 | Dodo Payments 事件 |
+| `GET /api/cron/subscription-credits` | `CRON_SECRET` | 每日重新同步订阅，并发放年付套餐积分 |
+| `GET /api/cron/expire-credits` | `CRON_SECRET` | 每日处理积分过期 |
+| `GET /api/health` | 公开 | 数据库有响应时返回 `200`，否则返回 `503` |
+| `GET /api/og?title=&description=` | 公开 | Open Graph 图片 |
+
+## 非 API 路由
+
+| 路径 | 用途 |
+| --- | --- |
+| `/llms.txt`、`/llms-full.txt` | 面向 AI 助手的站点摘要 |
+| `/robots.txt`、`/sitemap.xml` | 爬虫规则和站点地图 |
+| `/feed.xml` | 博客文章的 RSS 订阅 |
+
+见 [SEO 与 GEO](/zh/docs/seo)。

@@ -1,0 +1,165 @@
+---
+title: "AI Models & Metering"
+description: "The Vercel AI SDK gateway: providers, the model registry, token-based credit pricing, and the chat and image endpoints."
+published: true
+section: "Core Features"
+order: 14
+---
+
+AI calls go through the Vercel AI SDK (v4). Three files matter:
+
+| File | Role | Safe in client components |
+| --- | --- | --- |
+| `src/lib/ai/models.ts` | Model registry: IDs, names, providers, prices | Yes, it holds no keys |
+| `src/lib/ai/providers.ts` | SDK clients with API keys; `getModel()`, `getImageModel()` | **No**, server only |
+| `src/lib/ai/metering.ts` | Tokens to credits, token estimates | Yes |
+
+## Providers
+
+| Provider ID | Key | Client |
+| --- | --- | --- |
+| `openai` | `OPENAI_API_KEY` | `@ai-sdk/openai` |
+| `anthropic` | `ANTHROPIC_API_KEY` | `@ai-sdk/anthropic` |
+| `google` | `GOOGLE_AI_API_KEY` | `@ai-sdk/google` |
+| `groq` | `GROQ_API_KEY` | `@ai-sdk/groq` |
+| `deepseek` | `DEEPSEEK_API_KEY` | OpenAI-compatible, `https://api.deepseek.com/v1` |
+| `together` | `TOGETHER_AI_API_KEY` | OpenAI-compatible, `https://api.together.xyz/v1` |
+| `openrouter` | `OPENROUTER_API_KEY` | OpenAI-compatible, `https://openrouter.ai/api/v1` |
+
+Image generation uses OpenAI's image API with `OPENAI_API_KEY`.
+
+`src/lib/ai/provider-fetch.ts` adapts what AI SDK v4 sends to current provider APIs: it drops `temperature` (current reasoning models reject it), renames `max_tokens` to `max_completion_tokens` for OpenAI, and counts Gemini's thinking tokens as output tokens so they are billed. These wrappers can go once you upgrade to a newer SDK major version.
+
+## Model registry
+
+`availableModels` in `models.ts` lists every model the app knows, with the provider's list price in USD per million tokens. The comment in the file dates the prices to December 2026: check them before launch, because billing is derived from them.
+
+| Model ID | Provider | Input $/1M | Output $/1M | Enabled by default |
+| --- | --- | --- | --- | --- |
+| `gpt-6.3-astra` | openai | 8 | 40 | |
+| `gpt-6.2-sol` | openai | 2 | 10 | Yes |
+| `gpt-6.1-terra` | openai | 1 | 5 | |
+| `gpt-6-luna` | openai | 0.1 | 0.5 | Yes (default model) |
+| `claude-opus-5-5` | anthropic | 4 | 20 | Yes |
+| `claude-sonnet-5-5` | anthropic | 2 | 10 | |
+| `claude-haiku-5-5` | anthropic | 0.1 | 0.5 | Yes |
+| `gemini-4-carbon` | google | 4 | 20 | |
+| `gemini-4-hydrogen` | google | 1.5 | 7.5 | Yes |
+| `deepseek-v4-pro` | deepseek | 1.32 | 3.96 | |
+| `deepseek-flash` | deepseek | 0.3 | 1.2 | Yes |
+| `openai/gpt-oss-120b` | groq | 0.33 | 0.71 | Yes |
+| `x-ai/grok-4.7` | openrouter | 2 | 6 | |
+| `z-ai/glm-5.4` | openrouter | 1.4 | 4.4 | |
+
+A model can be used only if it is in `siteConfig.ai.enabledModels`. Chat and MCP requests for other models are refused. Enable only models whose provider key is set.
+
+## Token metering
+
+A request costs:
+
+```text
+credits = ceil( (promptTokens × inputPrice + completionTokens × outputPrice) / 1,000,000
+                × markup ÷ creditValueUsd )
+credits = max(credits, minCreditsPerRequest)
+```
+
+With the shipped `metering` (`creditValueUsd: 0.005`, `markup: 1.5`, `minCreditsPerRequest: 1`):
+
+| Model | 1,000 prompt + 500 completion tokens | Calculation |
+| --- | --- | --- |
+| `gpt-6-luna` | 1 credit | $0.00035 × 1.5 ÷ 0.005 = 0.105, rounded up to 1 |
+| `claude-opus-5-5` | 5 credits | $0.014 × 1.5 ÷ 0.005 = 4.2, rounded up to 5 |
+
+`creditValueUsd` should be what a credit sells for in your cheapest pack, so no request is sold below cost. The shipped value matches the 10,000-credit pack: $50 ÷ 10,000 = $0.005.
+
+To charge a flat price for a model instead, list it in `ai.creditsPerMessage`:
+
+```typescript
+creditsPerMessage: { "gpt-6-luna": 1 },
+```
+
+### What gets held
+
+Before calling the model, the worst case is held: the estimated prompt plus `ai.maxOutputTokens` (8,192) of output. With 1,000 prompt tokens that is 2 credits for `gpt-6-luna` and 51 credits for `claude-opus-5-5`. After the answer, the actual cost is charged and the rest returned (see [Credits](/docs/credits)). A user therefore needs enough balance to cover the hold, not just the final price. Lower `maxOutputTokens` to reduce holds.
+
+Prompt sizes are estimated from the text: about 3.5 ASCII characters per token, 1.2 tokens per CJK or other non-ASCII character, plus 8 tokens per message. When a provider omits usage in its response, the same estimate is used for billing.
+
+## Chat API
+
+```http
+POST /api/ai/chat
+{
+  "messages": [{ "role": "user", "content": "Hello" }],
+  "modelId": "gpt-6-luna",
+  "chatId": null
+}
+```
+
+- `messages`: roles `user` and `assistant` only, so clients cannot inject system instructions. `ai.systemPrompt` is always used.
+- `modelId`: defaults to `ai.defaultModel`.
+- `chatId`: omit or `null` to start a chat. The response header `X-Chat-Id` carries the ID to send with the next message.
+
+The response is an AI SDK data stream (`toDataStreamResponse()`), consumed by `useChat` in `src/components/ai/chat-interface.tsx`. The server reads the stream to the end even if the client disconnects, so the hold is always settled. Each user message, assistant message (with token counts and credits) and an `ai_usage_log` row are saved.
+
+| Status | Body | When |
+| --- | --- | --- |
+| 400 | `Invalid request`, `Model not available` | Bad body, or a model not in `enabledModels` |
+| 401 | `Unauthorized` | No session |
+| 402 | `{ "error": "Insufficient credits", "creditsRequired": 51, "balance": 20 }` | Balance below the hold |
+| 404 | `Chat not found` | `chatId` belongs to someone else |
+| 413 | `Conversation is too long` | Estimated prompt above `ai.maxInputTokens` |
+| 429 | `Too many requests…` with `X-RateLimit-*` and `Retry-After` headers | More than 20 requests per minute |
+
+Chat history: `GET /api/ai/chats` lists the latest 30 chats, `GET /api/ai/chats/{id}` returns one chat with its messages, `DELETE /api/ai/chats/{id}` deletes it. The UI is at `/ai/chat`.
+
+## Image API
+
+```http
+POST /api/ai/image
+{ "prompt": "A lighthouse at dawn, watercolor", "size": "1536x1024" }
+```
+
+- `prompt`: 1 to 4,000 characters. `size`: `1024x1024` (default), `1536x1024` or `1024x1536`.
+- Model, quality and price come from `ai.image` (`gpt-image-2.6-flare`, `medium`, 20 credits). The price is flat, held before the call and released if generation fails.
+- Response: `{ "url": "data:image/png;base64,...", "creditsUsed": 20 }`. The image is returned inline and not stored; upload it to R2 if you need to keep it.
+- Limited to 5 requests per minute per user. The UI is at `/ai/image`.
+
+## Usage logs
+
+Every chat message, image and MCP completion writes a row to `ai_usage_log` with the model, the feature (`chat`, `image` or `mcp`), credits charged and latency. The admin overview at `/admin` charts it.
+
+## Add a model
+
+Add an entry to `availableModels`. The `id` must be the model ID the provider's API expects:
+
+```typescript title="src/lib/ai/models.ts"
+{
+  id: "claude-sonnet-5-5",
+  name: "Claude Sonnet 5.5",
+  provider: "anthropic",
+  pricing: { input: 2, output: 10 }, // USD per million tokens
+  description: "Speed and capability for everyday work",
+},
+```
+
+Then add the ID to `siteConfig.ai.enabledModels`.
+
+## Add a provider
+
+For any API that speaks OpenAI's chat completions protocol:
+
+1. Add the provider ID to the `ModelProvider` union in `models.ts`.
+2. In `providers.ts`, create a client with the existing helper and add it to `clients`:
+
+```typescript title="src/lib/ai/providers.ts"
+const acme = openAiCompatible("acme", "https://api.acme.example/v1", process.env.ACME_API_KEY);
+
+const clients: Record<ModelProvider, (modelId: string) => LanguageModel> = {
+  // ...existing providers
+  acme,
+};
+```
+
+3. Add the key to `.env.example` and your environments, and register the provider's models.
+
+For providers with their own AI SDK package, install it and create the client the way `anthropic` and `google` are created.

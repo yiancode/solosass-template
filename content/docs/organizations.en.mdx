@@ -1,0 +1,96 @@
+---
+title: "Workspaces & Roles"
+description: "Organizations with owner, admin and member roles, email invites, workspace billing and the role policy behind them."
+published: true
+section: "Core Features"
+order: 11
+---
+
+Workspaces (organizations in the code) group users under shared roles. The logic is in `src/lib/organizations/`, the UI at `/settings/team`, and the API under `/api/organizations`.
+
+## Concepts
+
+| Thing | Table | Notes |
+| --- | --- | --- |
+| Workspace | `organization` | `name` up to 64 characters; `slug` is generated from the name plus a random 6-character suffix |
+| Membership | `organization_member` | One row per user and workspace, with a `role` |
+| Invite | `organization_invite` | One pending invite per workspace and email; only the SHA-256 hash of the token is stored |
+
+Limits: a user can own at most 10 workspaces, an invite expires after 7 days, and a workspace can send at most 30 invites per hour.
+
+## Roles
+
+Roles are ranked `member` < `admin` < `owner`. All rules are in `src/lib/organizations/policy.ts`, which is pure so the UI can hide actions the API would refuse.
+
+| Action | Who may do it |
+| --- | --- |
+| List members | Any member |
+| List, create and revoke invites | `admin` and `owner` |
+| Invite as | `admin` or `member` only. Nobody is invited as `owner` |
+| Change a role | `owner`: anyone, to any role. `admin`: only non-owners, and never to `owner` |
+| Remove a member | Same rule as changing their role |
+| Leave | Anyone, by removing themselves |
+| Buy a subscription for the workspace | `admin` and `owner` |
+
+A workspace always keeps at least one owner: demoting or removing the last owner fails with `last_owner`. Owner rows are locked during role changes, so two owners cannot demote each other at the same moment.
+
+Workspaces cannot be renamed or deleted through the API yet.
+
+## Invites
+
+1. An admin invites an email address. The server creates a random token, stores its hash, emails the link `NEXT_PUBLIC_APP_URL` + `/invite/<token>` through Resend, and returns the link once in the response so it can also be shared by hand.
+2. Inviting the same email again replaces the token and restarts the 7-day expiry.
+3. The invitee opens the link and signs in. Accepting requires a **verified** email that matches the invited address, so a forwarded link is useless to anyone else.
+
+Without `RESEND_API_KEY`, email-and-password accounts are never verified and therefore cannot accept invites. OAuth accounts usually arrive verified.
+
+## The active workspace
+
+The workspace switcher stores the selected workspace ID in the `active_org` cookie. The server treats it as a preference only: `getWorkspaces()` in `src/lib/organizations/active.ts` checks it against the user's actual memberships on every read.
+
+## Workspace billing
+
+When the active workspace is one where the user is `admin` or `owner`, the billing page sends its ID with subscription checkouts. The checkout route checks the role again, the ID travels in the checkout metadata, and the resulting row in `subscription` gets `organization_id`.
+
+Credits are still owned and spent per user: plan credits go to the wallet of the user who bought the subscription. `credit_account.organization_id` exists as the hook for building a shared workspace pool on top.
+
+## API
+
+All routes need a session. Successful responses are `{ "data": ... }`; failures are `{ "error": "...", "code": "..." }`.
+
+| Method and path | Body | Who may call it |
+| --- | --- | --- |
+| `GET /api/organizations` | | Any signed-in user; returns their workspaces and roles |
+| `POST /api/organizations` | `{ "name": "Acme" }` | Anyone; the creator becomes `owner` |
+| `GET /api/organizations/{orgId}/members` | | `member` |
+| `PATCH /api/organizations/{orgId}/members` | `{ "userId": "...", "role": "admin" }` | See the table above |
+| `DELETE /api/organizations/{orgId}/members` | `{ "userId": "..." }` | See the table above; your own ID leaves |
+| `GET /api/organizations/{orgId}/invites` | | `admin` |
+| `POST /api/organizations/{orgId}/invites` | `{ "email": "a@b.com", "role": "member" }` | `admin` |
+| `DELETE /api/organizations/{orgId}/invites` | `{ "inviteId": "..." }` | `admin` |
+| `POST /api/organizations/invites/accept` | `{ "token": "..." }` | Signed-in invitee |
+
+| `code` | Status | Meaning |
+| --- | --- | --- |
+| `not_found` | 404 | Workspace, member or invite not found. Non-members get this too, so workspace IDs cannot be probed |
+| `forbidden` | 403 | The caller's role is too low |
+| `last_owner` | 409 | The change would leave the workspace without an owner |
+| `already_member` | 409 | The invited email already belongs to a member |
+| `limit_reached` | 409 | The user already owns 10 workspaces |
+| `invite_invalid` | 410 | The invite is unknown, used or expired |
+| `invite_wrong_email` | 403 | Signed in with another or an unverified email |
+| `invalid` | 400 | The body failed validation |
+| `rate_limited` | 429 | Too many invites from this workspace |
+
+Every change is recorded in the audit log (`org.created`, `org.invite_created`, `org.invite_revoked`, `org.invite_accepted`, `org.member_role_changed`, `org.member_removed`).
+
+## Using roles in your own code
+
+```typescript
+import { OrganizationError, requireOrgRole } from "@/lib/organizations";
+
+// Throws OrganizationError("not_found" | "forbidden") unless the user is at least an admin
+const role = await requireOrgRole(organizationId, session.user.id, "admin");
+```
+
+Wrap workspace routes in `withSession()` from `src/lib/organizations/api.ts` to get the session check and the error mapping above for free. Never compare role strings by hand in routes; use `requireOrgRole` and the helpers in `policy.ts`.

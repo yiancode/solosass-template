@@ -1,0 +1,132 @@
+---
+title: "Admin & Operations"
+description: "The admin dashboard, transactional email, in-app notifications, R2 uploads, rate limiting, the audit log, analytics and the health check."
+published: true
+section: "Growth & Operations"
+order: 21
+---
+
+## Admin dashboard
+
+Admin pages require `user.role = 'admin'` (see [Authentication](/docs/authentication) for granting it).
+
+| Page | What it shows |
+| --- | --- |
+| `/admin` | Total and new users, active subscriptions, estimated monthly revenue (active subscriptions × plan price, yearly divided by 12), credits purchased in the last 30 days, AI requests per day for the last 7 days, recent AI usage |
+| `/admin/users` | Search by name or email, paginated. Per user: switch between `user` and `admin`, ban or unban, grant credits |
+| `/admin/users/[id]` | Balance, lifetime totals, transaction history, subscription |
+| `/admin/coupons` | Create and delete redeem codes (see [Credits](/docs/credits)) |
+| `/admin/webhooks` | The `webhook_log` table, filterable by gateway and status, with payloads and errors |
+
+Revenue on the overview is an estimate from list prices, not from gateway payouts.
+
+## Email
+
+Email is sent with [Resend](https://resend.com) from `src/mail/index.ts`, using the React Email templates in `src/mail/templates/`:
+
+| Template | Sent when |
+| --- | --- |
+| `verify-email.tsx` | Sign-up with email and password (when verification is on) |
+| `reset-password.tsx` | `/forgot-password` |
+| `welcome.tsx` | Sign-up credits were granted |
+| `purchase-success.tsx` | A credit pack was paid |
+| `subscription-cancelled.tsx` | A subscription changed to `canceled` |
+| `organization-invite.tsx` | A workspace admin invited someone |
+
+- The sender is `RESEND_FROM`, else `RESEND_FROM_EMAIL`, else `<siteConfig.name> <noreply@your-app-host>`. Verify that domain in Resend first.
+- Without `RESEND_API_KEY`, every send is skipped and logged to the console, and email verification is turned off.
+- Preview the templates with `pnpm email` on `http://localhost:3333`.
+
+## In-app notifications
+
+Notifications are stored in `notification` and shown by the bell in the dashboard sidebar. The template creates one when a credit pack is purchased; add your own with:
+
+```typescript
+import { createNotification } from "@/lib/notifications";
+
+await createNotification(userId, "system", "Scheduled maintenance", "We will be offline at 02:00 UTC.");
+```
+
+Types are `payment_success`, `credit_added`, `credit_expiring` and `system`. The API: `GET /api/notifications` returns the latest 50 with `unreadCount`, `PATCH /api/notifications` marks all as read, and `PATCH /api/notifications/{id}` marks one.
+
+## File uploads (Cloudflare R2)
+
+`src/lib/storage/index.ts` signs requests to R2's S3-compatible API itself, so no AWS SDK is needed. Set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (default `solosass`) and `R2_PUBLIC_URL`.
+
+| Route | Accepts | Stores at |
+| --- | --- | --- |
+| `POST /api/upload` | Multipart `file` (JPEG, PNG, GIF or WebP, up to 10 MB) and an optional `prefix` (default `uploads`) | `<prefix>/<userId>/<timestamp>-<random>.<ext>`; returns `{ url, key }` |
+| `POST /api/user/avatar` | Multipart `file` (JPEG, PNG, WebP or GIF, up to 2 MB) | `avatars/<userId>/<id>.<ext>`; updates `user.image` and returns `{ url }` |
+
+Returned URLs are `R2_PUBLIC_URL` + `/` + key. Point `R2_PUBLIC_URL` at a public bucket URL (an `r2.dev` subdomain or a custom domain); without it, URLs fall back to the private S3 endpoint and browsers cannot load them. If you render these images with `next/image`, add that domain to `images.remotePatterns` in `next.config.ts`.
+
+## Rate limiting
+
+`src/lib/rate-limit.ts` implements a sliding window from two fixed windows, so each request costs one atomic increment and the count holds across serverless instances.
+
+- **Storage**: Upstash Redis over REST when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set, Postgres (`rate_limit_bucket`) otherwise. If Redis is unreachable, Postgres takes over; if neither is reachable, requests are allowed rather than taking the product down.
+- **Rejected attempts do not count**, so a retrying client does not lock itself out.
+
+Built-in limits:
+
+| Key | Limit |
+| --- | --- |
+| `ai-chat:<userId>` | 20 per minute |
+| `ai-image:<userId>` | 5 per minute |
+| `mcp-completion:<userId>` | 20 per minute |
+| `waitlist:<ip>` | 5 per 10 minutes |
+| `referral:<ip>` | 20 per hour |
+| `org-invite:<orgId>` | 30 per hour |
+
+Use it in your own routes:
+
+```typescript
+import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/security/request";
+
+const config = { maxRequests: 10, windowSeconds: 60 };
+const limit = await checkRateLimit(`export:${getClientIp(request.headers) ?? "unknown"}`, config);
+if (!limit.success) {
+  return Response.json(
+    { error: "Too many requests" },
+    { status: 429, headers: rateLimitHeaders(limit, config.maxRequests) }
+  );
+}
+```
+
+`reserveRateLimit()` returns the same result plus `release()`, to hand the slot back when the work fails, as the AI routes do. `getClientIp()` reads `cf-connecting-ip`, `x-real-ip`, then `x-forwarded-for`. Those headers are only trustworthy behind a proxy that overwrites them, so use the IP for throttling, never for authorization.
+
+## Audit log
+
+`recordAuditEvent()` in `src/lib/audit.ts` writes to `audit_log` after the response is sent (through Next.js `after()`), so it never slows down or fails the request:
+
+```typescript
+recordAuditEvent({
+  action: "api_key.created",
+  actorId: session.user.id,
+  targetType: "api_key",
+  targetId: id,
+  headers: request.headers, // captures the client IP
+});
+```
+
+Recorded actions cover sign-ups and sessions, admin credit grants and coupons, API keys, checkouts, purchases and subscription syncs, credit grants from subscriptions, coupons and referrals, and every workspace change. Add new action names to the `AuditAction` union. Never put secrets, tokens or message content in `metadata`.
+
+Role changes and bans made through the Better Auth admin plugin are not audited, and there is no admin page for the log yet: query `audit_log` directly.
+
+## Analytics
+
+| Tool | Variables | Behavior |
+| --- | --- | --- |
+| PostHog | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | Loads the PostHog snippet; identifies signed-in users by ID, email and name, and resets on sign-out |
+| Plausible | `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | Loads `https://plausible.io/js/script.js` for that domain |
+
+Both are public variables, fixed at build time. Nothing loads when they are empty.
+
+## Health check
+
+`GET /api/health` runs `select 1` with a 3-second timeout. It returns `200 { "data": { "status": "ok" } }` or `503 { "error": "Database unavailable" }`, never cached. The Docker image uses it as its `HEALTHCHECK`; point load balancers and uptime monitors at it too.
+
+## Scheduled jobs
+
+Two daily jobs keep credits and subscriptions correct: `/api/cron/subscription-credits` and `/api/cron/expire-credits`. Scheduling is covered in [Deployment](/docs/deployment); what they do is covered in [Payments & Billing](/docs/payments) and [Credits](/docs/credits).

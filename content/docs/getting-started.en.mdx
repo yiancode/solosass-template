@@ -1,22 +1,25 @@
 ---
-title: "Getting Started"
-description: "Set up SoloSaaS and get your project running in minutes."
+title: "Quick Start"
+description: "Run SoloSaaS locally: install, configure the environment, create the database and sign in as an admin."
 published: true
 section: "Getting Started"
-order: 1
+order: 2
 ---
 
 ## Prerequisites
 
-Before you begin, make sure you have the following installed:
+- **Node.js 22**. The Dockerfile and the deploy script use Node 22, and `pnpm test` relies on the glob support of Node's test runner.
+- **pnpm 10**. `package.json` pins `pnpm@10.0.0` in `packageManager`.
+- **PostgreSQL**. Local, Docker, Neon, Supabase or any other host.
 
-- **Node.js** 20 or later
-- **pnpm** 10 or later
-- A **PostgreSQL** database (local or hosted)
+No Postgres yet? Start one in Docker:
 
-## Installation
+```bash
+docker run --name solosass-db -d -p 5432:5432 \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=solosass postgres:17
+```
 
-Clone the repository and install dependencies:
+## 1. Install
 
 ```bash
 git clone https://github.com/yiancode/solosass-template.git my-saas
@@ -24,43 +27,98 @@ cd my-saas
 pnpm install
 ```
 
-## Environment Setup
-
-Copy the example environment file:
+## 2. Configure the environment
 
 ```bash
 cp .env.example .env.local
 ```
 
-Fill in the required values:
+Four values are enough to boot the app:
 
-```env
-DATABASE_URL="postgresql://user:pass@localhost:5432/mydb"
-BETTER_AUTH_SECRET="your-secret-key"
+```env title=".env.local"
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/solosass
+BETTER_AUTH_SECRET=   # openssl rand -base64 32
+CRON_SECRET=          # any random string
 ```
 
-## Start Development
+**Clear the placeholders you are not using.** `.env.example` ships non-empty placeholders such as `RESEND_API_KEY=re_...`, `STRIPE_SECRET_KEY=sk_test_...`, `OPENAI_API_KEY=sk-...` and `GROQ_API_KEY=gsk_...`. The code treats any non-empty value as configured:
 
-Run the development server:
+- A placeholder `RESEND_API_KEY` turns on mandatory email verification, and every verification email then fails to send.
+- A placeholder `STRIPE_SECRET_KEY` makes the payment router pick Stripe, and checkout fails at Stripe's API.
+
+The `db:*` scripts read `.env.local` through `node --env-file=.env.local`, so the file must exist even if your variables are already exported in the shell.
+
+See [Environment Variables](/docs/environment-variables) for every variable.
+
+## 3. Create the tables
+
+```bash
+pnpm db:push
+```
+
+`db:push` compares the Drizzle schema in `src/db/schema/` with the database and applies the difference. That is the quickest path for development. If you prefer versioned SQL migrations, generate them into `./drizzle` and apply them instead:
+
+```bash
+pnpm db:generate   # writes SQL files to ./drizzle
+pnpm db:migrate    # applies pending migrations
+```
+
+`drizzle/` is listed in `.gitignore`; remove that line if you want to commit your migrations. Pick one approach per database and stick to it.
+
+## 4. Start the dev server
 
 ```bash
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser. You should see the landing page.
+This runs `velite --watch` (compiles `content/` into `.velite/`) and `next dev --turbopack` side by side. Open `http://localhost:3000`.
 
-## Project Structure
+## 5. Create an account
 
+Sign up at `/sign-up` with an email and password. Without `RESEND_API_KEY` there is no verification step and you are signed in right away. Every new account receives `siteConfig.auth.newUserCredits` (100) credits.
+
+GitHub, Google and LinuxDo buttons appear for every provider listed in `siteConfig.auth.enabledProviders`, but they only work once their client ID and secret are set. See [Authentication](/docs/authentication).
+
+## 6. Make yourself an admin
+
+The admin dashboard at `/admin` requires `role = 'admin'`. There is no seed script; set it in SQL:
+
+```sql
+UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 ```
-src/
-├── app/            # Next.js app router pages
-├── components/     # React components
-├── config/         # Site configuration
-├── i18n/           # Internationalization
-├── lib/            # Utility functions and shared logic
-└── styles/         # Global styles
+
+Sign out and sign in again. Sessions cache the user in a cookie for up to an hour, so the new role may not show up before that.
+
+## 7. Try the AI features
+
+Add at least one provider key, for example `OPENAI_API_KEY`, and restart `pnpm dev`. The default model `gpt-6-luna` is an OpenAI model. Remove models whose provider key you have not set from `siteConfig.ai.enabledModels`, or users will be able to pick them and get errors. Then open `/ai/chat`.
+
+## 8. Test payments locally (optional)
+
+Configure one gateway as described in [Payments & Billing](/docs/payments). Gateways must reach your webhook endpoint, so local testing needs a tunnel. With Stripe, the Stripe CLI forwards events and prints the signing secret to use as `STRIPE_WEBHOOK_SECRET`:
+
+```bash
+stripe listen --forward-to localhost:3000/api/webhooks/stripe
 ```
 
-## Next Steps
+## Commands
 
-Once your dev server is running, head over to the [Configuration](/docs/configuration) guide to customize your project settings.
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Velite in watch mode plus `next dev --turbopack` |
+| `pnpm build` | `velite && next build` (standalone output) |
+| `pnpm start` | `next start` |
+| `pnpm lint` / `pnpm lint:fix` | Biome check, optionally with fixes |
+| `pnpm format` | Biome format |
+| `pnpm exec tsc --noEmit` | Type check. `next build` skips type errors (`ignoreBuildErrors`), so run this yourself |
+| `pnpm test` | Unit tests: `node --test --import tsx "src/**/*.test.ts"` |
+| `RUN_DB_INTEGRATION_TESTS=1 pnpm test:integration` | Integration tests against the database in `.env.local`. Never point it at production |
+| `pnpm db:push` / `db:generate` / `db:migrate` / `db:studio` | Drizzle Kit, reading `.env.local` |
+| `pnpm email` | Preview the React Email templates on port 3333 |
+
+## Next steps
+
+- [Architecture](/docs/architecture): how requests, payments and AI calls flow through the code.
+- [Configuration](/docs/configuration): rename the product, set plans and choose models.
+- [Deployment](/docs/deployment): ship it.

@@ -1,0 +1,94 @@
+---
+title: "推荐与候补名单"
+description: "发放积分奖励并记录佣金的推荐计划，以及由限流和 Cloudflare Turnstile 保护的候补名单。"
+published: true
+section: "增长与运营"
+order: 20
+---
+
+## 推荐计划
+
+推荐逻辑在 `src/lib/growth/referrals.ts`，由 `siteConfig.referrals` 配置。每个被推荐用户在 `referral_event` 中对应一行，状态依次推进：
+
+```text
+点击（?ref=code）→ 注册：pending → 邮箱验证：rewarded → 首次付款：converted
+```
+
+### 配置项
+
+| 字段 | 默认值 | 含义 |
+| --- | --- | --- |
+| `enabled` | `true` | 整个推荐计划的开关，包括 `/settings/referrals` 页面 |
+| `referrerCredits` | `100` | 每次推荐成功奖励给推荐人的积分 |
+| `referredCredits` | `50` | 奖励给新用户的积分 |
+| `creditExpiryDays` | `365` | 两种奖励的过期天数 |
+| `maxRewardsPerMonth` | `50` | 每个推荐人在滚动 30 天内可获奖励的推荐数。超出后推荐人获得 0 积分，新用户照常获得奖励 |
+| `commissionRate` | `0.2` | 首次付款中记为佣金的比例 |
+| `cookieDays` | `30` | `referral_code` Cookie 的有效期 |
+
+### 工作原理
+
+1. **推荐链接**：用户第一次打开 `/settings/referrals`（「推荐奖励」）时生成 8 位推荐码，推荐链接为 `NEXT_PUBLIC_APP_URL` + `/?ref=<code>`；`?ref=` 对任意页面都有效。
+2. **点击**：根布局中的 `ReferralTracker` 组件把推荐码发送到 `POST /api/referrals/track`，并从地址栏中移除。该路由记录点击，并设置仅限 HTTP 的 `referral_code` Cookie。首个推荐码优先：之后的链接不会覆盖已有 Cookie。每个 IP 每小时最多记录 20 次。
+3. **注册**：Better Auth 的 `user.create` 钩子读取 Cookie，创建一条 `pending` 推荐记录。自己推荐自己会被忽略，每个用户只能被推荐一次。
+4. **奖励**：新用户证明自己是真实用户后，双方获得积分，推荐变为 `rewarded`。邮箱用户完成邮箱验证即可；OAuth 用户立即满足条件；任何用户付款后也满足条件。奖励带幂等引用，不会重复发放。
+5. **转化**：被推荐用户的首次付款（一个已付款的订阅周期或一个积分包）把推荐标记为 `converted`，并记录 `commission_cents`。
+
+付款币种为美元时，佣金为 `floor(min(标价, 实付金额) × commissionRate)`，因此折扣由双方分担，税费不计佣金。其他币种按标价计算。模板只记录佣金，不负责打款，请按你结算联盟推广费用的方式处理。
+
+### 页面与 API
+
+`/settings/referrals` 显示推荐链接、点击数、注册数、转化数、已获积分、待付佣金和最近 20 条推荐记录。`GET /api/referrals` 返回同样的数据：`{ "data": { code, link, clicks, signups, conversions, rewardCredits, commissionCents, recent } }`。
+
+### 限制
+
+- 微信扫码注册不经过 Better Auth，不计入推荐归因。
+- 没有配置 `RESEND_API_KEY` 时，邮箱密码用户永远不会完成验证，他们的推荐只有在付款时才会发放奖励。
+
+## 候补名单
+
+上线前可以在 `/waitlist` 收集邮箱，也可以把 `src/components/growth/waitlist-form.tsx` 中的 `WaitlistForm` 放到任意页面：
+
+```tsx
+<WaitlistForm source="hero" />
+```
+
+表单提交到一个公开接口：
+
+```http
+POST /api/waitlist
+{
+  "email": "ada@example.com",
+  "source": "hero",
+  "locale": "zh",
+  "metadata": { "plan": "pro" },
+  "turnstileToken": "..."
+}
+```
+
+| 字段 | 规则 |
+| --- | --- |
+| `email` | 必填，以小写存储，唯一 |
+| `source` | 可选，最多 64 个字符，例如来自哪个表单 |
+| `locale` | 可选，`en` 或 `zh` |
+| `metadata` | 可选，最多 10 个字符串键值对（键最多 40 个字符，值最多 200 个字符） |
+| `turnstileToken` | 配置了 Turnstile 时必填 |
+
+- 新邮箱和重复邮箱得到相同的响应 `{ "data": { "joined": true } }`，因此无法利用该接口探测谁已经报名。
+- 每个 IP 每 10 分钟最多 5 次（返回 `429`，code 为 `rate_limited`）。
+- 报名记录保存在 `waitlist_entry` 表中。目前没有对应的后台页面，请直接查询该表，或用 `pnpm db:studio` 导出。
+
+### Cloudflare Turnstile
+
+在 Cloudflare 控制台创建 Turnstile 组件，并设置两个密钥：
+
+```env
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=0x...
+TURNSTILE_SECRET_KEY=0x...
+```
+
+- 没有 `TURNSTILE_SECRET_KEY` 时服务端跳过校验，本地开发不需要 Cloudflare 账号。
+- 设置后，只要 Cloudflare 没有明确返回成功，请求就会被拒绝，返回 `403`（code 为 `challenge`）。
+- 只有设置了 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 才会渲染验证组件。它是公开变量，在构建时固定，修改后需要重新构建。
+
+两个变量要么都设置，要么都不设置：只设置密钥而没有站点密钥时，所有提交都会被拒绝。

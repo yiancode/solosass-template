@@ -1,0 +1,157 @@
+---
+title: "Architecture"
+description: "How requests, payments, AI calls and MCP calls flow through SoloSaaS, and where each piece lives."
+published: true
+section: "Getting Started"
+order: 3
+---
+
+## Overview
+
+```text
+Browser ─────────── pages and /api/*        Better Auth session cookie
+MCP client ──────── POST /api/mcp           Authorization: Bearer sk-…
+Payment gateway ─── POST /api/webhooks/…    gateway signature
+Scheduler ───────── GET  /api/cron/…        Authorization: Bearer $CRON_SECRET
+        │
+        ▼
+Next.js 15 App Router
+  middleware.ts        next-intl locale routing for pages (API routes are excluded)
+  app/[locale]/        (marketing) · (auth) · (dashboard) · (admin)
+  app/api/             route handlers; each one authenticates on its own
+        │
+        ▼
+src/lib
+  auth/                Better Auth config, session cookie helper
+  organizations/       workspaces, invites, policy.ts (role rules)
+  payment/             router, four gateways, webhook handler, syncSubscription
+  ai/                  model registry, provider clients, metering, credit ledger
+  mcp/                 JSON-RPC protocol, Streamable HTTP transport, tools, resources
+  growth/              referrals and commissions
+  api-keys.ts · rate-limit.ts · audit.ts · notifications.ts · storage/
+        │
+        ▼
+PostgreSQL (Drizzle, 26 tables) · Stripe/Creem/Polar/Dodo · AI providers · Resend · R2 · Upstash
+```
+
+Route handlers stay thin. Business rules live in `src/lib`, and only `src/lib` talks to payment gateways and model providers.
+
+## Pages and locales
+
+`src/middleware.ts` runs `next-intl` on every path except `/api`, Next.js internals, `robots.txt`, `sitemap.xml`, `feed.xml`, `llms.txt`, `llms-full.txt` and image files. English is the default locale and has no prefix (`/pricing`); Chinese lives under `/zh` (`/zh/pricing`).
+
+The middleware does not check sessions, because Better Auth needs Node.js APIs. Protected pages check in their layouts instead:
+
+| Route group | Paths | Guard |
+| --- | --- | --- |
+| `(marketing)` | `/`, `/pricing`, `/blog`, `/docs`, `/use-cases`, `/waitlist` | Public |
+| `(auth)` | `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/wechat-login`, `/invite/[token]` | Public |
+| `(dashboard)` | `/dashboard`, `/ai/chat`, `/ai/image`, `/settings`, `/settings/billing`, `/settings/team`, `/settings/referrals`, `/settings/api-keys` | Redirects to `/sign-in` without a session |
+| `(admin)` | `/admin`, `/admin/users`, `/admin/users/[id]`, `/admin/coupons`, `/admin/webhooks` | Session with `role = 'admin'`, otherwise redirects to `/dashboard` |
+
+## How API routes authenticate
+
+Every handler under `src/app/api` checks its caller itself:
+
+| Caller | Mechanism | Routes |
+| --- | --- | --- |
+| Signed-in user | `auth.api.getSession()` reads the Better Auth cookie | Most routes: AI, billing, credits, workspaces, API keys, uploads |
+| Admin | Session plus `session.user.role === "admin"` | `/api/admin/*` |
+| AI agent | API key as a bearer token, hashed and looked up in `api_key` | `/api/mcp` |
+| Payment gateway | Signature over the raw body | `/api/webhooks/{stripe,creem,polar,dodo}` |
+| Scheduler | `Authorization: Bearer $CRON_SECRET` | `/api/cron/*` |
+| Anyone | No auth, but rate limited or bot-checked where it matters | `/api/health`, `/api/waitlist`, `/api/referrals/track`, `/api/og`, `/api/wechat/*`, `/api/auth/*` |
+
+The full list is in [API Routes](/docs/api-routes).
+
+## Flow: a purchase
+
+```text
+POST /api/payment/checkout
+  └─ resolvePaymentProvider()  → gateway with credentials and a price for the item
+  └─ gateway.create…Checkout() → hosted checkout URL, metadata { userId, planKey, interval, organizationId }
+customer pays on the gateway's page
+POST /api/webhooks/{gateway}
+  1. parseWebhookEvent()       verify the signature, normalize the event
+  2. startWebhookEvent()       deduplicate by event ID in webhook_event
+  3. syncSubscription()        fetch the subscription again from the gateway API
+  4. upsert subscription row   ownership never moves; stale fetches are dropped
+  5. addCredits(referenceId)   plan or pack credits, keyed so retries never pay twice
+  6. webhook_log row           success, skipped or failed
+```
+
+The webhook body is never trusted for subscription state. It only says that something changed. Details in [Payments & Billing](/docs/payments).
+
+## Flow: an AI request
+
+```text
+POST /api/ai/chat
+  ├─ session, request schema, model enabled, prompt ≤ ai.maxInputTokens
+  ├─ reserveRateLimit("ai-chat:<userId>", 20 per minute)
+  ├─ holdCredits(worst case: estimated prompt + ai.maxOutputTokens)   → 402 if the balance is short
+  ├─ streamText() → provider
+  └─ onFinish: settleCredits(cost of the actual tokens)
+               unused credits return to the batches they came from
+               assistant message and ai_usage_log row saved
+```
+
+The MCP tool `generate_completion` uses the same hold and settle through `generateMeteredText()`. See [Credits](/docs/credits) and [AI Models & Metering](/docs/ai).
+
+## Flow: an MCP call
+
+```text
+POST /api/mcp
+  ├─ Origin header, if present, must match NEXT_PUBLIC_APP_URL      → 403
+  ├─ Authorization: Bearer sk-<64 hex> → SHA-256 → api_key row       → 401
+  ├─ body ≤ 1 MB                                                       → 413
+  └─ one JSON-RPC message → tools/list, tools/call, resources/read …  → JSON reply
+```
+
+## Data model
+
+All tables are defined in `src/db/schema/` and exported from `src/db/schema/index.ts`.
+
+| Domain | Tables | File |
+| --- | --- | --- |
+| Auth | `user`, `session`, `account`, `verification`, `wechat_login_session` | `auth.ts` |
+| Credits | `credit_account`, `credit_batch`, `credit_transaction` | `credits.ts` |
+| Billing | `subscription`, `webhook_event`, `webhook_log` | `subscriptions.ts`, `webhooks.ts` |
+| AI | `ai_chat`, `ai_message`, `ai_usage_log` | `ai.ts` |
+| Workspaces | `organization`, `organization_member`, `organization_invite` | `organizations.ts` |
+| Growth | `referral_code`, `referral_event`, `waitlist_entry`, `coupon`, `coupon_redemption` | `referrals.ts`, `waitlist.ts`, `coupons.ts` |
+| Platform | `api_key`, `audit_log`, `notification`, `rate_limit_bucket` | `api-keys.ts`, `audit.ts`, `notifications.ts`, `rate-limits.ts` |
+
+`src/db/index.ts` opens one `postgres` connection pool and reuses it across hot reloads in development. On Cloudflare Workers it switches to one small pool per request (`src/db/workers.ts`).
+
+## Directory map
+
+```text
+content/
+├── blog/                 MDX posts, <slug>.en.mdx / <slug>.zh.mdx
+└── docs/                 these pages
+src/
+├── app/[locale]/         pages: (marketing), (auth), (dashboard), (admin)
+├── app/api/              route handlers
+├── app/llms.txt/ · llms-full.txt/ · feed.xml/ · robots.ts · sitemap.ts
+├── components/           UI; components/ui is shadcn/ui
+├── config/               site.config.ts, pseo.config.ts
+├── db/schema/            Drizzle tables
+├── i18n/                 routing.ts, request.ts, locales/en.json, locales/zh.json
+├── lib/                  business logic (see above)
+├── mail/                 Resend client and React Email templates
+└── middleware.ts         next-intl
+```
+
+## Conventions
+
+These rules keep the codebase consistent. Follow them when you extend it:
+
+1. Product settings live in `src/config/site.config.ts`, not in components.
+2. User-facing text goes through `next-intl`'s `t()`.
+3. Every API route verifies its caller first (see the table above).
+4. Credits change only through `src/lib/ai/credits.ts`: `deductCredits` for known costs, `holdCredits` plus `settleCredits` for AI calls, `addCredits` for grants.
+5. A new payment gateway implements `PaymentProvider` from `src/lib/payment/types.ts`. Subscription state comes from `syncSubscription`, never from a webhook payload.
+6. Workspace permissions go through `src/lib/organizations/policy.ts` and `requireOrgRole`.
+7. Public or expensive endpoints call `checkRateLimit` or `reserveRateLimit`. Sensitive actions call `recordAuditEvent`.
+8. Client components import model data from `src/lib/ai/models.ts`, never from `src/lib/ai/providers.ts`, which holds API keys.
+9. Errors are returned as `{ "error": "..." }` with a matching HTTP status. MCP uses JSON-RPC errors.

@@ -1,0 +1,96 @@
+---
+title: "工作区与角色"
+description: "支持 owner、admin、member 角色的组织，邮件邀请，以工作区名义购买订阅，以及背后的角色策略。"
+published: true
+section: "核心功能"
+order: 11
+---
+
+工作区（代码中称为 organization）把用户按共享角色组织在一起。逻辑在 `src/lib/organizations/`，界面在 `/settings/team`（「团队」），API 位于 `/api/organizations`。
+
+## 概念
+
+| 对象 | 表 | 说明 |
+| --- | --- | --- |
+| 工作区 | `organization` | `name` 最多 64 个字符；`slug` 由名称加 6 位随机后缀生成 |
+| 成员关系 | `organization_member` | 每个用户在每个工作区一行，带 `role` |
+| 邀请 | `organization_invite` | 每个工作区对每个邮箱只有一条待处理邀请；只保存令牌的 SHA-256 哈希 |
+
+限制：每个用户最多拥有 10 个工作区，邀请 7 天后过期，每个工作区每小时最多发送 30 封邀请。
+
+## 角色
+
+角色等级为 `member` < `admin` < `owner`。所有规则都在 `src/lib/organizations/policy.ts` 中，这是一个纯函数模块，界面可以用它隐藏 API 会拒绝的操作。
+
+| 操作 | 谁可以执行 |
+| --- | --- |
+| 查看成员列表 | 任何成员 |
+| 查看、创建、撤销邀请 | `admin` 和 `owner` |
+| 邀请的角色 | 只能是 `admin` 或 `member`，不能直接邀请为 `owner` |
+| 修改角色 | `owner`：可以把任何人改成任何角色。`admin`：只能修改非 owner 成员，且不能改为 `owner` |
+| 移除成员 | 与修改该成员角色的规则相同 |
+| 退出工作区 | 任何人都可以移除自己 |
+| 为工作区购买订阅 | `admin` 和 `owner` |
+
+工作区始终至少保留一个 owner：降级或移除最后一个 owner 会返回 `last_owner` 错误。修改角色时会锁定 owner 行，两个 owner 无法同时互相降级。
+
+目前 API 不支持重命名或删除工作区。
+
+## 邀请
+
+1. 管理员输入邮箱发起邀请。服务端生成随机令牌并保存其哈希，通过 Resend 发送链接 `NEXT_PUBLIC_APP_URL` + `/invite/<token>`，同时在响应中返回一次该链接，方便手动分享。
+2. 再次邀请同一邮箱会替换令牌，并重新开始 7 天有效期。
+3. 被邀请人打开链接并登录。接受邀请要求邮箱**已验证**且与受邀地址一致，所以转发出去的链接对其他人无效。
+
+没有配置 `RESEND_API_KEY` 时，邮箱密码账号永远不会被验证，因此无法接受邀请。OAuth 账号通常在登录时就是已验证状态。
+
+## 当前工作区
+
+工作区切换器把选中的工作区 ID 存在 `active_org` Cookie 中。服务端只把它当作偏好：`src/lib/organizations/active.ts` 中的 `getWorkspaces()` 每次读取时都会与用户实际的成员关系核对。
+
+## 工作区账单
+
+如果当前工作区中用户的角色是 `admin` 或 `owner`，账单页发起订阅结账时会带上该工作区 ID。结账路由会再次校验角色，ID 随结账 metadata 传递，最终 `subscription` 表中对应行的 `organization_id` 会被设置。
+
+积分仍然归属于个人并按个人消耗：套餐积分发放到购买订阅的用户的钱包。`credit_account.organization_id` 是为将来在此基础上实现工作区共享积分池预留的字段。
+
+## API
+
+所有路由都需要会话。成功时返回 `{ "data": ... }`，失败时返回 `{ "error": "...", "code": "..." }`。
+
+| 方法与路径 | 请求体 | 谁可以调用 |
+| --- | --- | --- |
+| `GET /api/organizations` | | 任何已登录用户，返回其所属工作区和角色 |
+| `POST /api/organizations` | `{ "name": "Acme" }` | 任何人，创建者成为 `owner` |
+| `GET /api/organizations/{orgId}/members` | | `member` |
+| `PATCH /api/organizations/{orgId}/members` | `{ "userId": "...", "role": "admin" }` | 见上方角色表 |
+| `DELETE /api/organizations/{orgId}/members` | `{ "userId": "..." }` | 见上方角色表；传自己的 ID 即退出 |
+| `GET /api/organizations/{orgId}/invites` | | `admin` |
+| `POST /api/organizations/{orgId}/invites` | `{ "email": "a@b.com", "role": "member" }` | `admin` |
+| `DELETE /api/organizations/{orgId}/invites` | `{ "inviteId": "..." }` | `admin` |
+| `POST /api/organizations/invites/accept` | `{ "token": "..." }` | 已登录的被邀请人 |
+
+| `code` | 状态码 | 含义 |
+| --- | --- | --- |
+| `not_found` | 404 | 工作区、成员或邀请不存在。非成员也得到这个结果，因此无法探测工作区 ID |
+| `forbidden` | 403 | 调用方角色不够 |
+| `last_owner` | 409 | 操作会让工作区失去所有 owner |
+| `already_member` | 409 | 受邀邮箱已经是成员 |
+| `limit_reached` | 409 | 用户已拥有 10 个工作区 |
+| `invite_invalid` | 410 | 邀请不存在、已使用或已过期 |
+| `invite_wrong_email` | 403 | 登录的邮箱与受邀邮箱不同或未验证 |
+| `invalid` | 400 | 请求体校验失败 |
+| `rate_limited` | 429 | 该工作区发送邀请过于频繁 |
+
+每次变更都会写入审计日志（`org.created`、`org.invite_created`、`org.invite_revoked`、`org.invite_accepted`、`org.member_role_changed`、`org.member_removed`）。
+
+## 在自己的代码中使用角色
+
+```typescript
+import { OrganizationError, requireOrgRole } from "@/lib/organizations";
+
+// 除非用户至少是 admin，否则抛出 OrganizationError("not_found" | "forbidden")
+const role = await requireOrgRole(organizationId, session.user.id, "admin");
+```
+
+用 `src/lib/organizations/api.ts` 中的 `withSession()` 包装工作区路由，即可直接获得会话检查和上述错误映射。不要在路由里手写角色字符串比较，请使用 `requireOrgRole` 和 `policy.ts` 中的工具函数。

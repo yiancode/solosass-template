@@ -1,0 +1,133 @@
+---
+title: "Credits"
+description: "The credit ledger: FIFO batches with expiry, hold-then-settle for AI calls, idempotent grants, redeem codes and the expiry job."
+published: true
+section: "Core Features"
+order: 13
+---
+
+Credits are the currency users spend on AI. Every change goes through `src/lib/ai/credits.ts`; never update the credit tables directly.
+
+## Tables
+
+| Table | One row per | Key columns |
+| --- | --- | --- |
+| `credit_account` | User | `balance`, `lifetime_earned`, `lifetime_spent` |
+| `credit_batch` | Grant | `original_amount`, `remaining`, `source`, `expires_at` (null = never) |
+| `credit_transaction` | Movement | `type`, `amount` (positive or negative), `balance` after the movement, `batch_id`, unique `reference_id` |
+
+The balance is a snapshot kept in sync with the batches inside the same database transactions. Credits belong to a user, even when a subscription was bought for a workspace.
+
+## Where credits come from
+
+| Source (`credit_batch.source`) | Granted by | Amount | Expires |
+| --- | --- | --- | --- |
+| `register_gift` | Sign-up | `auth.newUserCredits` (100) | Never |
+| `purchase` | One-time pack webhook | Pack `credits` | Pack `expiryDays` (365) |
+| `subscription_grant` | Paid renewal, or the daily job for yearly plans | Plan `credits` (2,000 for Pro) | 35 days |
+| `referral_bonus` | Referral reward | `referrals.referrerCredits` / `referredCredits` | `referrals.creditExpiryDays` (365) |
+| `admin_adjust` | Admin grant or redeem code | Any | Never |
+| `refund` | `refundCredits()` | Any | Never |
+
+## FIFO spending
+
+`deductCredits(userId, amount, description)` runs in one transaction:
+
+1. Decrements `credit_account.balance`, but only if the balance covers the amount. Concurrent requests therefore cannot overspend.
+2. Takes credits from unexpired batches, ordered by `expires_at` ascending (never-expiring batches last), then by `created_at`.
+3. Writes an `ai_usage` transaction.
+
+It throws `Insufficient credits: balance X, required Y` when the balance is too low. The earliest-expiring credits are always spent first, so subscription credits (35 days) go before purchased packs (365 days), and the sign-up gift goes last.
+
+## Hold and settle
+
+The cost of an AI request is only known after the model answers. Charging afterwards would let parallel requests spend the same credits twice, so AI calls reserve the worst case first:
+
+```typescript
+import { holdCredits, settleCredits } from "@/lib/ai/credits";
+
+const hold = await holdCredits(userId, maxCost, "Video render"); // throws if the balance is short
+try {
+  const actual = await renderVideo();
+  await settleCredits(hold, actual, "Video render: unused credits");
+} catch (error) {
+  await settleCredits(hold, 0, "Video render failed"); // returns everything
+  throw error;
+}
+```
+
+- `settleCredits(hold, actual)` keeps `actual` credits and returns the rest to the batches they came from, in reverse order. What stays spent is still what FIFO would have spent.
+- The return is recorded as a `refund` transaction keyed `hold:<holdId>:release`, so settling twice has no effect.
+- If `actual` exceeds the hold, the difference is collected when the balance allows. A request that already produced an answer never fails because of it.
+
+For costs known up front, call `deductCredits()` directly.
+
+## Granting credits
+
+```typescript
+import { addCredits } from "@/lib/ai/credits";
+
+const granted = await addCredits(userId, 500, "admin_adjust", "Beta tester bonus", {
+  expiryDays: 90,
+  referenceId: `beta-bonus:${userId}`,
+});
+// false if this referenceId was already used
+```
+
+`referenceId` makes a grant idempotent: a second call with the same reference returns `false` and changes nothing. The template uses these references:
+
+| Reference | Grant |
+| --- | --- |
+| `register:<userId>` | Sign-up gift |
+| `<gateway>:checkout:<paymentId>:credits` | Credit pack |
+| `subscription:<gateway>:<subscriptionId>:<periodStart>:<periodEnd>` | Plan credits for one billing period |
+| the same, plus `:m<month>` | Monthly grant of a yearly plan |
+| `referral:<eventId>:referred`, `referral:<eventId>:referrer` | Referral rewards |
+| `hold:<holdId>:release` | Unused part of a hold |
+
+Admin grants and redeem codes are not keyed.
+
+## Expiry
+
+`GET /api/cron/expire-credits` runs daily (01:00 UTC on Vercel). For every expired batch that still has credits, it zeroes the batch, lowers the balance (never below zero) and writes an `expiry` transaction. The same job deletes rate-limit buckets that no longer matter.
+
+Expired batches are never spent, even before the job runs. Until it runs, though, the balance still includes them, so schedule it daily. See [Deployment](/docs/deployment).
+
+## Redeem codes
+
+Admins create codes at `/admin/coupons`: a code (stored uppercase), a credit amount, an optional maximum number of uses and an optional expiry date. Users redeem them through the API:
+
+```http
+POST /api/credits/redeem
+{ "code": "LAUNCH2027" }
+```
+
+The response is `{ "credits": 500 }`. Each user can redeem a code once. Redeemed credits are `admin_adjust` batches that never expire. The template ships the API and the `couponRedeem` translations, but no redeem form in the dashboard: add one where it fits your product.
+
+## Admin grants
+
+Admins grant credits from the user list at `/admin/users`, which calls:
+
+```http
+POST /api/admin/credits
+{ "userId": "...", "amount": 1000 }
+```
+
+The grant is an `admin_adjust` batch without expiry and is recorded as an `admin.credits_granted` audit event. `/admin/users/[id]` shows the user's balance, lifetime totals and transaction history.
+
+## Reading the balance
+
+- `GET /api/credits/balance` returns `{ "data": { "balance": 1234 } }` for the signed-in user.
+- `getBalance(userId)` on the server.
+- `/settings/billing` shows the balance and the last 10 transactions.
+- The MCP tool `get_account_credits` returns it to agents.
+
+## Testing
+
+`src/lib/ai/credit-batch-planner.test.ts` covers the FIFO planner. `src/lib/ai/credits.integration.test.ts` races concurrent deductions against a real database:
+
+```bash
+RUN_DB_INTEGRATION_TESTS=1 pnpm test:integration
+```
+
+It uses the `DATABASE_URL` in `.env.local`. Never point it at production.

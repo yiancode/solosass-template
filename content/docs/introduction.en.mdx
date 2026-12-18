@@ -1,0 +1,60 @@
+---
+title: "Introduction"
+description: "What SoloSaaS includes, the stack it is built on, and how these docs are organized."
+published: true
+section: "Getting Started"
+order: 1
+---
+
+SoloSaaS is an MIT-licensed Next.js 15 starter for AI SaaS products. It ships the parts that take weeks to get right before a product can charge money: accounts, four payment gateways behind one interface, a credit ledger billed by tokens, an MCP server for your users' agents, workspaces, and SEO that AI search engines can read.
+
+A live demo runs at [solo.ai80.vip](https://solo.ai80.vip).
+
+## What is included
+
+| Area | What you get | Docs |
+| --- | --- | --- |
+| Authentication | Better Auth with email and password, GitHub, Google, LinuxDo and WeChat QR login, admin roles and bans | [Authentication](/docs/authentication) |
+| Workspaces | Organizations with `owner`, `admin` and `member` roles, email invites, purchases on behalf of a workspace | [Workspaces & Roles](/docs/organizations) |
+| Payments | Stripe, Creem, Polar and Dodo Payments behind one `PaymentProvider` interface, routed by currency and locale | [Payments & Billing](/docs/payments) |
+| Credits | FIFO credit batches with expiry, hold-then-settle for AI calls, idempotent grants, redeem codes | [Credits](/docs/credits) |
+| AI | Vercel AI SDK with a 14-model registry, token-based pricing, streaming chat with saved history, image generation | [AI Models & Metering](/docs/ai) |
+| MCP server | `POST /api/mcp` over Streamable HTTP, authenticated with per-user API keys, 4 tools and 3 resources | [MCP Server](/docs/mcp-server) |
+| Growth | Referral program with credit rewards and recorded commissions, waitlist with Cloudflare Turnstile | [Referrals & Waitlist](/docs/growth) |
+| Operations | Admin dashboard, transactional email, in-app notifications, R2 uploads, rate limiting, audit log, analytics | [Admin & Operations](/docs/operations) |
+| SEO and GEO | `/llms.txt`, `/llms-full.txt`, `robots.txt`, `sitemap.xml`, RSS, JSON-LD, use-case pages | [SEO & GEO](/docs/seo) |
+| Content | Velite MDX blog and docs in English and Chinese | [Writing Docs & Blog Posts](/docs/content) |
+| Deployment | Vercel, Docker, VPS with PM2, and an untested starting point for Cloudflare Workers | [Deployment](/docs/deployment) |
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 15 App Router, React 19, TypeScript |
+| Styling | Tailwind CSS 4, shadcn/ui, `next-themes` for dark mode |
+| Auth | Better Auth 1.7 with the `admin` and `genericOAuth` plugins |
+| Database | PostgreSQL through Drizzle ORM and the `postgres` driver |
+| Payments | Stripe SDK; Creem, Polar and Dodo Payments over their REST APIs |
+| AI | Vercel AI SDK v4 (`ai`, `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/groq`) |
+| Email | Resend with React Email templates |
+| Storage | Cloudflare R2 through its S3-compatible API |
+| Rate limiting | Upstash Redis over REST, or Postgres when Redis is not configured |
+| Content | Velite (MDX) with `rehype-pretty-code` |
+| i18n | `next-intl`, English (default) and Chinese |
+| Tooling | Biome for lint and format, Node's built-in test runner with `tsx` |
+
+## How the docs are organized
+
+- **Getting Started**: this page, [Quick Start](/docs/getting-started), [Architecture](/docs/architecture) and [Configuration](/docs/configuration).
+- **Core Features**: one page per subsystem, from authentication to the MCP server.
+- **Growth & Operations**: referrals, waitlist, the admin dashboard and the services around it.
+- **SEO & Content**: machine-readable site summaries, structured data and how to write MDX pages like this one.
+- **Deployment**: hosting targets and the full [environment variable reference](/docs/environment-variables).
+- **Reference**: every [API route](/docs/api-routes) and [troubleshooting](/docs/troubleshooting) for common problems.
+
+## Known limitations
+
+- Sign-ups through WeChat QR login are not attributed to referrals.
+- Referral commissions are recorded in the database. Paying them out is up to you.
+- The Cloudflare Workers configuration has not been verified in a real deployment.
+- Some plan copy in `site.config.ts` is marketing text only. For example, the Free plan lists "100 AI credits/month", but the code grants `newUserCredits` once at sign-up and has no monthly free grant. Edit the copy to match what you sell.

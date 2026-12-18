@@ -1,0 +1,123 @@
+---
+title: "身份认证"
+description: "基于 Better Auth 的邮箱密码、GitHub、Google、LinuxDo 和微信扫码登录，以及管理员角色和 API 密钥。"
+published: true
+section: "核心功能"
+order: 10
+---
+
+身份认证由 [Better Auth](https://better-auth.com) 负责。服务端配置在 `src/lib/auth/index.ts`，React 客户端在 `src/lib/auth/client.ts`，所有 Better Auth 端点都挂载在 `/api/auth/*`。
+
+## 会话
+
+| 设置 | 值 |
+| --- | --- |
+| 有效期 | 7 天（`session.expiresIn`） |
+| 续期 | 最多每天延长一次（`session.updateAge`） |
+| Cookie 缓存 | 1 小时。角色或封禁状态的变更最长需要一小时才会反映到已有会话 |
+
+服务端用 `auth.api.getSession({ headers })` 读取会话，客户端组件使用 `@/lib/auth/client` 中的 `useSession()`。
+
+`BETTER_AUTH_SECRET` 用于签名会话。生产环境缺少它时应用拒绝启动；开发环境和 `next build` 期间会使用占位值，保证应用能启动。
+
+## 邮箱与密码
+
+当 `siteConfig.auth.enabledProviders` 包含 `"email"` 时启用。
+
+- **邮箱验证**：当且仅当设置了 `RESEND_API_KEY` 时强制验证。此时注册会发送验证邮件，未验证的用户无法登录，点击邮件中的链接后自动登录。没有 Resend 时账号立即可用，适合本地开发和演示。
+- **重置密码**：在 `/forgot-password` 发送链接，跳转到 `/reset-password`。
+- **修改密码**：在 `/settings` 中操作。
+
+## OAuth 登录
+
+| 提供商 | 凭据 | 需要登记的回调地址 |
+| --- | --- | --- |
+| GitHub | `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` | `https://yourdomain.com/api/auth/callback/github` |
+| Google | `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` | `https://yourdomain.com/api/auth/callback/google` |
+| LinuxDo | `LINUXDO_CLIENT_ID`、`LINUXDO_CLIENT_SECRET` | `https://yourdomain.com/api/auth/callback/linuxdo` |
+
+本地开发请另建 OAuth 应用，登记 `http://localhost:3000` 的回调地址。
+
+只有当提供商在 `enabledProviders` 中**并且**两个凭据都已设置时，才会注册到 Better Auth。登录页则只看 `enabledProviders`，不管凭据是否存在都会显示按钮，所以请移除没有配置的提供商。
+
+LinuxDo 通过 `genericOAuth` 插件接入，使用 `read` 权限范围，用户资料映射到 `name`、`email`、`linuxdoId` 和 `linuxdoTrustLevel`。没有邮箱的 LinuxDo 账号会得到占位邮箱 `<username>@linuxdo.placeholder`。
+
+`github`、`google`、`linuxdo` 开启了**账号关联**：用其中之一登录时，如果已有相同邮箱的账号，会关联到该账号，而不是新建一个。
+
+## 微信扫码登录
+
+微信登录使用微信公众号网页授权流程（`snsapi_userinfo`）：
+
+```text
+/wechat-login        GET /api/wechat/qrcode   → sceneId 和授权 URL，以二维码展示（5 分钟有效）
+                     GET /api/wechat/sse      → Server-Sent Events，每 2 秒轮询一次登录会话
+手机扫码             微信打开授权 URL，用户同意授权
+                     GET /api/wechat/callback → 用 code 换取用户信息，查找或创建用户，创建会话
+电脑端               通过 SSE 收到 { status: "confirmed", loginToken }
+                     POST /api/wechat/complete → 在电脑浏览器中写入会话 Cookie
+```
+
+配置步骤：
+
+1. 用公众号的凭据设置 `WECHAT_APP_ID` 和 `WECHAT_APP_SECRET`。
+2. 在公众号后台把你的域名添加为网页授权回调域名。回调地址是 `NEXT_PUBLIC_APP_URL` + `/api/wechat/callback`。
+3. 在登录页添加指向 `/wechat-login` 的链接。模板没有替你加这个链接，而且这些路由也不读取 `enabledProviders` 中的 `"wechat"`。
+
+用户先按 `openid`、再按 `unionid` 匹配。新用户会得到占位邮箱 `wechat_<openid>@wechat.placeholder`，并照常获得 `newUserCredits`。微信注册不计入推荐归因。在 Nginx 后面部署时，请为 `/api/wechat/sse` 关闭响应缓冲；该路由已经发送了 `X-Accel-Buffering: no`。
+
+## 注册时发生了什么
+
+`src/lib/auth/index.ts` 中 Better Auth 的 `user.create.after` 钩子会：
+
+1. 记录 `auth.user_created` 审计事件。
+2. 以 `register:<userId>` 为引用发放 `siteConfig.auth.newUserCredits`，保证不会重复发放，并发送欢迎邮件。
+3. 如果访客带有 `referral_code` Cookie，把这次注册归因给推荐人。提供商确认邮箱已验证的 OAuth 用户会立即获得奖励，邮箱用户在完成验证后获得奖励。详见[推荐与候补名单](/zh/docs/growth)。
+
+这些步骤都不会导致注册失败，出错时只记录日志。
+
+## 角色、封禁与 admin 插件
+
+`user.role` 默认为 `"user"`。管理后台页面和 `/api/admin/*` 要求 `"admin"`。第一个管理员用 SQL 设置：
+
+```sql
+UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
+```
+
+之后管理员可以在 `/admin/users` 的操作菜单中管理用户：在 `user` 和 `admin` 之间切换角色、封禁或解封（通过 Better Auth 的 `admin` 插件），以及发放积分。被封禁的用户无法登录，其 API 密钥也会失效。
+
+工作区角色（`owner`、`admin`、`member`）是另一套体系，见[工作区与角色](/zh/docs/organizations)。
+
+## 账号设置
+
+用户可以在 `/settings` 修改昵称、上传头像（存储在 R2，见[管理后台与运维](/zh/docs/operations)）、修改密码和删除账号。
+
+删除账号会调用 Better Auth 的 `deleteUser` 端点，该端点默认关闭。如果需要这个按钮生效，请在 `src/lib/auth/index.ts` 的 `authOptions.user` 中开启：
+
+```typescript title="src/lib/auth/index.ts"
+user: {
+  deleteUser: { enabled: true },
+  additionalFields: { /* 保持不变 */ },
+},
+```
+
+## API 密钥
+
+API 密钥让程序以用户身份操作，目前用于 [MCP 服务器](/zh/docs/mcp-server)的认证。
+
+- 用户在 `/settings/api-keys`（「设置 → API 密钥」）创建和撤销密钥。
+- 密钥格式为 `sk-` 加 64 位十六进制字符。明文只显示一次，数据库只保存 SHA-256 哈希和用于展示的前 10 个字符。
+- `POST /api/api-keys` 接受 `{ "name": "...", "expiresAt": "2027-01-01T00:00:00Z" }`。设置页只发送名称，因此在那里创建的密钥永不过期。
+- 未知、已过期或所有者已被封禁的密钥都会被拒绝。`lastUsedAt` 最多每分钟更新一次。
+
+在你自己的路由中接受 API 密钥，可以复用 MCP 端点使用的工具函数：
+
+```typescript
+import { authenticateApiKey } from "@/lib/api-keys";
+
+export async function GET(request: Request) {
+  const caller = await authenticateApiKey(request.headers.get("authorization"));
+  if (!caller) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  // caller.id 即用户 ID
+  return Response.json({ data: { userId: caller.id } });
+}
+```

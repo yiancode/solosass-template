@@ -1,0 +1,117 @@
+---
+title: "编写文档与博客"
+description: "用中英文添加 MDX 文档和博客文章：文件命名、frontmatter、侧边栏排序、Markdown 功能和 MDX 常见陷阱。"
+published: true
+section: "SEO 与内容"
+order: 31
+---
+
+文档和博客文章都是 `content/` 中的 MDX 文件，由 [Velite](https://velite.js.org) 编译到 `.velite/`，代码中通过 `#site/content` 导入。`pnpm dev` 会在保存时重新编译；`pnpm build` 会先运行 `velite` 再运行 `next build`。
+
+## 文件名与语言
+
+```text
+content/docs/<slug>.en.mdx    → /docs/<slug>
+content/docs/<slug>.zh.mdx    → /zh/docs/<slug>
+content/blog/<slug>.en.mdx    → /blog/<slug>
+content/blog/<slug>.zh.mdx    → /zh/blog/<slug>
+```
+
+语言由 `.en` 或 `.zh` 后缀决定，没有后缀的文件按英文处理。URL 只取文件名，所以子文件夹不会产生嵌套 URL，不同文件夹中的同名文件会相互冲突。同一页面的两种语言版本请使用相同的 slug。
+
+## 文档 frontmatter
+
+```yaml
+---
+title: "支付与账单"                  # 必填，最多 200 个字符
+description: "一到两句话。"          # 必填，最多 500 个字符
+published: true                      # 默认 true；false 会在所有地方隐藏该页面
+section: "核心功能"                  # 侧边栏分组，默认 "General"
+order: 12                            # 排序键，默认 999
+---
+```
+
+侧边栏的生成规则（`src/lib/docs.ts`）：
+
+- 当前语言下已发布的文档按 `order` 排序。
+- 按 `section` 分组，分组按各自第一篇文档出现的顺序排列。请让每个分组的 `order` 值处于一个连续的区间内。
+- 上一篇、下一篇链接按 `order` 跨分组排列。
+- `/docs` 重定向到 `order` 最小的页面。
+
+分组名是自由文本，每种语言各自命名（`"Core Features"` 和 `"核心功能"`）。请让两种语言的 slug、`order` 和分组边界保持一致，这样两边的侧边栏才会对应。
+
+`description` 显示在标题下方，同时用作 meta 描述，并列在 `/llms.txt` 中。英文文档的完整 Markdown 会发布到 `/llms-full.txt`（见 [SEO 与 GEO](/zh/docs/seo)）。
+
+## 博客 frontmatter
+
+```yaml
+---
+title: "部署到生产环境"
+description: "显示在卡片、meta 标签、RSS 和 llms.txt 中。"
+date: 2026-12-01            # 必填，ISO 日期；文章按时间倒序排列
+published: true
+image: "/images/cover.png"  # 可选，用于 Open Graph 和 Twitter 卡片
+category: "Tutorial"        # 可选，生成 /blog/categories/<category>
+tags: ["deployment", "docker"]   # 可选，生成 /blog/tags/<tag>
+author: "SoloSaaS"          # 默认 "SoloSaaS"
+---
+```
+
+文章会出现在 `/blog`、`/feed.xml`、站点地图和 `/llms.txt` 中。
+
+## Markdown 功能
+
+- **GitHub 风格 Markdown**（`remark-gfm`）：表格、任务列表、删除线、URL 自动链接。
+- **标题锚点**：`rehype-slug` 添加 ID，`rehype-autolink-headings` 把标题变成链接。`##` 和 `###` 标题会组成「本页目录」。
+- **代码高亮**（`rehype-pretty-code`，使用 `github-light` 和 `github-dark-dimmed` 主题）。在代码围栏后写上语言；加上 `title` 会显示文件名栏：
+
+````markdown
+```typescript title="src/config/site.config.ts"
+export const siteConfig = { name: "My SaaS" };
+```
+````
+
+- **图表**：不支持 Mermaid。请像[架构概览](/zh/docs/architecture)页面那样，在 ` ```text ` 代码块中用文本绘制，或者添加静态图片。
+- **图片**：把文件放在 `public/` 中，用绝对路径引用，例如 `![控制台](/images/dashboard.png)`。
+- **提示框**：`Callout` 组件无需导入即可使用：
+
+```mdx
+<Callout type="warning">
+  不要把集成测试指向生产数据库。
+</Callout>
+```
+
+`type` 可选 `info`（默认）、`warning`、`error` 或 `success`。JSX 会以字面标签出现在 `/llms-full.txt` 中，所以文档中优先使用纯 Markdown。
+
+## 链接
+
+用绝对路径链接其他页面：英文页面用 `/docs/<slug>`，中文页面用 `/zh/docs/<slug>`。以 `http` 开头的链接会在新标签页中打开。
+
+检查所有内部文档链接是否都指向存在的文件：
+
+```bash
+for link in $(grep -rhoE '\]\(/(zh/)?docs/[a-z0-9-]+' content | sed 's/^](//' | sort -u); do
+  slug=${link##*/}; locale=en
+  case $link in /zh/*) locale=zh ;; esac
+  [ -f "content/docs/$slug.$locale.mdx" ] || echo "Broken: $link"
+done
+```
+
+## MDX 常见陷阱
+
+MDX 会解析 JSX，因此正文中有几个字符具有特殊含义：
+
+| 写法 | 问题 | 替代方案 |
+| --- | --- | --- |
+| 句子中的 `{name}` 或 `<name>` | 被解析为 JSX 表达式或标签，构建失败 | 放进反引号，或转义：`\{`、`&lt;` |
+| `<!-- comment -->` | 不支持 HTML 注释 | `{/* comment */}` |
+| `<https://example.com>` | 不支持尖括号自动链接 | `[example.com](https://example.com)` 或直接写 URL |
+
+代码块和行内代码中的内容都按字面处理。
+
+## 新页面检查清单
+
+1. 创建 `content/docs/<slug>.en.mdx` 和 `content/docs/<slug>.zh.mdx`，使用相同的 slug、`order` 和对应的分组。
+2. 写一句具体的 `description`：它会出现在搜索结果和 `/llms.txt` 中。
+3. 用 `/docs/...` 和 `/zh/docs/...` 链接相关页面。
+4. 运行 `pnpm build`（或保持 `pnpm dev` 运行），分别在两种语言下打开页面检查。

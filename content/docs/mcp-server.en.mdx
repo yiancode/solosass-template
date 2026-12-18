@@ -1,32 +1,103 @@
 ---
 title: "MCP Server"
-description: "Connect Claude, ChatGPT and other AI agents to your app through the built-in Model Context Protocol server."
+description: "Connect Claude Code, Cursor and other AI agents to user accounts through the built-in Model Context Protocol server."
 published: true
-section: "Features"
-order: 10
+section: "Core Features"
+order: 15
 ---
+
+SoloSaaS includes a [Model Context Protocol](https://modelcontextprotocol.io) server, so your users' AI agents can read their account and run completions that are billed exactly like the web app.
+
+| | |
+| --- | --- |
+| Endpoint | `POST /api/mcp` |
+| Transport | Streamable HTTP, stateless, every reply is a single JSON object |
+| Auth | `Authorization: Bearer sk-...`, a per-user [API key](/docs/authentication) |
+| Code | `src/app/api/mcp/route.ts`, `src/lib/mcp/http.ts`, `src/lib/mcp/protocol.ts`, `src/lib/mcp/server.ts` |
 
 ## Connect a client
 
-The server lives at `/api/mcp` and uses the Streamable HTTP transport. Create an API key under **Settings → API Keys**, then add the server to your client. With Claude Code:
+Each user creates a key at **Settings → API Keys** (`/settings/api-keys`). The key is shown once.
+
+**Claude Code**
 
 ```bash
 claude mcp add --transport http my-saas https://yourdomain.com/api/mcp \
-  --header "Authorization: Bearer sk-..."
+  --header "Authorization: Bearer sk-your-api-key"
 ```
 
-The key acts on behalf of its owner. Anyone who has it can spend the owner's credits, so treat it like a password and revoke it when it is no longer needed.
+**Cursor** (`.cursor/mcp.json` in a project, or `~/.cursor/mcp.json`)
+
+```json title=".cursor/mcp.json"
+{
+  "mcpServers": {
+    "my-saas": {
+      "url": "https://yourdomain.com/api/mcp",
+      "headers": { "Authorization": "Bearer sk-your-api-key" }
+    }
+  }
+}
+```
+
+Any other client that supports Streamable HTTP and a custom `Authorization` header works the same way. Against a local dev server, use `http://localhost:3000/api/mcp`.
+
+**curl**, to check a key:
+
+```bash
+curl -s https://yourdomain.com/api/mcp \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_account_credits","arguments":{}}}'
+```
 
 ## Tools
 
-| Tool | What it does | Cost |
-| --- | --- | --- |
-| `get_account_credits` | Returns the credit balance | Free |
-| `list_ai_models` | Lists models with estimated prices | Free |
-| `generate_completion` | Generates text with a chosen model | Credits, by tokens used |
-| `list_organizations` | Lists the user's workspaces and roles | Free |
+| Tool | Arguments | Returns | Cost |
+| --- | --- | --- | --- |
+| `get_account_credits` | none | `{ balance }` | Free |
+| `list_ai_models` | none | `{ defaultModel, models: [{ id, name, provider, description, estimatedCreditsPerMessage }] }` | Free |
+| `generate_completion` | `prompt` (required), `model`, `system`, `max_output_tokens` (16 to `ai.maxOutputTokens`) | `{ model, text, promptTokens, completionTokens, creditsUsed }` | Credits, by tokens |
+| `list_organizations` | none | `{ organizations: [{ id, name, slug, role }] }` | Free |
 
-The resources `solosaas://account`, `solosaas://models` and `solosaas://plans` expose the same data as JSON.
+`generate_completion` uses the same hold-then-settle as the chat API (see [Credits](/docs/credits)), accepts only models in `ai.enabledModels`, refuses prompts above `ai.maxInputTokens`, and is limited to 20 calls per minute per user. Problems the agent can act on come back as tool results with `isError: true`, for example `Insufficient credits. Use a cheaper model, lower max_output_tokens, or buy more at …/settings/billing.` When the provider fails, the hold is released and nothing is charged.
+
+Every result is sent both as JSON text and as `structuredContent`.
+
+## Resources
+
+| URI | Content |
+| --- | --- |
+| `solosaas://account` | Balance and workspaces of the authenticated user |
+| `solosaas://models` | Enabled models with estimated credits per message |
+| `solosaas://plans` | Subscription plans and credit packs from `site.config.ts` |
+
+The `solosaas://` scheme is hard-coded in `src/lib/mcp/server.ts`. The server's name comes from `siteConfig.name`. Rename both when you rebrand.
+
+## Security
+
+- **Keys act as their owner.** Anyone with a key can spend that user's credits. Users revoke keys at `/settings/api-keys`; keys of banned users stop working.
+- **Origin check.** Browsers always send `Origin`; MCP clients usually do not. A request whose `Origin` differs from `NEXT_PUBLIC_APP_URL` gets `403`, which blocks DNS rebinding and cross-site calls from a user's browser.
+- **Size limit.** Bodies over 1 MB get `413`.
+- **No sessions.** Nothing is stored between requests, so the endpoint runs on serverless hosts. `GET` and `DELETE` return `405`.
+
+| Status | Meaning |
+| --- | --- |
+| 200 | JSON-RPC result, or a JSON-RPC error such as an unknown tool |
+| 202 | A notification (no `id`) was accepted |
+| 400 | Invalid JSON, not a single JSON-RPC 2.0 request, unsupported protocol version or mismatched headers |
+| 401 | Missing, unknown or expired API key |
+| 403 | Foreign `Origin` |
+| 404 | Unknown method, for protocol `2026-07-28` requests |
+| 413 | Body over 1 MB |
+
+## Protocol versions
+
+One endpoint speaks both generations of the protocol:
+
+- **`2026-07-28`**: stateless. The version travels with every request, either in `params._meta["io.modelcontextprotocol/protocolVersion"]` or the `MCP-Protocol-Version` header. These requests must also send `Mcp-Method` (and `Mcp-Name` for `tools/call` and `resources/read`) matching the body. Discovery uses `server/discover`, and list results include cache hints (5 minutes).
+- **`2025-11-25`, `2025-06-18`, `2025-03-26`**: clients start with `initialize`. The server issues no session ID, which these versions allow, so requests stay stateless. Requests without any version are treated as `2025-03-26`.
+
+Supported methods: `tools/list`, `tools/call`, `resources/list`, `resources/templates/list` (empty), `resources/read`, plus `server/discover` for the new version and `initialize` and `ping` for the older ones.
 
 ## Add your own tool
 
@@ -47,8 +118,10 @@ defineTool({
 });
 ```
 
-Always filter by `userId`. Throw `ToolError` for problems the model should know about; any other error is logged and reported as an internal error.
+- Always filter data by `userId`; it is the key's owner.
+- Return a plain object. It is sent as JSON text and as `structuredContent`.
+- Throw `ToolError` for problems the model should read. Any other error is logged and returned as a JSON-RPC internal error.
+- Charge credits through `holdCredits` and `settleCredits`, or reuse `generateMeteredText()` from `src/lib/ai/generate.ts`.
+- Rate-limit expensive tools with `checkRateLimit`, as `generate_completion` does.
 
-## Protocol versions
-
-The endpoint answers the stateless `2026-07-28` protocol as well as `2025-11-25`, `2025-06-18` and `2025-03-26`. It keeps no sessions, so it runs on serverless platforms.
+Resources follow the same pattern in the `resources` array: a `uri`, metadata, and a `read(context)` function that returns a string. `src/lib/mcp/mcp.test.ts` covers the protocol and transport.

@@ -1,100 +1,105 @@
 ---
 title: "Deployment"
-description: "Deploy your SoloSaaS application to Vercel, Docker or Cloudflare Workers."
+description: "Deploy SoloSaaS to Vercel, Docker, a VPS with PM2 and Nginx, or Cloudflare Workers, then wire up webhooks, OAuth callbacks and cron jobs."
 published: true
-section: "Getting Started"
-order: 3
+section: "Deployment"
+order: 40
 ---
 
-## Deploy to Vercel
+`next.config.ts` sets `output: "standalone"`, so `pnpm build` produces a self-contained Node.js server in `.next/standalone`. Every target below runs that build.
 
-The fastest way to deploy is via Vercel:
+## Before the first deploy
 
-1. Push your code to a GitHub repository
-2. Import the repo at [vercel.com/new](https://vercel.com/new)
-3. Add your environment variables (see below)
-4. Click **Deploy**
+1. **Database.** Create a production PostgreSQL database and apply the schema from your machine. The `db:*` scripts read `.env.local`, so point `DATABASE_URL` there at production for this one command, or keep a separate checkout for it:
 
-Vercel automatically handles SSR, static generation, edge middleware, and preview deployments for every pull request.
+   ```bash
+   pnpm db:push        # or: pnpm db:migrate, if you use generated migrations
+   ```
 
-## Required Environment Variables
+   No target below changes the schema on startup, except `deploy.sh`, which runs `db:push` on the server.
 
-Set these in **Vercel** → **Settings** → **Environment Variables**:
+2. **Environment.** Set everything you use from [Environment Variables](/docs/environment-variables). In production the app throws without `BETTER_AUTH_SECRET`, and the cron routes reject every request without `CRON_SECRET`.
 
-```env
-# App
-NEXT_PUBLIC_APP_URL="https://yourdomain.com"
-BETTER_AUTH_SECRET="your-secret-key"
-CRON_SECRET="a-random-secret"
+3. **Public URL.** `NEXT_PUBLIC_APP_URL` must be the final `https://` origin. Variables starting with `NEXT_PUBLIC_` are written into the client bundle at build time, so changing one means rebuilding, not just restarting.
 
-# Database (Neon recommended)
-DATABASE_URL="postgresql://..."
+## Vercel
 
-# OAuth (every provider enabled in site.config.ts)
-GITHUB_CLIENT_ID="..."
-GITHUB_CLIENT_SECRET="..."
-GOOGLE_CLIENT_ID="..."
-GOOGLE_CLIENT_SECRET="..."
+1. Push the repository to GitHub and import it at [vercel.com/new](https://vercel.com/new).
+2. Add the environment variables under **Settings → Environment Variables**.
+3. Deploy.
 
-# AI
-OPENAI_API_KEY="sk-..."
-ANTHROPIC_API_KEY="sk-ant-..."
+`vercel.json` sets the build command to `pnpm build` and registers both cron jobs. When `CRON_SECRET` is set in the project, Vercel sends it as `Authorization: Bearer <CRON_SECRET>` on each cron call, which is exactly what the routes check.
 
-# Payments
-STRIPE_SECRET_KEY="sk_live_..."
-STRIPE_WEBHOOK_SECRET="whsec_..."
+`vercel.json` also maps `NEXT_PUBLIC_APP_URL` to `@app_url`, a reference to a legacy Vercel secret. If your deployment fails because that secret does not exist, delete the `env` block from `vercel.json` and set `NEXT_PUBLIC_APP_URL` as a normal environment variable.
 
-# Email
-RESEND_API_KEY="re_..."
-RESEND_FROM="Your Name <hello@yourdomain.com>"
-```
-
-## Database Setup
-
-SoloSaaS uses PostgreSQL via Drizzle ORM. We recommend [Neon](https://neon.tech) for its serverless, scale-to-zero model.
-
-After setting `DATABASE_URL`, push the schema:
-
-```bash
-pnpm db:push
-```
-
-## Webhooks
-
-Gateways call your server when a payment completes. Register the endpoint in the dashboard of each gateway you use and copy its signing secret to your environment:
-
-| Gateway | Endpoint | Events |
-| --- | --- | --- |
-| Stripe | `/api/webhooks/stripe` | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.*`, `invoice.paid` |
-| Creem | `/api/webhooks/creem` | All |
-| Polar | `/api/webhooks/polar` | `order.paid`, `subscription.*` |
-| Dodo Payments | `/api/webhooks/dodo` | `payment.succeeded`, `subscription.*` |
-
-## Cron Jobs
-
-Two daily jobs grant the monthly credits of yearly plans, recover missed renewals and expire old credits. Both require `CRON_SECRET`. Vercel runs them from `vercel.json`. On other platforms, call them once a day from any scheduler:
-
-```bash
-curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/subscription-credits
-curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/expire-credits
-```
+The AI routes request longer function durations (`maxDuration`): 60 seconds for chat and MCP, 120 seconds for images. Check that your plan allows them.
 
 ## Docker
 
-The `Dockerfile` builds a small standalone image for a VPS, Coolify, Fly.io or any other container host:
+The multi-stage `Dockerfile` builds on `node:22-alpine`, runs as the non-root `node` user and checks `/api/health` every 30 seconds.
 
 ```bash
-docker build --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com -t my-saas .
-docker run -p 3000:3000 --env-file .env.production my-saas
+docker build \
+  --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com \
+  -t my-saas .
+
+docker run -d -p 3000:3000 --env-file .env.production --name my-saas my-saas
 ```
 
-`NEXT_PUBLIC_*` values are fixed at build time, so pass them as build arguments. All other variables are read when the container starts. In the env file, write values without quotes: Docker does not remove them.
+- Pass public variables as build arguments: `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` and `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`.
+- Pass secrets at runtime with `--env-file` or `-e`. The build needs none of them, and `.dockerignore` keeps every `.env*` file except `.env.example` out of the image.
+- Write values in the env file without quotes. Docker does not strip them.
+- The image does not migrate the database. Run `pnpm db:push` from a checkout before starting a new version.
+- It works on any container host: a VPS, Coolify, Fly.io, Railway and so on. Put a TLS-terminating proxy in front.
 
-`GET /api/health` returns `200` when the app can reach its database and `503` when it cannot. The image does not change your database, so run `pnpm db:push` from a checkout before starting a new version.
+## VPS with PM2
+
+The repository includes the scripts that deploy the live demo:
+
+- `deploy.sh` connects over SSH and, on the server: clones or updates the repository into `/tmp/solosass-src`, copies `.env.local` from the live directory, runs `pnpm install --frozen-lockfile`, `pnpm db:push` (a failure is reported but does not stop the deploy) and `pnpm build`, replaces the live directory with `.next/standalone`, `.next/static`, `public` and `.velite` (keeping `.env.local`, `.env`, `.user.ini` and `logs`), then restarts the app with PM2 and checks that port 3000 answers.
+- `ecosystem.config.js` runs `server.js` from the live directory as one PM2 process with `NODE_ENV=production`, `PORT=3000`, `HOSTNAME=0.0.0.0` and a 512 MB restart threshold.
+
+Both files are hard-coded for the demo server. Before using them, edit `SERVER_USER`, `SERVER_IP`, `SERVER_DIR`, `REPO_URL` and the Node.js binary paths in `deploy.sh`, and `cwd` and the log paths in `ecosystem.config.js`. The server needs Node.js 22, pnpm and PM2, and a `.env.local` in the live directory before the first run.
+
+To deploy by hand instead:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+cp -r .next/static .next/standalone/.next/static
+cp -r public .next/standalone/public
+cp .env.local .next/standalone/
+cd .next/standalone && pm2 start server.js --name my-saas
+```
+
+### Nginx
+
+The repository does not ship an Nginx config. A minimal reverse proxy for the PM2 process looks like this; terminate TLS with your usual tool, for example Certbot:
+
+```nginx
+server {
+    listen 80;
+    server_name yourdomain.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Stream AI answers and WeChat login events as they are produced
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+Rate limits and audit logs read the client IP from `X-Real-IP` and `X-Forwarded-For`, so make sure the proxy sets them.
 
 ## Cloudflare Workers
 
-`wrangler.jsonc` and `open-next.config.ts` are starting points for [OpenNext](https://opennext.js.org/cloudflare). The tools are not installed by default:
+`wrangler.jsonc` and `open-next.config.ts` are a starting point for [OpenNext on Cloudflare](https://opennext.js.org/cloudflare). This target has not been verified in a real deployment yet. The tools are not installed by default:
 
 ```bash
 pnpm add -D @opennextjs/cloudflare wrangler
@@ -103,21 +108,57 @@ pnpm exec opennextjs-cloudflare preview
 pnpm exec opennextjs-cloudflare deploy
 ```
 
-- Set each secret with `pnpm exec wrangler secret put <NAME>`.
-- Use [Hyperdrive](https://developers.cloudflare.com/hyperdrive/) for the database and keep its query caching off. Without it, every request opens a new connection to `DATABASE_URL`.
-- Test sign-in, checkout and AI chat in a preview before you send traffic to it.
+- **Secrets**: `pnpm exec wrangler secret put <NAME>` for each one. Public variables must be present when you build.
+- **Database**: create a [Hyperdrive](https://developers.cloudflare.com/hyperdrive/) config with caching disabled and uncomment the `hyperdrive` binding in `wrangler.jsonc`:
 
-## Custom Domain
+  ```bash
+  pnpm exec wrangler hyperdrive create solosass --caching-disabled \
+    --connection-string="postgresql://..."
+  ```
 
-In Vercel → **Settings** → **Domains**, add your custom domain. Vercel provisions an SSL certificate automatically.
+  Caching has to stay off, or balances and sessions could be read stale. Without Hyperdrive, each request opens a new connection to `DATABASE_URL`. On Workers, `src/db` opens one small pool per request automatically.
+- **Config**: `name` and the `WORKER_SELF_REFERENCE` service must match. `nodejs_compat` is required.
+- **Cron**: no Cron Triggers are configured. Call the cron routes from an external scheduler.
+- Test sign-in, checkout and AI chat in a preview before sending traffic.
 
-Make sure to update `NEXT_PUBLIC_APP_URL` to match your custom domain, then redeploy.
+## Cron jobs
 
-## Post-Deployment Checklist
+| Route | Vercel schedule | What it does |
+| --- | --- | --- |
+| `/api/cron/subscription-credits` | `0 0 * * *` (00:00 UTC) | Re-syncs subscriptions whose renewal webhook never arrived; grants monthly credits of yearly plans |
+| `/api/cron/expire-credits` | `0 1 * * *` (01:00 UTC) | Expires credit batches; purges old rate-limit buckets |
 
-- [ ] Landing page loads
-- [ ] Sign up flow works (check for verification email)
-- [ ] OAuth redirect URIs updated to production domain
-- [ ] Checkout opens and completes
-- [ ] Credits granted after purchase
-- [ ] Admin dashboard accessible at `/admin` (requires admin role)
+Both require `Authorization: Bearer $CRON_SECRET` and return `401` otherwise. Off Vercel, call them daily from any scheduler, for example crontab:
+
+```bash
+0 0 * * * curl -fsS -H "Authorization: Bearer YOUR_CRON_SECRET" https://yourdomain.com/api/cron/subscription-credits
+0 1 * * * curl -fsS -H "Authorization: Bearer YOUR_CRON_SECRET" https://yourdomain.com/api/cron/expire-credits
+```
+
+Both jobs are idempotent, so running one twice does no harm.
+
+## Connect external services
+
+| Service | Set to |
+| --- | --- |
+| Stripe, Creem, Polar, Dodo webhooks | `https://yourdomain.com/api/webhooks/{stripe,creem,polar,dodo}`, events in [Payments & Billing](/docs/payments) |
+| GitHub, Google, LinuxDo OAuth apps | `https://yourdomain.com/api/auth/callback/{github,google,linuxdo}` |
+| WeChat Official Account | Web authorization callback domain: `yourdomain.com` |
+| Resend | Verify the domain of your `RESEND_FROM` address |
+| Cloudflare Turnstile | Add your domain to the widget's hostnames |
+| Uptime monitor or load balancer | `GET /api/health` |
+
+## Custom domain
+
+When the domain changes, update `NEXT_PUBLIC_APP_URL` and **rebuild**. Then update the OAuth callback URLs, webhook endpoints, the WeChat callback domain and the Turnstile hostnames. MCP clients must use the new URL too: requests from browsers with another `Origin` are refused.
+
+## After deploying
+
+- [ ] `GET /api/health` returns `200`
+- [ ] The landing page, `/docs`, `/llms.txt` and `/sitemap.xml` load
+- [ ] Sign-up works, and the verification email arrives if Resend is configured
+- [ ] Each OAuth button signs in
+- [ ] A test checkout completes, the webhook shows `success` in `/admin/webhooks`, and credits arrive
+- [ ] AI chat answers and the credit balance goes down
+- [ ] An API key works with `/api/mcp`
+- [ ] Both cron routes return `200` with the secret and `401` without it

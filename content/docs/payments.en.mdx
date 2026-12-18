@@ -1,0 +1,168 @@
+---
+title: "Payments & Billing"
+description: "Stripe, Creem, Polar and Dodo Payments behind one interface: routing, checkout, customer portal, and webhooks that re-fetch the canonical state."
+published: true
+section: "Core Features"
+order: 12
+---
+
+All payment code lives in `src/lib/payment/`. Business logic only talks to the `PaymentProvider` interface in `types.ts`; each gateway implements it in its own file.
+
+| Gateway | Type | File | Who handles sales tax |
+| --- | --- | --- | --- |
+| Stripe | Payment processor | `stripe.ts` (Stripe SDK) | You |
+| Creem | Merchant of record | `creem.ts` (REST) | Creem |
+| Polar | Merchant of record | `polar.ts` (REST) | Polar |
+| Dodo Payments | Merchant of record | `dodo.ts` (REST) | Dodo Payments |
+
+A merchant of record sells on your behalf and handles VAT and sales tax worldwide. With Stripe, tax is your responsibility; the template does not configure Stripe Tax.
+
+## Set up a gateway
+
+Configure one gateway or all four. Each needs an API key, a webhook secret, and a product or price ID for every item you sell through it.
+
+| Gateway | Credentials | Test mode | Webhook URL |
+| --- | --- | --- | --- |
+| Stripe | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Use `sk_test_` keys | `/api/webhooks/stripe` |
+| Creem | `CREEM_API_KEY`, `CREEM_WEBHOOK_SECRET` | Keys starting with `creem_test_` call `test-api.creem.io` | `/api/webhooks/creem` |
+| Polar | `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET` | `POLAR_SERVER=sandbox`; any other value uses production | `/api/webhooks/polar` |
+| Dodo Payments | `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY` | `DODO_PAYMENTS_ENVIRONMENT=test_mode`; any other value uses live mode | `/api/webhooks/dodo` |
+
+Product and price IDs follow the same pattern for every gateway:
+
+| Item | Stripe | Creem / Polar / Dodo |
+| --- | --- | --- |
+| Pro, monthly | `STRIPE_PRO_MONTHLY_PRICE_ID` | `{CREEM,POLAR,DODO}_PRO_MONTHLY_PRODUCT_ID` |
+| Pro, yearly | `STRIPE_PRO_YEARLY_PRICE_ID` | `{CREEM,POLAR,DODO}_PRO_YEARLY_PRODUCT_ID` |
+| 500 credits | `STRIPE_CREDITS_500_PRICE_ID` | `{CREEM,POLAR,DODO}_CREDITS_500_PRODUCT_ID` |
+| 2,000 credits | `STRIPE_CREDITS_2000_PRICE_ID` | `{CREEM,POLAR,DODO}_CREDITS_2000_PRODUCT_ID` |
+| 10,000 credits | `STRIPE_CREDITS_10000_PRICE_ID` | `{CREEM,POLAR,DODO}_CREDITS_10000_PRODUCT_ID` |
+
+Create the Pro products as recurring (monthly and yearly) and the packs as one-time payments. The env vars feed `plans` and `creditPacks` in `site.config.ts`; to sell something else, add an entry there with its own IDs (see [Configuration](/docs/configuration)).
+
+Then register the webhook URL (`https://yourdomain.com` + the path above) in the gateway's dashboard and subscribe to at least these events:
+
+| Gateway | Events |
+| --- | --- |
+| Stripe | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `invoice.paid` |
+| Creem | `checkout.completed` and all `subscription.*` events |
+| Polar | `order.paid` and all `subscription.*` events |
+| Dodo Payments | `payment.succeeded` and all `subscription.*` events |
+
+Other events are accepted, logged as `skipped` and otherwise ignored.
+
+## How a gateway is chosen
+
+`resolvePaymentProvider()` in `router.ts` picks the gateway for each checkout. A gateway is **available** when its API key is set and the item has a non-empty price ID for it.
+
+1. If the request names a `provider`, that gateway is used when available. Otherwise the request fails; it is never silently swapped.
+2. Otherwise the first available gateway wins, in this order: `payment.byCurrency[currency]`, `payment.byLocale[locale]`, `payment.defaultProvider`, then `payment.fallbackOrder`.
+
+With the shipped config (`defaultProvider: "stripe"`, `byCurrency: { cny: "stripe" }`, `fallbackOrder: ["polar", "dodo", "creem", "stripe"]`), Stripe wins whenever it is configured, and the merchants of record take over when it is not.
+
+The pricing and billing pages send the UI `locale` but no currency, so checkouts default to `usd`. `byCurrency` only applies when your own UI sends `"currency": "cny"`. For CNY, Stripe Checkout offers card, WeChat Pay and Alipay; for USD, card only. Enable those methods in your Stripe account before relying on them.
+
+Availability only checks the API key. Also set the webhook secret, or payments will succeed at the gateway while every webhook fails with `500 Webhook is not configured`.
+
+## Checkout
+
+```http
+POST /api/payment/checkout
+Content-Type: application/json
+Cookie: <Better Auth session>
+
+{ "type": "subscription", "planKey": "pro", "interval": "yearly", "locale": "en" }
+```
+
+| Field | Values | Default |
+| --- | --- | --- |
+| `type` | `"subscription"` or `"credits"` | Required |
+| `planKey` | A plan `key` for subscriptions, a pack `key` (`credits_500`, …) for credits | Required |
+| `interval` | `"monthly"` or `"yearly"` | `"monthly"` |
+| `provider` | `"stripe"`, `"creem"`, `"polar"` or `"dodo"` | Chosen by the router |
+| `currency` | `"usd"` or `"cny"` | `"usd"` |
+| `locale` | UI locale, for `byLocale` routing | None |
+| `organizationId` | Buy for a workspace; the caller must be its `admin` or `owner` | None |
+
+The response is `{ "url": "..." }`, the gateway's hosted checkout page. After payment the customer returns to `/settings/billing?success=true` (or `?canceled=true`). Every checkout carries metadata the webhooks use to find the buyer: `userId`, `planKey`, `interval` for subscriptions, and `organizationId` when set.
+
+Errors return `{ "error": "..." }`: `401` without a session; `400` for an invalid provider, interval, currency, type, plan or pack, or when no gateway is available (`Price ID not configured`); `403` or `404` for workspace permission errors; `500` if the gateway call fails.
+
+## Customer portal
+
+```http
+POST /api/payment/portal
+{ "provider": "stripe" }
+```
+
+The route looks up the user's customer ID for that gateway (`user.stripe_customer_id`, `creem_customer_id`, `polar_customer_id` or `dodo_customer_id`) and returns `{ "url": "..." }` for the gateway's own billing portal. Customer IDs are saved from webhooks, so a user who has never completed a payment gets `404 No billing account found`. `provider` defaults to `"stripe"`; the billing page passes the gateway of the active subscription.
+
+Customers change plans, update cards and cancel in that portal. `PaymentProvider.cancelSubscription()` exists for your own code, but no built-in route calls it. With Stripe, save a customer portal configuration in the Stripe dashboard before the first portal session.
+
+## Webhooks: verify, deduplicate, re-fetch
+
+Every webhook route is one line that calls `handlePaymentWebhook(gateway, request)` in `webhook-handler.ts`:
+
+1. **Verify.** `parseWebhookEvent()` checks the signature over the raw body and normalizes the event. Stripe uses its SDK and the `stripe-signature` header; Creem a hex HMAC-SHA256 in `creem-signature`; Polar and Dodo the [Standard Webhooks](https://www.standardwebhooks.com) headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with a 5-minute timestamp tolerance. A bad signature returns `400`; a missing secret returns `500`.
+2. **Deduplicate.** The event ID is claimed in `webhook_event`. A redelivery of a processed event returns `200` with `"duplicate": true`. A delivery that arrives while another is still processing gets `409`, so the gateway retries it. Failed events, and events stuck in processing for 15 minutes, can be processed again.
+3. **Apply.** A one-time purchase grants its pack's credits. Any event that names a subscription triggers `syncSubscription()`.
+4. **Record.** The result goes to `webhook_log` as `success`, `skipped` or `failed`, with the payload truncated to 8,000 characters. Admins browse it at `/admin/webhooks`. Processing errors return `500` so the gateway retries.
+
+### Canonical re-fetch
+
+`syncSubscription()` in `sync-subscription.ts` never trusts the subscription state inside a webhook. It treats the event as a signal, calls `getSubscription()` on the gateway API, and stores what the gateway says now. The decision is made by the pure function `planSubscriptionSync()` in `sync-plan.ts`:
+
+- **Ownership never moves.** An existing row keeps its user. New rows take the user from checkout metadata, or from the gateway customer ID.
+- **Stale reads are dropped.** If the stored row was written from a fetch that started later than this one, this result is discarded.
+- **The plan comes from the product.** The gateway's current price or product ID is matched against `site.config.ts`, so plan switches made in the gateway portal are picked up.
+- **Unknown users or plans are skipped** with a warning. This usually means a subscription sold outside this app on the same gateway account.
+
+Duplicated, delayed and reordered events therefore converge on the same row.
+
+### When credits are granted
+
+A subscription's plan credits are granted only when an event proves that the current period is paid **and** the gateway reports the subscription as `active`:
+
+| Gateway | Proof of payment |
+| --- | --- |
+| Stripe | `invoice.paid` (or `invoice.payment_succeeded`) |
+| Creem | `checkout.completed` with a paid order, `subscription.paid` |
+| Polar | `order.paid` for a subscription |
+| Dodo Payments | `payment.succeeded` with an amount above zero, `subscription.renewed`, `subscription.active` without a trial |
+
+The grant's reference is `subscription:<gateway>:<subscriptionId>:<periodStart>:<periodEnd>`, so each billing period pays out exactly once. Plan credits expire after 35 days.
+
+One-time purchases are fulfilled from `checkout.session.completed` or `checkout.session.async_payment_succeeded` (Stripe, once paid), `checkout.completed` (Creem), `order.paid` with `billing_reason: "purchase"` (Polar) and `payment.succeeded` without a subscription (Dodo). The grant's reference is `<gateway>:checkout:<paymentId>:credits`, and the batch expires after the pack's `expiryDays`. The buyer also gets a receipt email and an in-app notification.
+
+Refunds, disputes and chargebacks are not handled: credits already granted stay in the account. Adjust balances from the admin dashboard, or extend `parseWebhookEvent()` if you need it automated.
+
+### Missed renewals and yearly plans
+
+`GET /api/cron/subscription-credits` runs daily:
+
+1. Active subscriptions whose period ended more than 24 hours ago are synced again. If the gateway still reports them active, the renewal was collected and the new period's credits are granted.
+2. Active yearly subscriptions receive their monthly credits, keyed by month within the billing year.
+
+See [Deployment](/docs/deployment) for scheduling.
+
+## Subscription statuses
+
+Each gateway's statuses are mapped to five values stored in `subscription.status`: `active`, `trialing`, `past_due`, `canceled` and `incomplete`. A subscription set to cancel at the end of the period stays `active` with `cancel_at_period_end = true`. When a subscription becomes `canceled`, the owner receives a cancellation email.
+
+## Add a gateway
+
+1. Implement `PaymentProvider` (`createSubscriptionCheckout`, `createOneTimeCheckout`, `createPortalSession`, `cancelSubscription`, `getSubscription`, `parseWebhookEvent`) in `src/lib/payment/<name>.ts`.
+2. Add the name to `PAYMENT_PROVIDERS` in `provider-names.ts`, the instance and API key variable to `index.ts`, and price fields to `PLAN_PRICE_FIELD` and `PACK_PRICE_FIELD` in `checkout-guards.ts`.
+3. Add a customer ID column to `user` in `src/db/schema/auth.ts` and map it in `CUSTOMER_ID_FIELD` (`customers.ts`). Run `pnpm db:push`.
+4. Add the price IDs to `plans` and `creditPacks` in `site.config.ts`.
+5. Create `src/app/api/webhooks/<name>/route.ts`:
+
+```typescript
+import { handlePaymentWebhook } from "@/lib/payment/webhook-handler";
+
+export function POST(request: Request) {
+  return handlePaymentWebhook("<name>", request);
+}
+```
+
+The unit tests in `src/lib/payment/*.test.ts` show how the existing gateways are tested without network access.

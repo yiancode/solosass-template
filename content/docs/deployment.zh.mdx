@@ -1,100 +1,105 @@
 ---
 title: "部署上线"
-description: "将 SoloSaaS 部署到 Vercel、Docker 或 Cloudflare Workers。"
+description: "把 SoloSaaS 部署到 Vercel、Docker、使用 PM2 和 Nginx 的 VPS 或 Cloudflare Workers，并配置 Webhook、OAuth 回调和定时任务。"
 published: true
-section: "快速开始"
-order: 3
+section: "部署"
+order: 40
 ---
 
-## 部署到 Vercel
+`next.config.ts` 设置了 `output: "standalone"`，因此 `pnpm build` 会在 `.next/standalone` 中生成一个独立的 Node.js 服务器。下面所有部署方式运行的都是这份构建产物。
 
-最快的部署方式是通过 Vercel：
+## 首次部署前
 
-1. 代码推送到 GitHub
-2. 在 [vercel.com/new](https://vercel.com/new) 导入仓库
-3. 配置环境变量（见下文）
-4. 点击 **Deploy**
+1. **数据库。** 创建生产环境的 PostgreSQL 数据库，并在本机应用数据库结构。`db:*` 脚本读取 `.env.local`，所以执行这一条命令时，可以临时把其中的 `DATABASE_URL` 指向生产库，或者单独准备一份检出目录专门做这件事：
 
-Vercel 自动处理 SSR、静态生成、边缘中间件，以及每个 Pull Request 的预览部署。
+   ```bash
+   pnpm db:push        # 如果使用生成的迁移文件，则用 pnpm db:migrate
+   ```
 
-## 必填环境变量
+   除了会在服务器上运行 `db:push` 的 `deploy.sh`，下面的部署方式都不会在启动时修改数据库结构。
 
-在 **Vercel** → **Settings** → **Environment Variables** 中添加：
+2. **环境变量。** 按[环境变量](/zh/docs/environment-variables)设置所有用到的变量。生产环境缺少 `BETTER_AUTH_SECRET` 时应用会直接报错；缺少 `CRON_SECRET` 时，定时任务路由会拒绝所有请求。
 
-```env
-# 应用
-NEXT_PUBLIC_APP_URL="https://yourdomain.com"
-BETTER_AUTH_SECRET="你的密钥"
-CRON_SECRET="随机密钥"
+3. **公开地址。** `NEXT_PUBLIC_APP_URL` 必须是最终的 `https://` 源地址。以 `NEXT_PUBLIC_` 开头的变量会在构建时写入客户端代码，修改后需要重新构建，仅重启不够。
 
-# 数据库（推荐 Neon）
-DATABASE_URL="postgresql://..."
+## Vercel
 
-# OAuth（site.config.ts 中启用的每个提供商）
-GITHUB_CLIENT_ID="..."
-GITHUB_CLIENT_SECRET="..."
-GOOGLE_CLIENT_ID="..."
-GOOGLE_CLIENT_SECRET="..."
+1. 把仓库推送到 GitHub，然后在 [vercel.com/new](https://vercel.com/new) 导入。
+2. 在 **Settings → Environment Variables** 中添加环境变量。
+3. 部署。
 
-# AI
-OPENAI_API_KEY="sk-..."
-ANTHROPIC_API_KEY="sk-ant-..."
+`vercel.json` 把构建命令设为 `pnpm build`，并注册了两个定时任务。项目中设置了 `CRON_SECRET` 后，Vercel 会在每次调用定时任务时发送 `Authorization: Bearer <CRON_SECRET>`，这正是路由所校验的内容。
 
-# 支付
-STRIPE_SECRET_KEY="sk_live_..."
-STRIPE_WEBHOOK_SECRET="whsec_..."
+`vercel.json` 还把 `NEXT_PUBLIC_APP_URL` 映射到 `@app_url`，这是对 Vercel 旧版 Secret 的引用。如果部署因该 Secret 不存在而失败，请删除 `vercel.json` 中的 `env` 块，把 `NEXT_PUBLIC_APP_URL` 设为普通环境变量。
 
-# 邮件
-RESEND_API_KEY="re_..."
-RESEND_FROM="你的名字 <hello@yourdomain.com>"
-```
-
-## 数据库配置
-
-SoloSaaS 通过 Drizzle ORM 使用 PostgreSQL。推荐使用 [Neon](https://neon.tech)，支持 Serverless 和零闲置成本。
-
-设置好 `DATABASE_URL` 后，推送数据库 Schema：
-
-```bash
-pnpm db:push
-```
-
-## Webhook
-
-支付完成后，网关会回调你的服务器。在所用网关的控制台中注册地址，并将签名密钥填入环境变量：
-
-| 网关 | 地址 | 事件 |
-| --- | --- | --- |
-| Stripe | `/api/webhooks/stripe` | `checkout.session.completed`、`checkout.session.async_payment_succeeded`、`customer.subscription.*`、`invoice.paid` |
-| Creem | `/api/webhooks/creem` | 全部 |
-| Polar | `/api/webhooks/polar` | `order.paid`、`subscription.*` |
-| Dodo Payments | `/api/webhooks/dodo` | `payment.succeeded`、`subscription.*` |
-
-## 定时任务
-
-两个每日任务负责发放年付套餐的每月积分、补偿丢失的续费通知，以及清理过期积分，都需要 `CRON_SECRET`。Vercel 会按 `vercel.json` 自动运行，其他平台请用任意调度器每天调用一次：
-
-```bash
-curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/subscription-credits
-curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/expire-credits
-```
+AI 路由申请了更长的函数执行时间（`maxDuration`）：对话和 MCP 为 60 秒，图片为 120 秒。请确认你的套餐允许这些时长。
 
 ## Docker
 
-`Dockerfile` 会构建精简的独立镜像，适用于 VPS、Coolify、Fly.io 等容器平台：
+多阶段 `Dockerfile` 基于 `node:22-alpine` 构建，以非 root 的 `node` 用户运行，每 30 秒检查一次 `/api/health`。
 
 ```bash
-docker build --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com -t my-saas .
-docker run -p 3000:3000 --env-file .env.production my-saas
+docker build \
+  --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com \
+  -t my-saas .
+
+docker run -d -p 3000:3000 --env-file .env.production --name my-saas my-saas
 ```
 
-`NEXT_PUBLIC_*` 的值在构建时固定，需要通过构建参数传入，其他变量在容器启动时读取。env 文件中的值不要加引号，Docker 不会去除引号。
+- 公开变量以构建参数传入：`NEXT_PUBLIC_APP_URL`、`NEXT_PUBLIC_TURNSTILE_SITE_KEY`、`NEXT_PUBLIC_POSTHOG_KEY`、`NEXT_PUBLIC_POSTHOG_HOST` 和 `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`。
+- 密钥在运行时用 `--env-file` 或 `-e` 传入。构建过程不需要任何密钥，`.dockerignore` 会把除 `.env.example` 以外的所有 `.env*` 文件排除在镜像之外。
+- env 文件中的值不要加引号，Docker 不会去掉它们。
+- 镜像不会迁移数据库。启动新版本之前，请在检出目录中运行 `pnpm db:push`。
+- 适用于任何容器平台：VPS、Coolify、Fly.io、Railway 等。请在前面放一个负责 TLS 终止的反向代理。
 
-`GET /api/health` 在应用能连接数据库时返回 `200`，否则返回 `503`。镜像不会修改数据库，启动新版本前请先在代码目录运行 `pnpm db:push`。
+## 使用 PM2 的 VPS
+
+仓库中包含部署在线演示站所用的脚本：
+
+- `deploy.sh` 通过 SSH 连接服务器，并在服务器上：把仓库克隆或更新到 `/tmp/solosass-src`，从线上目录复制 `.env.local`，运行 `pnpm install --frozen-lockfile`、`pnpm db:push`（失败时会报告，但不会中断部署）和 `pnpm build`，用 `.next/standalone`、`.next/static`、`public` 和 `.velite` 替换线上目录（保留 `.env.local`、`.env`、`.user.ini` 和 `logs`），然后用 PM2 重启应用，并检查 3000 端口是否响应。
+- `ecosystem.config.js` 以单个 PM2 进程从线上目录运行 `server.js`，设置 `NODE_ENV=production`、`PORT=3000`、`HOSTNAME=0.0.0.0`，内存超过 512 MB 时重启。
+
+这两个文件都是为演示服务器写死的。使用前请修改 `deploy.sh` 中的 `SERVER_USER`、`SERVER_IP`、`SERVER_DIR`、`REPO_URL` 和 Node.js 可执行文件路径，以及 `ecosystem.config.js` 中的 `cwd` 和日志路径。服务器需要安装 Node.js 22、pnpm 和 PM2，并在首次运行前在线上目录中放好 `.env.local`。
+
+也可以手动部署：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+cp -r .next/static .next/standalone/.next/static
+cp -r public .next/standalone/public
+cp .env.local .next/standalone/
+cd .next/standalone && pm2 start server.js --name my-saas
+```
+
+### Nginx
+
+仓库没有附带 Nginx 配置。为 PM2 进程配置的最小反向代理如下；TLS 请用你常用的工具处理，例如 Certbot：
+
+```nginx
+server {
+    listen 80;
+    server_name yourdomain.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # 让 AI 回答和微信登录事件在生成时立即推送
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+限流和审计日志从 `X-Real-IP` 和 `X-Forwarded-For` 读取客户端 IP，请确保代理设置了这两个请求头。
 
 ## Cloudflare Workers
 
-`wrangler.jsonc` 和 `open-next.config.ts` 是 [OpenNext](https://opennext.js.org/cloudflare) 的起始模板，相关工具默认不安装：
+`wrangler.jsonc` 和 `open-next.config.ts` 是 [OpenNext on Cloudflare](https://opennext.js.org/cloudflare) 的起点配置。这种部署方式尚未在真实环境中验证。相关工具默认没有安装：
 
 ```bash
 pnpm add -D @opennextjs/cloudflare wrangler
@@ -103,21 +108,57 @@ pnpm exec opennextjs-cloudflare preview
 pnpm exec opennextjs-cloudflare deploy
 ```
 
-- 使用 `pnpm exec wrangler secret put <NAME>` 设置密钥。
-- 数据库建议使用 [Hyperdrive](https://developers.cloudflare.com/hyperdrive/)，并关闭查询缓存。否则每个请求都会新建到 `DATABASE_URL` 的连接。
-- 正式切换流量前，请在预览环境测试登录、支付和 AI 对话。
+- **密钥**：每个密钥执行一次 `pnpm exec wrangler secret put <NAME>`。公开变量必须在构建时就存在。
+- **数据库**：创建一个关闭缓存的 [Hyperdrive](https://developers.cloudflare.com/hyperdrive/) 配置，并取消 `wrangler.jsonc` 中 `hyperdrive` 绑定的注释：
+
+  ```bash
+  pnpm exec wrangler hyperdrive create solosass --caching-disabled \
+    --connection-string="postgresql://..."
+  ```
+
+  缓存必须保持关闭，否则可能读到过期的余额和会话。不使用 Hyperdrive 时，每个请求都会新建一个到 `DATABASE_URL` 的连接。在 Workers 上，`src/db` 会自动为每个请求创建一个小型连接池。
+- **配置**：`name` 必须与 `WORKER_SELF_REFERENCE` 服务名一致，并且必须开启 `nodejs_compat`。
+- **定时任务**：没有配置 Cron Triggers，请用外部调度器调用定时任务路由。
+- 引入真实流量之前，请在预览环境中测试登录、结账和 AI 对话。
+
+## 定时任务
+
+| 路由 | Vercel 调度 | 作用 |
+| --- | --- | --- |
+| `/api/cron/subscription-credits` | `0 0 * * *`（UTC 00:00） | 重新同步续费 Webhook 未送达的订阅；为年付套餐发放每月积分 |
+| `/api/cron/expire-credits` | `0 1 * * *`（UTC 01:00） | 让积分批次过期；清理旧的限流计数 |
+
+两者都要求 `Authorization: Bearer $CRON_SECRET`，否则返回 `401`。不在 Vercel 上时，用任意调度器每天调用一次，例如 crontab：
+
+```bash
+0 0 * * * curl -fsS -H "Authorization: Bearer YOUR_CRON_SECRET" https://yourdomain.com/api/cron/subscription-credits
+0 1 * * * curl -fsS -H "Authorization: Bearer YOUR_CRON_SECRET" https://yourdomain.com/api/cron/expire-credits
+```
+
+两个任务都是幂等的，重复运行不会造成问题。
+
+## 连接外部服务
+
+| 服务 | 设置为 |
+| --- | --- |
+| Stripe、Creem、Polar、Dodo 的 Webhook | `https://yourdomain.com/api/webhooks/{stripe,creem,polar,dodo}`，事件见[支付与账单](/zh/docs/payments) |
+| GitHub、Google、LinuxDo 的 OAuth 应用 | `https://yourdomain.com/api/auth/callback/{github,google,linuxdo}` |
+| 微信公众号 | 网页授权回调域名：`yourdomain.com` |
+| Resend | 验证 `RESEND_FROM` 地址所用的域名 |
+| Cloudflare Turnstile | 把你的域名加入组件的主机名列表 |
+| 可用性监控或负载均衡 | `GET /api/health` |
 
 ## 自定义域名
 
-在 Vercel → **Settings** → **Domains** 中配置自定义域名，Vercel 自动签发 SSL 证书。
+域名变更后，更新 `NEXT_PUBLIC_APP_URL` 并**重新构建**。然后更新 OAuth 回调地址、Webhook 端点、微信回调域名和 Turnstile 主机名。MCP 客户端也必须改用新地址：来自浏览器、带有其他 `Origin` 的请求会被拒绝。
 
-配置后记得更新 `NEXT_PUBLIC_APP_URL`，然后重新部署。
+## 部署后检查
 
-## 上线前检查清单
-
-- [ ] 落地页正常加载
-- [ ] 注册流程正常（检查验证邮件）
-- [ ] OAuth 回调地址已更新为生产域名
-- [ ] 支付页面可以打开并完成支付
-- [ ] 购买成功后积分正确到账
-- [ ] 管理后台 `/admin` 可以正常访问（需要 admin 角色）
+- [ ] `GET /api/health` 返回 `200`
+- [ ] 首页、`/docs`、`/llms.txt` 和 `/sitemap.xml` 能正常打开
+- [ ] 能注册；配置了 Resend 时能收到验证邮件
+- [ ] 每个 OAuth 按钮都能登录
+- [ ] 测试结账能完成，`/admin/webhooks` 中对应 Webhook 显示 `success`，积分到账
+- [ ] AI 对话能回答，积分余额相应减少
+- [ ] API 密钥可以用于 `/api/mcp`
+- [ ] 两个定时任务路由带密钥时返回 `200`，不带时返回 `401`

@@ -1,0 +1,117 @@
+---
+title: "Troubleshooting & FAQ"
+description: "Fixes for common setup, sign-in, payment, AI, MCP and deployment problems, plus answers to frequent questions."
+published: true
+section: "Reference"
+order: 51
+---
+
+## Setup and build
+
+**`pnpm db:push` fails with `.env.local: not found`.** The `db:*` and `test:integration` scripts run `node --env-file=.env.local`, which requires the file even if the variables are exported. Create it from `.env.example`.
+
+**`DATABASE_URL is required for Drizzle commands`.** `drizzle.config.ts` throws without it. Add it to `.env.local`.
+
+**`Cannot find module '#site/content'` from `tsc`.** `#site/content` points to `.velite/`, which is generated and not committed. Run `pnpm exec velite` (or `pnpm dev` / `pnpm build`) once before `pnpm exec tsc --noEmit`.
+
+**Type errors pass `pnpm build`.** `next.config.ts` sets `typescript.ignoreBuildErrors`. Run `pnpm exec tsc --noEmit` in CI and before deploying.
+
+**`pnpm test` finds no tests.** The script passes a glob to `node --test`. Use Node.js 22.
+
+**A feature behaves as configured although you never set it up.** `.env.example` contains non-empty placeholders (`RESEND_API_KEY=re_...`, `STRIPE_SECRET_KEY=sk_test_...`, `OPENAI_API_KEY=sk-...`). Any non-empty value counts as configured. Clear the ones you do not use.
+
+## Sign-in
+
+**Sign-up works, but sign-in says the email is not verified and no email arrives.** `RESEND_API_KEY` is set, which makes verification mandatory, but sending fails: the key is a placeholder, or the sender domain is not verified in Resend. Fix the key and `RESEND_FROM`, or remove the key during development.
+
+**`redirect_uri_mismatch` or a similar OAuth error.** The provider's callback must be exactly `NEXT_PUBLIC_APP_URL` + `/api/auth/callback/<provider>`, and `NEXT_PUBLIC_APP_URL` must be the URL users actually visit.
+
+**An OAuth button shows but fails.** Buttons follow `siteConfig.auth.enabledProviders`; the provider itself is only registered when its client ID and secret are set. Set them or remove the provider from the list.
+
+**`/admin` redirects to `/dashboard` after you set `role = 'admin'`.** The session caches the user for up to an hour. Sign out and back in.
+
+**Deleting an account fails.** Better Auth's `deleteUser` endpoint is disabled by default. Enable it as shown in [Authentication](/docs/authentication).
+
+**The app throws `BETTER_AUTH_SECRET is required`.** It is mandatory when `NODE_ENV=production`. Set it in the runtime environment, not just at build time.
+
+**WeChat login redirects with `error=wechat_not_configured`, or WeChat rejects the redirect URI.** Set `WECHAT_APP_ID` and `WECHAT_APP_SECRET`, and register your domain as the Official Account's web authorization callback domain.
+
+**An invitee cannot accept a workspace invite.** They must be signed in with a verified email equal to the invited address. Without Resend, email-and-password accounts never become verified; use OAuth or configure Resend.
+
+## Payments
+
+**Checkout returns `Price ID not configured`.** No gateway is available for that item. A gateway needs its API key and a non-empty price or product ID for the exact plan, interval or pack. If the request names a `provider`, only that gateway is considered.
+
+**The payment succeeded but no credits arrived.** Open `/admin/webhooks`:
+
+- **No entry**: the gateway never reached you. Check the webhook URL, the subscribed events and that the server is publicly reachable.
+- **No entry, and the gateway reports `400`**: signature check failed. The secret is wrong; `stripe listen` prints a different secret from the dashboard endpoint. For Polar and Dodo, also check the server clock: timestamps more than 5 minutes off are rejected.
+- **No entry, and the gateway reports `500 Webhook is not configured`**: the webhook secret variable is missing.
+- **`skipped`**: the event did not match anything. Usually the gateway's price or product ID differs from the one in your environment variables, so the plan or pack is unknown, or the subscription was created outside this app.
+- **`failed`**: the error column says why. The gateway retries failed deliveries.
+
+**The "Manage subscription" button is missing, or the portal returns `No billing account found`.** The customer ID is saved from webhooks. Until a webhook for that user succeeds, there is nothing to open. With Stripe, also save a customer portal configuration in the dashboard.
+
+**Yearly subscribers only got credits once.** Monthly grants for yearly plans come from `/api/cron/subscription-credits`. Make sure it runs daily.
+
+**A webhook got `409`.** Another delivery of the same event was being processed. The gateway retries, and the retry is answered as a duplicate. Nothing to do.
+
+## AI
+
+**`402 Insufficient credits` although a message costs only a few credits.** The request holds the worst case first: the prompt plus `ai.maxOutputTokens` of output. With 8,192 output tokens, `claude-opus-5-5` holds about 51 credits for a short prompt. The response includes `creditsRequired` and `balance`. Lower `maxOutputTokens` or top up. Expired credits also count here: they cannot be spent even while the balance still shows them before the daily expiry job runs.
+
+**`Model not available`.** The model ID is not in `siteConfig.ai.enabledModels`.
+
+**Chat fails for one provider only.** Its API key is missing or invalid. The server logs `[AI Chat] Stream error`. Remove the provider's models from `enabledModels` or set the key.
+
+**Answers arrive all at once instead of streaming.** A proxy is buffering the response. With Nginx, set `proxy_buffering off` (see [Deployment](/docs/deployment)).
+
+**`429 Too many requests`.** Chat allows 20 requests per minute per user, images 5. The `Retry-After` header says when to retry.
+
+## MCP
+
+**`401 Unauthorized`.** Send `Authorization: Bearer sk-...` with the full key (`sk-` plus 64 hex characters). Expired keys and keys of banned users are rejected.
+
+**`403 Origin not allowed`.** The request came from a web page on another origin, such as a browser-based inspector. Use a desktop or CLI client, which sends no `Origin`, or call from your own domain.
+
+**`400` with `Header mismatch`.** Clients using protocol `2026-07-28` must send `MCP-Protocol-Version`, `Mcp-Method` and, for `tools/call` and `resources/read`, `Mcp-Name`, all matching the body.
+
+## Deployment
+
+**Links, the sitemap or canonical URLs point to `localhost`.** `NEXT_PUBLIC_APP_URL` was missing at build time. Set it and rebuild.
+
+**Vercel fails with a message about the secret `app_url`.** `vercel.json` references a legacy Vercel secret. Remove its `env` block and set `NEXT_PUBLIC_APP_URL` as a normal variable.
+
+**Cron routes return `401`.** `CRON_SECRET` is not set where the app runs, or the scheduler does not send `Authorization: Bearer <CRON_SECRET>`.
+
+**`/api/health` returns `503`.** The app cannot reach the database within 3 seconds. Check `DATABASE_URL`, network rules and, on Workers, the Hyperdrive binding.
+
+**Variables in a Docker env file do not work.** Remove the quotes around values; Docker keeps them as part of the value.
+
+**Uploaded images do not load.** `R2_PUBLIC_URL` is not set to a public bucket URL, so URLs point at the private S3 endpoint.
+
+## Docs and content
+
+**The build fails on an MDX file.** A `{`, `}` or `<` in prose is parsed as JSX. Put it in backticks or escape it. See [Writing Docs & Blog Posts](/docs/content).
+
+**A new page is missing from the sidebar.** Check that `published` is not `false`, that the file name ends in `.en.mdx` or `.zh.mdx`, and that Velite has run.
+
+## FAQ
+
+**Do I need all four payment gateways?** No. One is enough. Gateways without an API key are skipped.
+
+**Which gateway should I start with?** For worldwide sales without handling tax yourself, a merchant of record (Creem, Polar or Dodo Payments). For WeChat Pay and Alipay, Stripe.
+
+**Does it support CNY?** Yes, through Stripe with card, WeChat Pay and Alipay, when the checkout request sends `"currency": "cny"`. The built-in pages send no currency and therefore check out in USD.
+
+**Do free users get credits every month?** No. The code grants `newUserCredits` once at sign-up. The Free plan's "100 AI credits/month" is display copy in `site.config.ts`; change it or build a monthly grant.
+
+**What happens on refunds?** Nothing automatic. Credits already granted stay. Adjust balances in the admin dashboard.
+
+**Can workspace members share credits?** Not yet. Credits belong to users; `credit_account.organization_id` is the hook for a shared pool.
+
+**Is `freeModels` enforced?** No. It is declared in `site.config.ts` but no code reads it.
+
+**How do I add a language?** See [Configuration](/docs/configuration).
+
+**Where do I report bugs?** On [GitHub](https://github.com/yiancode/solosass-template).

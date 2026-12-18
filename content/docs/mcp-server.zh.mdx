@@ -1,32 +1,103 @@
 ---
 title: "MCP 服务器"
-description: "通过内置的 Model Context Protocol 服务器，将 Claude、ChatGPT 等 AI 智能体接入你的应用。"
+description: "通过内置的 Model Context Protocol 服务器，把 Claude Code、Cursor 等 AI 智能体接入用户账号。"
 published: true
-section: "功能"
-order: 10
+section: "核心功能"
+order: 15
 ---
+
+SoloSaaS 内置了一个 [Model Context Protocol](https://modelcontextprotocol.io) 服务器，用户的 AI 智能体可以通过它读取账号信息，并发起与网页端计费方式完全相同的文本生成。
+
+| | |
+| --- | --- |
+| 端点 | `POST /api/mcp` |
+| 传输 | Streamable HTTP，无状态，每次响应都是一个 JSON 对象 |
+| 认证 | `Authorization: Bearer sk-...`，即每个用户自己的 [API 密钥](/zh/docs/authentication) |
+| 代码 | `src/app/api/mcp/route.ts`、`src/lib/mcp/http.ts`、`src/lib/mcp/protocol.ts`、`src/lib/mcp/server.ts` |
 
 ## 连接客户端
 
-服务器地址为 `/api/mcp`，使用 Streamable HTTP 传输。先在 **设置 → API Keys** 中创建密钥，再把服务器添加到客户端。以 Claude Code 为例：
+用户在「设置 → API 密钥」（`/settings/api-keys`）创建密钥，密钥只显示一次。
+
+**Claude Code**
 
 ```bash
 claude mcp add --transport http my-saas https://yourdomain.com/api/mcp \
-  --header "Authorization: Bearer sk-..."
+  --header "Authorization: Bearer sk-your-api-key"
 ```
 
-密钥代表其所有者的身份，任何持有者都可以消耗该账号的积分。请像密码一样保管，不再使用时及时撤销。
+**Cursor**（项目中的 `.cursor/mcp.json`，或 `~/.cursor/mcp.json`）
+
+```json title=".cursor/mcp.json"
+{
+  "mcpServers": {
+    "my-saas": {
+      "url": "https://yourdomain.com/api/mcp",
+      "headers": { "Authorization": "Bearer sk-your-api-key" }
+    }
+  }
+}
+```
+
+其他支持 Streamable HTTP 和自定义 `Authorization` 头的客户端用法相同。连接本地开发服务器时使用 `http://localhost:3000/api/mcp`。
+
+用 **curl** 检查密钥是否可用：
+
+```bash
+curl -s https://yourdomain.com/api/mcp \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_account_credits","arguments":{}}}'
+```
 
 ## 工具
 
-| 工具 | 作用 | 费用 |
-| --- | --- | --- |
-| `get_account_credits` | 返回积分余额 | 免费 |
-| `list_ai_models` | 列出模型及预估价格 | 免费 |
-| `generate_completion` | 使用指定模型生成文本 | 按 Token 消耗积分 |
-| `list_organizations` | 列出用户的工作区和角色 | 免费 |
+| 工具 | 参数 | 返回 | 费用 |
+| --- | --- | --- | --- |
+| `get_account_credits` | 无 | `{ balance }` | 免费 |
+| `list_ai_models` | 无 | `{ defaultModel, models: [{ id, name, provider, description, estimatedCreditsPerMessage }] }` | 免费 |
+| `generate_completion` | `prompt`（必填）、`model`、`system`、`max_output_tokens`（16 到 `ai.maxOutputTokens`） | `{ model, text, promptTokens, completionTokens, creditsUsed }` | 按 Token 消耗积分 |
+| `list_organizations` | 无 | `{ organizations: [{ id, name, slug, role }] }` | 免费 |
 
-资源 `solosaas://account`、`solosaas://models` 和 `solosaas://plans` 以 JSON 形式提供相同的数据。
+`generate_completion` 与对话 API 使用相同的预扣与结算（见[积分系统](/zh/docs/credits)），只接受 `ai.enabledModels` 中的模型，拒绝超过 `ai.maxInputTokens` 的 prompt，并且每个用户每分钟最多调用 20 次。智能体可以处理的问题会以 `isError: true` 的工具结果返回，例如 `Insufficient credits. Use a cheaper model, lower max_output_tokens, or buy more at …/settings/billing.`。供应商出错时预扣会被退回，不扣任何积分。
+
+每个结果都同时以 JSON 文本和 `structuredContent` 两种形式返回。
+
+## 资源
+
+| URI | 内容 |
+| --- | --- |
+| `solosaas://account` | 当前用户的余额和工作区 |
+| `solosaas://models` | 已启用的模型及每条消息的预估积分 |
+| `solosaas://plans` | `site.config.ts` 中的订阅套餐和积分包 |
+
+`solosaas://` 前缀写死在 `src/lib/mcp/server.ts` 中，服务器名称取自 `siteConfig.name`。更换品牌时请一并修改。
+
+## 安全
+
+- **密钥代表其所有者。** 持有密钥的人可以消耗该用户的积分。用户可以在 `/settings/api-keys` 撤销密钥；被封禁用户的密钥会失效。
+- **Origin 校验。** 浏览器总会发送 `Origin`，MCP 客户端通常不会。`Origin` 与 `NEXT_PUBLIC_APP_URL` 不一致的请求返回 `403`，以此防御 DNS 重绑定和来自用户浏览器的跨站调用。
+- **大小限制。** 请求体超过 1 MB 返回 `413`。
+- **无会话。** 请求之间不保存任何状态，因此可以运行在 Serverless 平台上。`GET` 和 `DELETE` 返回 `405`。
+
+| 状态码 | 含义 |
+| --- | --- |
+| 200 | JSON-RPC 结果，或诸如未知工具之类的 JSON-RPC 错误 |
+| 202 | 已接收通知（没有 `id` 的消息） |
+| 400 | JSON 无效、不是单条 JSON-RPC 2.0 请求、协议版本不受支持或请求头不匹配 |
+| 401 | 缺少 API 密钥，或密钥未知、已过期 |
+| 403 | `Origin` 不匹配 |
+| 404 | 协议 `2026-07-28` 请求中的未知方法 |
+| 413 | 请求体超过 1 MB |
+
+## 协议版本
+
+同一个端点支持两代协议：
+
+- **`2026-07-28`**：无状态。每个请求都携带版本，放在 `params._meta["io.modelcontextprotocol/protocolVersion"]` 或 `MCP-Protocol-Version` 头中。这类请求还必须发送与请求体一致的 `Mcp-Method` 头（`tools/call` 和 `resources/read` 还需要 `Mcp-Name`）。发现能力使用 `server/discover`，列表结果附带缓存提示（5 分钟）。
+- **`2025-11-25`、`2025-06-18`、`2025-03-26`**：客户端先发送 `initialize`。服务器不签发会话 ID（这些版本允许这样做），所以请求同样是无状态的。没有携带任何版本的请求按 `2025-03-26` 处理。
+
+支持的方法：`tools/list`、`tools/call`、`resources/list`、`resources/templates/list`（为空）、`resources/read`，新版本另有 `server/discover`，旧版本另有 `initialize` 和 `ping`。
 
 ## 添加自定义工具
 
@@ -47,8 +118,10 @@ defineTool({
 });
 ```
 
-务必按 `userId` 过滤数据。需要让模型知道的问题请抛出 `ToolError`，其他错误会被记录并以内部错误返回。
+- 务必按 `userId` 过滤数据，它就是密钥的所有者。
+- 返回普通对象，它会以 JSON 文本和 `structuredContent` 两种形式发送。
+- 需要让模型知道的问题请抛出 `ToolError`；其他错误会被记录，并以 JSON-RPC 内部错误返回。
+- 需要扣费时使用 `holdCredits` 和 `settleCredits`，或者复用 `src/lib/ai/generate.ts` 中的 `generateMeteredText()`。
+- 像 `generate_completion` 一样，用 `checkRateLimit` 为高成本工具限流。
 
-## 协议版本
-
-该端点支持无状态的 `2026-07-28` 协议，以及 `2025-11-25`、`2025-06-18` 和 `2025-03-26`。服务器不保存会话，可以运行在 Serverless 平台上。
+资源在 `resources` 数组中以同样的方式定义：一个 `uri`、元数据，以及返回字符串的 `read(context)` 函数。`src/lib/mcp/mcp.test.ts` 覆盖了协议和传输层。

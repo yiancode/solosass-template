@@ -1,0 +1,116 @@
+---
+title: "Environment Variables"
+description: "Every environment variable SoloSaaS reads, what needs it, and what happens when it is missing."
+published: true
+section: "Deployment"
+order: 41
+---
+
+Copy `.env.example` to `.env.local` for development. In production, set the variables in your host's dashboard, a Docker env file, or `.env.local` in the standalone directory (see [Deployment](/docs/deployment)).
+
+Two rules apply everywhere:
+
+- **Any non-empty value counts as set.** Clear the placeholders from `.env.example` for services you do not use; `RESEND_API_KEY=re_...` or `STRIPE_SECRET_KEY=sk_test_...` would switch features on with broken credentials.
+- **`NEXT_PUBLIC_*` variables are fixed at build time.** They are written into the client bundle, so changing one requires a rebuild.
+
+## Core
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_APP_URL` | Yes | Public origin, e.g. `https://yourdomain.com`. Defaults to `http://localhost:3000`. Used for absolute URLs, Better Auth, checkout return URLs, invite links, the sitemap and the MCP origin check. Build time |
+| `DATABASE_URL` | Yes | PostgreSQL connection string. Drizzle commands fail without it |
+| `BETTER_AUTH_SECRET` | Yes | Signs sessions. Generate with `openssl rand -base64 32`. The app throws at startup in production without it |
+| `CRON_SECRET` | For cron jobs | Bearer token for `/api/cron/*`. Without it, both routes reject every request |
+
+## Authentication
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | If `github` is enabled | Callback: `/api/auth/callback/github` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | If `google` is enabled | Callback: `/api/auth/callback/google` |
+| `LINUXDO_CLIENT_ID`, `LINUXDO_CLIENT_SECRET` | If `linuxdo` is enabled | Callback: `/api/auth/callback/linuxdo` |
+| `WECHAT_APP_ID`, `WECHAT_APP_SECRET` | For WeChat QR login | WeChat Official Account credentials. Without `WECHAT_APP_ID`, `/api/wechat/qrcode` returns `503` |
+
+A provider whose credentials are missing is not registered, but its button still shows if it is in `siteConfig.auth.enabledProviders`.
+
+## Payments
+
+At least one gateway is needed to sell anything. A gateway counts as configured when its API key is set.
+
+| Variable | Notes |
+| --- | --- |
+| `STRIPE_SECRET_KEY` | `sk_test_...` or `sk_live_...` |
+| `STRIPE_WEBHOOK_SECRET` | `whsec_...`, from the webhook endpoint or `stripe listen` |
+| `STRIPE_PRO_MONTHLY_PRICE_ID`, `STRIPE_PRO_YEARLY_PRICE_ID` | Recurring prices for the Pro plan |
+| `STRIPE_CREDITS_500_PRICE_ID`, `STRIPE_CREDITS_2000_PRICE_ID`, `STRIPE_CREDITS_10000_PRICE_ID` | One-time prices for the credit packs |
+| `CREEM_API_KEY` | Keys starting with `creem_test_` use Creem's test API |
+| `CREEM_WEBHOOK_SECRET` | Signs the `creem-signature` header |
+| `CREEM_PRO_MONTHLY_PRODUCT_ID`, `CREEM_PRO_YEARLY_PRODUCT_ID`, `CREEM_CREDITS_500_PRODUCT_ID`, `CREEM_CREDITS_2000_PRODUCT_ID`, `CREEM_CREDITS_10000_PRODUCT_ID` | Creem product IDs |
+| `POLAR_ACCESS_TOKEN` | Organization access token |
+| `POLAR_WEBHOOK_SECRET` | Standard Webhooks secret; both the old and the `whsec_` key formats are accepted |
+| `POLAR_SERVER` | `sandbox` for the sandbox API; any other value, or none, uses production |
+| `POLAR_PRO_MONTHLY_PRODUCT_ID`, `POLAR_PRO_YEARLY_PRODUCT_ID`, `POLAR_CREDITS_500_PRODUCT_ID`, `POLAR_CREDITS_2000_PRODUCT_ID`, `POLAR_CREDITS_10000_PRODUCT_ID` | Polar product IDs |
+| `DODO_PAYMENTS_API_KEY` | API key |
+| `DODO_PAYMENTS_WEBHOOK_KEY` | Standard Webhooks secret |
+| `DODO_PAYMENTS_ENVIRONMENT` | `test_mode` for the test API; any other value, or none, uses live mode |
+| `DODO_PRO_MONTHLY_PRODUCT_ID`, `DODO_PRO_YEARLY_PRODUCT_ID`, `DODO_CREDITS_500_PRODUCT_ID`, `DODO_CREDITS_2000_PRODUCT_ID`, `DODO_CREDITS_10000_PRODUCT_ID` | Dodo product IDs |
+
+Webhook URL for each gateway: `NEXT_PUBLIC_APP_URL` + `/api/webhooks/{stripe,creem,polar,dodo}`.
+
+## AI providers
+
+Set keys only for the providers of the models in `siteConfig.ai.enabledModels`.
+
+| Variable | Provider |
+| --- | --- |
+| `OPENAI_API_KEY` | OpenAI, including image generation |
+| `ANTHROPIC_API_KEY` | Anthropic |
+| `GOOGLE_AI_API_KEY` | Google Gemini |
+| `DEEPSEEK_API_KEY` | DeepSeek |
+| `GROQ_API_KEY` | Groq |
+| `TOGETHER_AI_API_KEY` | Together AI (no model in the registry uses it by default) |
+| `OPENROUTER_API_KEY` | OpenRouter |
+
+## Email
+
+| Variable | Notes |
+| --- | --- |
+| `RESEND_API_KEY` | Enables all email **and** makes email verification mandatory. Without it, emails are skipped and logged |
+| `RESEND_FROM` | Sender, e.g. `"SoloSaaS <noreply@yourdomain.com>"` |
+| `RESEND_FROM_EMAIL` | Fallback sender when `RESEND_FROM` is empty. If both are empty: `<siteConfig.name> <noreply@<app host>>` |
+
+## Storage (Cloudflare R2)
+
+| Variable | Notes |
+| --- | --- |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Required for uploads and avatars. Without them, uploads fail with `500` |
+| `R2_BUCKET` | Bucket name, default `solosass` |
+| `R2_PUBLIC_URL` | Public base URL of the bucket (`r2.dev` or a custom domain), used in returned file URLs |
+
+## Abuse protection
+
+| Variable | Notes |
+| --- | --- |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Renders the Turnstile widget on the waitlist form. Build time |
+| `TURNSTILE_SECRET_KEY` | Verifies Turnstile tokens. Without it the check is skipped. Set both or neither |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Rate limits in Upstash Redis. Without them, rate limits are counted in Postgres |
+
+## Analytics
+
+| Variable | Notes |
+| --- | --- |
+| `NEXT_PUBLIC_POSTHOG_KEY` | Enables PostHog. Build time |
+| `NEXT_PUBLIC_POSTHOG_HOST` | Default `https://us.i.posthog.com`. Build time |
+| `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | Enables Plausible for this domain. Build time |
+
+## Testing
+
+| Variable | Notes |
+| --- | --- |
+| `RUN_DB_INTEGRATION_TESTS` | Set to `1` to run `*.integration.test.ts` against the `DATABASE_URL` in `.env.local`. Never use a production database |
+
+## Minimal sets
+
+**Local development**: `NEXT_PUBLIC_APP_URL`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, plus one AI key to try chat.
+
+**Production**: the four core variables, credentials for each enabled sign-in provider, one payment gateway (key, webhook secret, price IDs), AI keys for the enabled models, `RESEND_API_KEY` and `RESEND_FROM`, and R2 if users upload avatars.
