@@ -91,14 +91,17 @@ Workspace roles (`owner`, `admin`, `member`) are a separate system: see [Workspa
 
 `/settings` lets users change their name, upload an avatar (stored in R2, see [Admin & Operations](/docs/operations)), change their password and delete their account.
 
-Deleting an account calls Better Auth's `deleteUser` endpoint, which is disabled unless the auth options enable it. Add this to `authOptions.user` in `src/lib/auth/index.ts` if you want the button to work:
+Deleting an account calls Better Auth's `deleteUser` endpoint, enabled by `authOptions.user.deleteUser` in `src/lib/auth/index.ts`. The user confirms by typing their email address. No confirmation email is sent: the account is deleted right away, as long as the session is younger than Better Auth's `session.freshAge` (1 day by default). An older session gets `SESSION_EXPIRED`, and the page asks the user to sign in again.
 
-```typescript title="src/lib/auth/index.ts"
-user: {
-  deleteUser: { enabled: true },
-  additionalFields: { /* unchanged */ },
-},
-```
+Before the user row is deleted, the `beforeDelete` hook in `src/lib/auth/delete-account.ts`:
+
+1. Refuses with `LAST_WORKSPACE_OWNER` (409) if the user is the only owner of a workspace that has other members. As with leaving a workspace, another member must be made an owner first.
+2. Fetches each of the user's subscriptions from its gateway and calls `cancelSubscription()` on any that would renew, including ones bought for a workspace. If a gateway call fails, the deletion is refused with `SUBSCRIPTION_CANCEL_FAILED` (502).
+3. Deletes the workspaces the user is the only member of.
+
+Everything else that references the user is removed by `ON DELETE CASCADE`: sessions, linked accounts, credits and their history, chats and usage logs, API keys, notifications, coupon redemptions, referral data, subscription rows and workspace memberships. Coupons the user created as an admin are kept with `created_by` set to null. The audit log has no foreign keys, so its history stays, and `afterDelete` records an `auth.user_deleted` event. Avatar files in R2 are not deleted.
+
+To require an emailed confirmation instead, add Better Auth's `sendDeleteAccountVerification` and update `src/components/settings/settings-form.tsx`, which currently treats every successful response as a completed deletion.
 
 ## API keys
 

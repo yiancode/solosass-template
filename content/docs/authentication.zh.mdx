@@ -91,14 +91,17 @@ UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 
 用户可以在 `/settings` 修改昵称、上传头像（存储在 R2，见[管理后台与运维](/zh/docs/operations)）、修改密码和删除账号。
 
-删除账号会调用 Better Auth 的 `deleteUser` 端点，该端点默认关闭。如果需要这个按钮生效，请在 `src/lib/auth/index.ts` 的 `authOptions.user` 中开启：
+删除账号会调用 Better Auth 的 `deleteUser` 端点，该端点已由 `src/lib/auth/index.ts` 中的 `authOptions.user.deleteUser` 开启。用户需要输入自己的邮箱地址确认。不会发送确认邮件：只要会话创建时间未超过 Better Auth 的 `session.freshAge`（默认 1 天），账号就会立即删除；会话更早时返回 `SESSION_EXPIRED`，页面会提示用户重新登录。
 
-```typescript title="src/lib/auth/index.ts"
-user: {
-  deleteUser: { enabled: true },
-  additionalFields: { /* 保持不变 */ },
-},
-```
+在删除用户记录之前，`src/lib/auth/delete-account.ts` 中的 `beforeDelete` 钩子会：
+
+1. 如果用户是某个仍有其他成员的工作区的唯一 owner，以 `LAST_WORKSPACE_OWNER`（409）拒绝删除。与退出工作区一样，需要先把其他成员设为 owner。
+2. 从网关拉取该用户每个订阅的最新状态，对仍会续费的订阅（包括为工作区购买的订阅）调用 `cancelSubscription()`。网关调用失败时，以 `SUBSCRIPTION_CANCEL_FAILED`（502）拒绝删除。
+3. 删除只有该用户一个成员的工作区。
+
+其余引用该用户的数据都通过 `ON DELETE CASCADE` 删除：会话、关联账号、积分及其明细、聊天和用量记录、API 密钥、通知、兑换记录、推荐数据、订阅记录和工作区成员关系。该用户作为管理员创建的兑换码会保留，`created_by` 置为 null。审计日志没有外键，历史记录会保留，`afterDelete` 还会记录一条 `auth.user_deleted` 事件。R2 中的头像文件不会被删除。
+
+如果想改为先发邮件确认，请配置 Better Auth 的 `sendDeleteAccountVerification`，并同步修改 `src/components/settings/settings-form.tsx`：它目前把所有成功响应都当作已完成删除。
 
 ## API 密钥
 

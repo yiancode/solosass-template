@@ -16,10 +16,8 @@ export const coupon = pgTable(
     maxUses: integer("max_uses"),
     usedCount: integer("used_count").notNull().default(0),
     expiresAt: timestamp("expires_at"), // null = never expires
-    // Admin user who created the coupon
-    createdBy: text("created_by")
-      .notNull()
-      .references(() => user.id),
+    // Admin user who created the coupon; null once that account is deleted (the audit log keeps it)
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => ({

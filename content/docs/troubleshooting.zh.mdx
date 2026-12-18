@@ -12,9 +12,9 @@ order: 51
 
 **`DATABASE_URL is required for Drizzle commands`。** 缺少该变量时 `drizzle.config.ts` 会直接报错，请把它加入 `.env.local`。
 
-**`tsc` 报错 `Cannot find module '#site/content'`。** `#site/content` 指向自动生成、不纳入版本控制的 `.velite/` 目录。请先运行一次 `pnpm exec velite`（或 `pnpm dev` / `pnpm build`），再运行 `pnpm exec tsc --noEmit`。
+**`tsc` 报错 `Cannot find module '#site/content'`。** `#site/content` 指向自动生成、不纳入版本控制的 `.velite/` 目录。请使用 `pnpm typecheck`，它会先运行 Velite 再运行 `tsc --noEmit`；也可以先运行一次 `pnpm exec velite`（或 `pnpm dev` / `pnpm build`）。
 
-**有类型错误，`pnpm build` 却能通过。** `next.config.ts` 设置了 `typescript.ignoreBuildErrors`。请在 CI 中和部署前运行 `pnpm exec tsc --noEmit`。
+**有类型错误，`pnpm build` 却能通过。** `next.config.ts` 设置了 `typescript.ignoreBuildErrors`。请在部署前运行 `pnpm typecheck`。CI（`.github/workflows/ci.yml`）会依次运行 `pnpm lint`、`pnpm typecheck` 和 `pnpm build`。
 
 **`pnpm test` 找不到测试。** 该脚本向 `node --test` 传入了 glob 模式，请使用 Node.js 22。
 
@@ -30,7 +30,7 @@ order: 51
 
 **设置了 `role = 'admin'` 后，`/admin` 仍然跳转到 `/dashboard`。** 会话最多会缓存用户信息一小时。请退出后重新登录。
 
-**删除账号失败。** Better Auth 的 `deleteUser` 端点默认关闭，请按[身份认证](/zh/docs/authentication)中的说明开启。
+**删除账号失败。** 设置页会提示原因：会话已超过一天（请重新登录）、用户是某个共享工作区的最后一个 owner（请先把其他成员设为 owner），或者无法在网关取消订阅（请在「账单」页面取消）。如果创建过兑换码的管理员在删除时遇到 `coupon` 外键错误，说明数据库还没有 `created_by ... ON DELETE SET NULL` 规则，请运行 `pnpm db:push`。详见[身份认证](/zh/docs/authentication#账号设置)。
 
 **应用报错 `BETTER_AUTH_SECRET is required`。** `NODE_ENV=production` 时该变量必填。请在运行环境中设置它，仅在构建时设置是不够的。
 
@@ -104,7 +104,7 @@ order: 51
 
 **支持人民币吗？** 支持。当结账请求发送 `"currency": "cny"` 时，可以通过 Stripe 使用银行卡、微信支付和支付宝付款。内置页面不发送币种，因此按美元结账。
 
-**免费用户每月都能获得积分吗？** 不能。代码只在注册时发放一次 `newUserCredits`。Free 套餐中的“100 AI credits/month”只是 `site.config.ts` 中的展示文案；请修改它，或自行实现每月发放。
+**免费用户每月都能获得积分吗？** 不能。每个新账号只在注册时获得一次 `auth.newUserCredits`（100），定价页、`llms.txt` 和 MCP 的 `solosaas://plans` 资源也是这样描述的。Free 套餐没有订阅，所以 `credits` 为 `0`。如果想每月给免费用户发放额度，请自行添加定时发放，并同步修改文案。
 
 **退款时会发生什么？** 不会自动处理，已经发放的积分会保留。请在管理后台中调整余额。
 

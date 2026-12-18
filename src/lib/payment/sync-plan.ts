@@ -90,3 +90,11 @@ export function planSubscriptionSync(params: {
       remote.status === "canceled" && existing !== null && existing.status !== "canceled",
   };
 }
+
+// past_due included: gateways keep retrying the renewal, so it still charges the customer.
+const RENEWING_STATUSES: SubscriptionStatus[] = ["active", "trialing", "past_due"];
+
+/** Whether the gateway will charge for this subscription again unless it is canceled. */
+export function willRenew(remote: Pick<ProviderSubscription, "status" | "cancelAtPeriodEnd">) {
+  return RENEWING_STATUSES.includes(remote.status) && !remote.cancelAtPeriodEnd;
+}

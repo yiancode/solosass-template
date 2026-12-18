@@ -14,7 +14,7 @@ order: 50
 
 | 方法与路径 | 认证 | 用途 |
 | --- | --- | --- |
-| `GET`、`POST /api/auth/*` | 公开 | Better Auth：注册、登录、OAuth 回调、会话、重置密码、admin 插件 |
+| `GET`、`POST /api/auth/*` | 公开 | Better Auth：注册、登录、OAuth 回调、会话、重置密码、删除账号、admin 插件 |
 | `GET /api/wechat/qrcode` | 公开 | 发起微信登录，返回 `{ sceneId, qrcodeUrl, expiresAt }` |
 | `GET /api/wechat/sse?sceneId=...` | 公开 | 服务器推送事件，直到登录确认、过期或超时 |
 | `GET /api/wechat/callback` | 公开 | 微信 OAuth 重定向目标 |

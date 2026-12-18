@@ -174,7 +174,8 @@
     "mostPopular": "Most Popular",
     "perMonth": "/month",
     "perYear": "/year",
-    "creditsPerMonth": "{count} credits/month"
+    "creditsPerMonth": "{count} credits/month",
+    "signupCredits": "{count} credits once at sign-up"
   },
   "settings": {
     "title": "Settings",
@@ -208,12 +209,15 @@
     "dangerZone": "Danger Zone",
     "dangerZoneDesc": "Irreversible actions",
     "deleteAccount": "Delete Account",
-    "deleteAccountDesc": "Permanently delete your account and all data. This action cannot be undone.",
+    "deleteAccountDesc": "Permanently delete your account and all its data, including remaining credits. Renewing subscriptions are canceled and workspaces where you are the only member are deleted. This action cannot be undone.",
     "deleteAccountConfirm": "Type your email to confirm deletion:",
     "deleteAccountButton": "Delete My Account",
     "deleting": "Deleting...",
     "deleteAccountFailed": "Failed to delete account",
-    "deleteAccountSuccess": "Account deleted"
+    "deleteAccountSuccess": "Account deleted",
+    "deleteAccountReauth": "For your security, sign out and sign in again, then retry.",
+    "deleteAccountLastOwner": "You are the only owner of a workspace that has other members. Make someone else an owner first.",
+    "deleteAccountSubscriptionFailed": "We could not cancel your subscription. Cancel it from Billing, then try again."
   },
   "admin": {
     "title": "Admin Console",

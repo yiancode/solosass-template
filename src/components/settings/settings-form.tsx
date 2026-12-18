@@ -11,6 +11,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { authClient } from "@/lib/auth/client";
+import { DELETE_ACCOUNT_ERRORS } from "@/lib/auth/delete-account-errors";
+
+// Better Auth error code -> message key
+const DELETE_ERROR_MESSAGES: Record<string, string> = {
+  // The session is older than Better Auth's `freshAge`
+  SESSION_EXPIRED: "deleteAccountReauth",
+  [DELETE_ACCOUNT_ERRORS.lastWorkspaceOwner]: "deleteAccountLastOwner",
+  [DELETE_ACCOUNT_ERRORS.subscriptionCancelFailed]: "deleteAccountSubscriptionFailed",
+};
 
 interface SettingsFormProps {
   user: {
@@ -137,7 +146,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
         callbackURL: "/",
       });
       if (result.error) {
-        toast.error(t("deleteAccountFailed"));
+        toast.error(t(DELETE_ERROR_MESSAGES[result.error.code ?? ""] ?? "deleteAccountFailed"));
       } else {
         toast.success(t("deleteAccountSuccess"));
         window.location.href = "/";

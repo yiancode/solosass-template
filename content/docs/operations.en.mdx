@@ -110,7 +110,7 @@ recordAuditEvent({
 });
 ```
 
-Recorded actions cover sign-ups and sessions, admin credit grants and coupons, API keys, checkouts, purchases and subscription syncs, credit grants from subscriptions, coupons and referrals, and every workspace change. Add new action names to the `AuditAction` union. Never put secrets, tokens or message content in `metadata`.
+Recorded actions cover sign-ups, sessions and account deletions, admin credit grants and coupons, API keys, checkouts, purchases and subscription syncs, credit grants from subscriptions, coupons and referrals, and every workspace change. Add new action names to the `AuditAction` union. Never put secrets, tokens or message content in `metadata`.
 
 Role changes and bans made through the Better Auth admin plugin are not audited, and there is no admin page for the log yet: query `audit_log` directly.
 

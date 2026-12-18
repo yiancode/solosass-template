@@ -76,7 +76,7 @@ This runs `velite --watch` (compiles `content/` into `.velite/`) and `next dev -
 
 ## 5. Create an account
 
-Sign up at `/sign-up` with an email and password. Without `RESEND_API_KEY` there is no verification step and you are signed in right away. Every new account receives `siteConfig.auth.newUserCredits` (100) credits.
+Sign up at `/sign-up` with an email and password. Without `RESEND_API_KEY` there is no verification step and you are signed in right away. Every new account receives `siteConfig.auth.newUserCredits` (100) credits once, at sign-up.
 
 GitHub, Google and LinuxDo buttons appear for every provider listed in `siteConfig.auth.enabledProviders`, but they only work once their client ID and secret are set. See [Authentication](/docs/authentication).
 
@@ -111,7 +111,7 @@ stripe listen --forward-to localhost:3000/api/webhooks/stripe
 | `pnpm start` | `next start` |
 | `pnpm lint` / `pnpm lint:fix` | Biome check, optionally with fixes |
 | `pnpm format` | Biome format |
-| `pnpm exec tsc --noEmit` | Type check. `next build` skips type errors (`ignoreBuildErrors`), so run this yourself |
+| `pnpm typecheck` | `velite && tsc --noEmit`: generates `.velite/`, then type checks. `next build` skips type errors (`ignoreBuildErrors`), so run this yourself |
 | `pnpm test` | Unit tests: `node --test --import tsx "src/**/*.test.ts"` |
 | `RUN_DB_INTEGRATION_TESTS=1 pnpm test:integration` | Integration tests against the database in `.env.local`. Never point it at production |
 | `pnpm db:push` / `db:generate` / `db:migrate` / `db:studio` | Drizzle Kit, reading `.env.local` |

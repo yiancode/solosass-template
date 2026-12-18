@@ -10,6 +10,7 @@
     "test": "node --test --import tsx \"src/**/*.test.ts\"",
     "test:integration": "node --env-file=.env.local --test --test-force-exit --import tsx \"src/**/*.integration.test.ts\"",
     "lint": "biome check .",
+    "typecheck": "velite && tsc --noEmit",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "db:generate": "node --env-file=.env.local node_modules/drizzle-kit/bin.cjs generate",

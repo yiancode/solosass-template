@@ -29,8 +29,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # Generates .velite/ (imported as #site/content) before tsc; it is not committed
       - name: Type check
-        run: pnpm exec tsc --noEmit
+        run: pnpm typecheck
 
       - name: Build
         run: pnpm build

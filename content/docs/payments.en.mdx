@@ -97,7 +97,7 @@ POST /api/payment/portal
 
 The route looks up the user's customer ID for that gateway (`user.stripe_customer_id`, `creem_customer_id`, `polar_customer_id` or `dodo_customer_id`) and returns `{ "url": "..." }` for the gateway's own billing portal. Customer IDs are saved from webhooks, so a user who has never completed a payment gets `404 No billing account found`. `provider` defaults to `"stripe"`; the billing page passes the gateway of the active subscription.
 
-Customers change plans, update cards and cancel in that portal. `PaymentProvider.cancelSubscription()` exists for your own code, but no built-in route calls it. With Stripe, save a customer portal configuration in the Stripe dashboard before the first portal session.
+Customers change plans, update cards and cancel in that portal. Account deletion calls `PaymentProvider.cancelSubscription()` on subscriptions that would renew (see [Authentication](/docs/authentication#account-settings)); no other built-in route calls it. With Stripe, save a customer portal configuration in the Stripe dashboard before the first portal session.
 
 ## Webhooks: verify, deduplicate, re-fetch
 

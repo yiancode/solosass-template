@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { monthsIntoPeriod, subscriptionCreditReference } from "./subscription-credits";
-import { planSubscriptionSync, type StoredSubscription } from "./sync-plan";
+import { planSubscriptionSync, type StoredSubscription, willRenew } from "./sync-plan";
 import type { ProviderSubscription } from "./types";
 
 const ids = (provider: string, plan: string) => ({
@@ -120,4 +120,13 @@ test("credit references stay stable and are unique per month", () => {
   assert.equal(monthsIntoPeriod(start, new Date("2026-02-28T00:00:00.000Z")), 1);
   assert.equal(monthsIntoPeriod(start, new Date("2026-03-30T00:00:00.000Z")), 1);
   assert.equal(monthsIntoPeriod(start, new Date("2027-01-30T00:00:00.000Z")), 11);
+});
+
+test("account deletion cancels only subscriptions that would charge again", () => {
+  assert.equal(willRenew({ status: "active", cancelAtPeriodEnd: false }), true);
+  assert.equal(willRenew({ status: "trialing", cancelAtPeriodEnd: false }), true);
+  assert.equal(willRenew({ status: "past_due", cancelAtPeriodEnd: false }), true);
+  assert.equal(willRenew({ status: "active", cancelAtPeriodEnd: true }), false);
+  assert.equal(willRenew({ status: "canceled", cancelAtPeriodEnd: false }), false);
+  assert.equal(willRenew({ status: "incomplete", cancelAtPeriodEnd: false }), false);
 });

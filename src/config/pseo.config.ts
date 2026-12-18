@@ -66,7 +66,7 @@ export const useCases: UseCase[] = [
           {
             question: "Can I offer a free tier?",
             answer:
-              "Yes. New accounts receive a configurable number of credits, which work with every enabled model.",
+              "Yes. Every new account receives a configurable number of credits once at sign-up, which work with every enabled model.",
           },
         ],
       },
@@ -106,7 +106,8 @@ export const useCases: UseCase[] = [
           },
           {
             question: "可以提供免费额度吗？",
-            answer: "可以。新账号会获得可配置数量的积分，所有已启用的模型都能使用。",
+            answer:
+              "可以。每个新账号在注册时会一次性获得可配置数量的积分，所有已启用的模型都能使用。",
           },
         ],
       },

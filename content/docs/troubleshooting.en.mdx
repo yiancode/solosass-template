@@ -12,9 +12,9 @@ order: 51
 
 **`DATABASE_URL is required for Drizzle commands`.** `drizzle.config.ts` throws without it. Add it to `.env.local`.
 
-**`Cannot find module '#site/content'` from `tsc`.** `#site/content` points to `.velite/`, which is generated and not committed. Run `pnpm exec velite` (or `pnpm dev` / `pnpm build`) once before `pnpm exec tsc --noEmit`.
+**`Cannot find module '#site/content'` from `tsc`.** `#site/content` points to `.velite/`, which is generated and not committed. Use `pnpm typecheck`, which runs Velite before `tsc --noEmit`, or run `pnpm exec velite` (or `pnpm dev` / `pnpm build`) once first.
 
-**Type errors pass `pnpm build`.** `next.config.ts` sets `typescript.ignoreBuildErrors`. Run `pnpm exec tsc --noEmit` in CI and before deploying.
+**Type errors pass `pnpm build`.** `next.config.ts` sets `typescript.ignoreBuildErrors`. Run `pnpm typecheck` before deploying. CI (`.github/workflows/ci.yml`) runs `pnpm lint`, `pnpm typecheck` and `pnpm build`, in that order.
 
 **`pnpm test` finds no tests.** The script passes a glob to `node --test`. Use Node.js 22.
 
@@ -30,7 +30,7 @@ order: 51
 
 **`/admin` redirects to `/dashboard` after you set `role = 'admin'`.** The session caches the user for up to an hour. Sign out and back in.
 
-**Deleting an account fails.** Better Auth's `deleteUser` endpoint is disabled by default. Enable it as shown in [Authentication](/docs/authentication).
+**Deleting an account fails.** The settings page shows why: the session is older than a day (sign in again), the user is the last owner of a shared workspace (make another member an owner), or a subscription could not be canceled at the gateway (cancel it from Billing). A foreign key error on `coupon` for an admin who created coupons means the database predates the `created_by ... ON DELETE SET NULL` rule; run `pnpm db:push`. See [Authentication](/docs/authentication#account-settings).
 
 **The app throws `BETTER_AUTH_SECRET is required`.** It is mandatory when `NODE_ENV=production`. Set it in the runtime environment, not just at build time.
 
@@ -104,7 +104,7 @@ order: 51
 
 **Does it support CNY?** Yes, through Stripe with card, WeChat Pay and Alipay, when the checkout request sends `"currency": "cny"`. The built-in pages send no currency and therefore check out in USD.
 
-**Do free users get credits every month?** No. The code grants `newUserCredits` once at sign-up. The Free plan's "100 AI credits/month" is display copy in `site.config.ts`; change it or build a monthly grant.
+**Do free users get credits every month?** No. Every new account gets `auth.newUserCredits` (100) once at sign-up, and the pricing page, `llms.txt` and the MCP `solosaas://plans` resource say so. The Free plan has `credits: 0` because it has no subscription. For a monthly free allowance, add a scheduled grant and update the copy.
 
 **What happens on refunds?** Nothing automatic. Credits already granted stay. Adjust balances in the admin dashboard.
 

@@ -247,7 +247,7 @@ curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/exp
 ```bash
 pnpm dev                    # Velite 监听 + Next.js（Turbopack）
 pnpm lint                   # Biome 检查
-pnpm exec tsc --noEmit      # 类型检查
+pnpm typecheck              # Velite + 类型检查
 pnpm test                   # 单元测试
 pnpm db:generate            # 生成 Drizzle 迁移
 pnpm db:studio              # 浏览数据库

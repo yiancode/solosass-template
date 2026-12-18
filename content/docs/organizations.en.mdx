@@ -32,7 +32,7 @@ Roles are ranked `member` < `admin` < `owner`. All rules are in `src/lib/organiz
 | Leave | Anyone, by removing themselves |
 | Buy a subscription for the workspace | `admin` and `owner` |
 
-A workspace always keeps at least one owner: demoting or removing the last owner fails with `last_owner`. Owner rows are locked during role changes, so two owners cannot demote each other at the same moment.
+A workspace always keeps at least one owner: demoting or removing the last owner fails with `last_owner`. Owner rows are locked during role changes, so two owners cannot demote each other at the same moment. Account deletion follows the same rule: the last owner of a workspace with other members must make someone else an owner first, and workspaces where the user is the only member are deleted with the account (see [Authentication](/docs/authentication#account-settings)).
 
 Workspaces cannot be renamed or deleted through the API yet.
 

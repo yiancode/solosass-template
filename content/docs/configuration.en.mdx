@@ -78,7 +78,7 @@ plans: [
 - `monthlyPrice` and `yearlyPrice` are display prices in USD. The amount charged is whatever the gateway's price or product says, so keep them in sync.
 - `credits` is granted every month: on each paid renewal, and by the daily cron for yearly plans.
 - The gateway IDs map a plan to products at each gateway. An empty ID means that gateway cannot sell that plan. Webhooks use the same IDs to recognize which plan a subscription belongs to.
-- The `free` plan has `null` IDs everywhere. It is a display entry; free users simply have no subscription.
+- The `free` plan has `null` IDs everywhere and `credits: 0`. It is a display entry; free users simply have no subscription. Their free credits are `auth.newUserCredits`, granted once at sign-up, and the pricing page shows that number for the Free plan instead of a monthly amount.
 
 ## Credit packs
 
@@ -136,11 +136,11 @@ Details and worked examples: [AI Models & Metering](/docs/ai).
 ```typescript
 auth: {
   enabledProviders: ["github", "google", "linuxdo", "wechat", "email"],
-  newUserCredits: 100,
+  newUserCredits: NEW_USER_CREDITS, // 100
 },
 ```
 
-`enabledProviders` controls which sign-in buttons render and whether email and password sign-in is on. A provider is only registered with Better Auth when its credentials are also set. `"wechat"` is not read by the WeChat routes; see [Authentication](/docs/authentication). `newUserCredits` is granted once per new account and never expires.
+`enabledProviders` controls which sign-in buttons render and whether email and password sign-in is on. A provider is only registered with Better Auth when its credentials are also set. `"wechat"` is not read by the WeChat routes; see [Authentication](/docs/authentication). `newUserCredits` is granted once per new account and never expires. It is set from `NEW_USER_CREDITS` at the top of the file, which also fills the Free plan's first feature line, so the copy cannot drift from the grant.
 
 ## Referrals
 
@@ -193,7 +193,7 @@ To add a language, add it to `routing.ts` and create its message file, then upda
 
 | File | What to know |
 | --- | --- |
-| `next.config.ts` | `output: "standalone"`; `typescript.ignoreBuildErrors` and `eslint.ignoreDuringBuilds` are on, so run `pnpm exec tsc --noEmit` yourself; `images.remotePatterns` allows GitHub and Google avatars and `*.r2.cloudflarestorage.com` |
+| `next.config.ts` | `output: "standalone"`; `typescript.ignoreBuildErrors` and `eslint.ignoreDuringBuilds` are on, so run `pnpm typecheck` yourself; `images.remotePatterns` allows GitHub and Google avatars and `*.r2.cloudflarestorage.com` |
 | `drizzle.config.ts` | Schema `./src/db/schema/index.ts`, migrations in `./drizzle`, throws without `DATABASE_URL` |
 | `velite.config.ts` | `docs` and `blog` collections, MDX plugins. See [Writing Docs & Blog Posts](/docs/content) |
 | `biome.json` | Lint and format rules for `pnpm lint` |

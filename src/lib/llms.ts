@@ -16,7 +16,7 @@ function pricing(): string[] {
   return [
     ...siteConfig.plans.map((plan) =>
       plan.monthlyPrice === 0
-        ? `- ${plan.name}: free, ${plan.credits} credits`
+        ? `- ${plan.name}: free, ${siteConfig.auth.newUserCredits} credits once at sign-up`
         : `- ${plan.name}: $${plan.monthlyPrice}/month or $${plan.yearlyPrice}/year, ${plan.credits} credits per month`
     ),
     ...siteConfig.creditPacks.map((pack) => `- ${pack.credits} credits: $${pack.price} one-time`),

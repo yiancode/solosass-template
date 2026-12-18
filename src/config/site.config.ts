@@ -7,6 +7,9 @@
 
 import type { PaymentRoutingConfig } from "../lib/payment/router";
 
+// Granted once to every new account (see grantRegistrationCredits). There is no monthly free grant.
+const NEW_USER_CREDITS = 100;
+
 export const siteConfig = {
   // Basic info
   name: "SoloSaaS",
@@ -134,10 +137,10 @@ export const siteConfig = {
       name: "Free",
       monthlyPrice: 0,
       yearlyPrice: 0,
-      credits: 100,
+      credits: 0, // no subscription, so nothing recurring; see auth.newUserCredits
       popular: false,
       features: [
-        "100 AI credits/month",
+        `${NEW_USER_CREDITS} AI credits once at sign-up`,
         "Access to basic models",
         "Community support",
         "1 project",
@@ -245,7 +248,7 @@ export const siteConfig = {
   // Auth configuration
   auth: {
     enabledProviders: ["github", "google", "linuxdo", "wechat", "email"] as string[],
-    newUserCredits: 100, // credits given on registration
+    newUserCredits: NEW_USER_CREDITS, // credits given once on registration
   },
 
   // Referral program (see src/lib/growth/referrals.ts)

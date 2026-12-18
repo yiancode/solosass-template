@@ -7,6 +7,7 @@ import { addCredits } from "@/lib/ai/credits";
 import { recordAuditEvent } from "@/lib/audit";
 import { attributeSignup, rewardReferral } from "@/lib/growth/referrals";
 import { sendResetPasswordEmail, sendVerificationEmail, sendWelcomeEmail } from "@/mail";
+import { prepareAccountDeletion } from "./delete-account";
 
 function requiredEnv(name: string) {
   const value = process.env[name];
@@ -73,6 +74,23 @@ export const authOptions = {
     },
   },
   user: {
+    deleteUser: {
+      // Settings asks the user to type their email. Without a password, Better Auth also
+      // requires a session younger than `session.freshAge` (1 day by default).
+      enabled: true,
+      beforeDelete: async (user) => {
+        await prepareAccountDeletion(user.id);
+      },
+      afterDelete: async (user, request) => {
+        recordAuditEvent({
+          action: "auth.user_deleted",
+          actorId: user.id,
+          targetType: "user",
+          targetId: user.id,
+          headers: request?.headers,
+        });
+      },
+    },
     additionalFields: {
       role: {
         type: "string",

@@ -247,7 +247,7 @@ Run `pnpm db:push` against the production database before you start a new versio
 ```bash
 pnpm dev                    # Velite (watch) + Next.js with Turbopack
 pnpm lint                   # Biome
-pnpm exec tsc --noEmit      # type check
+pnpm typecheck              # Velite + type check
 pnpm test                   # unit tests
 pnpm db:generate            # create a Drizzle migration
 pnpm db:studio              # browse the database

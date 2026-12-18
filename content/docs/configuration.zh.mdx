@@ -78,7 +78,7 @@ plans: [
 - `monthlyPrice` 和 `yearlyPrice` 是以美元计的展示价格，实际扣款金额以网关中的价格或商品为准，请保持一致。
 - `credits` 每月发放一次：每次续费成功时发放，年付套餐由每日定时任务按月发放。
 - 各网关的 ID 把套餐映射到对应网关的商品。ID 为空表示该网关不能售卖这个套餐。Webhook 也用这些 ID 识别订阅所属的套餐。
-- `free` 套餐的 ID 全部为 `null`，只用于展示；免费用户就是没有订阅的用户。
+- `free` 套餐的 ID 全部为 `null`，`credits` 为 `0`，只用于展示；免费用户就是没有订阅的用户。他们的免费积分是注册时一次性发放的 `auth.newUserCredits`，定价页的 Free 套餐显示的也是这个数字，而不是每月额度。
 
 ## 积分包
 
@@ -136,11 +136,11 @@ ai: {
 ```typescript
 auth: {
   enabledProviders: ["github", "google", "linuxdo", "wechat", "email"],
-  newUserCredits: 100,
+  newUserCredits: NEW_USER_CREDITS, // 100
 },
 ```
 
-`enabledProviders` 控制显示哪些登录按钮，以及是否开启邮箱密码登录。只有同时设置了凭据，提供商才会注册到 Better Auth。微信相关路由不读取 `"wechat"`，见[身份认证](/zh/docs/authentication)。`newUserCredits` 在每个新账号注册时发放一次，永不过期。
+`enabledProviders` 控制显示哪些登录按钮，以及是否开启邮箱密码登录。只有同时设置了凭据，提供商才会注册到 Better Auth。微信相关路由不读取 `"wechat"`，见[身份认证](/zh/docs/authentication)。`newUserCredits` 在每个新账号注册时发放一次，永不过期。它的值来自文件顶部的 `NEW_USER_CREDITS`，Free 套餐的第一条功能文案也使用这个常量，因此文案不会与实际发放的数量不一致。
 
 ## 推荐奖励
 
@@ -193,7 +193,7 @@ referrals: {
 
 | 文件 | 说明 |
 | --- | --- |
-| `next.config.ts` | `output: "standalone"`；开启了 `typescript.ignoreBuildErrors` 和 `eslint.ignoreDuringBuilds`，请自行运行 `pnpm exec tsc --noEmit`；`images.remotePatterns` 允许 GitHub、Google 头像和 `*.r2.cloudflarestorage.com` |
+| `next.config.ts` | `output: "standalone"`；开启了 `typescript.ignoreBuildErrors` 和 `eslint.ignoreDuringBuilds`，请自行运行 `pnpm typecheck`；`images.remotePatterns` 允许 GitHub、Google 头像和 `*.r2.cloudflarestorage.com` |
 | `drizzle.config.ts` | Schema 为 `./src/db/schema/index.ts`，迁移输出到 `./drizzle`，缺少 `DATABASE_URL` 时直接报错 |
 | `velite.config.ts` | `docs` 和 `blog` 两个集合以及 MDX 插件，见[编写文档与博客](/zh/docs/content) |
 | `biome.json` | `pnpm lint` 使用的检查和格式化规则 |

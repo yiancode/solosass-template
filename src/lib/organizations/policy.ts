@@ -31,6 +31,34 @@ export function canRemoveMember(
   return isSelf || canChangeRole(actor, target, target);
 }
 
+export interface DeletingMembership {
+  organizationId: string;
+  role: OrganizationRole;
+  /** Members of the workspace, including the user being deleted */
+  memberCount: number;
+  ownerCount: number;
+}
+
+/**
+ * What deleting a user's account does to the workspaces they belong to. Workspaces nobody else
+ * uses are deleted with them. A workspace with other members must keep an owner, so being its
+ * last owner blocks the deletion until ownership has been handed over.
+ */
+export function planAccountDeletion(memberships: DeletingMembership[]): {
+  deleteWorkspaces: string[];
+  lastOwnerOf: string[];
+} {
+  const deleteWorkspaces: string[] = [];
+  const lastOwnerOf: string[] = [];
+  for (const membership of memberships) {
+    if (membership.memberCount <= 1) deleteWorkspaces.push(membership.organizationId);
+    else if (membership.role === "owner" && membership.ownerCount <= 1) {
+      lastOwnerOf.push(membership.organizationId);
+    }
+  }
+  return { deleteWorkspaces, lastOwnerOf };
+}
+
 /** URL-safe slug; the suffix keeps it unique without a lookup loop. */
 export function organizationSlug(name: string, suffix: string): string {
   const base = name

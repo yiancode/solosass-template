@@ -69,7 +69,7 @@ Every result is sent both as JSON text and as `structuredContent`.
 | --- | --- |
 | `solosaas://account` | Balance and workspaces of the authenticated user |
 | `solosaas://models` | Enabled models with estimated credits per message |
-| `solosaas://plans` | Subscription plans and credit packs from `site.config.ts` |
+| `solosaas://plans` | Subscription plans (`creditsPerMonth`), the one-time `signupCredits` and credit packs from `site.config.ts` |
 
 The `solosaas://` scheme is hard-coded in `src/lib/mcp/server.ts`. The server's name comes from `siteConfig.name`. Rename both when you rebrand.
 

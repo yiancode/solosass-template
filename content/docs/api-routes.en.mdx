@@ -14,7 +14,7 @@ All routes live under `src/app/api/`. Unless noted otherwise, requests and respo
 
 | Method and path | Auth | Purpose |
 | --- | --- | --- |
-| `GET`, `POST /api/auth/*` | Public | Better Auth: sign-up, sign-in, OAuth callbacks, sessions, password reset, admin plugin |
+| `GET`, `POST /api/auth/*` | Public | Better Auth: sign-up, sign-in, OAuth callbacks, sessions, password reset, account deletion, admin plugin |
 | `GET /api/wechat/qrcode` | Public | Start a WeChat login; returns `{ sceneId, qrcodeUrl, expiresAt }` |
 | `GET /api/wechat/sse?sceneId=...` | Public | Server-sent events until the login is confirmed, expired or timed out |
 | `GET /api/wechat/callback` | Public | WeChat OAuth redirect target |

@@ -174,6 +174,8 @@ export const mcpServer: McpServer<McpContext> = {
             yearlyPrice,
             creditsPerMonth: credits,
           })),
+          // Every new account gets these once; there is no recurring free grant
+          signupCredits: siteConfig.auth.newUserCredits,
           creditPacks: siteConfig.creditPacks.map(({ key, credits, price }) => ({
             key,
             credits,

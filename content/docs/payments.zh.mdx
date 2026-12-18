@@ -97,7 +97,7 @@ POST /api/payment/portal
 
 该路由查找用户在对应网关的客户 ID（`user.stripe_customer_id`、`creem_customer_id`、`polar_customer_id` 或 `dodo_customer_id`），返回网关自带账单门户的 `{ "url": "..." }`。客户 ID 由 Webhook 写入，所以从未完成过支付的用户会得到 `404 No billing account found`。`provider` 默认为 `"stripe"`，账单页会传入当前订阅所属的网关。
 
-客户在该门户中更换套餐、更新银行卡和取消订阅。`PaymentProvider.cancelSubscription()` 供你在自己的代码中调用，内置路由不会调用它。使用 Stripe 时，请在创建第一个门户会话前，先在 Stripe 后台保存客户门户配置。
+客户在该门户中更换套餐、更新银行卡和取消订阅。删除账号时会对仍会续费的订阅调用 `PaymentProvider.cancelSubscription()`（见[身份认证](/zh/docs/authentication#账号设置)），其他内置路由不会调用它。使用 Stripe 时，请在创建第一个门户会话前，先在 Stripe 后台保存客户门户配置。
 
 ## Webhook：校验、去重、重新拉取
 

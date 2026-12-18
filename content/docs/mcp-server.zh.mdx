@@ -69,7 +69,7 @@ curl -s https://yourdomain.com/api/mcp \
 | --- | --- |
 | `solosaas://account` | 当前用户的余额和工作区 |
 | `solosaas://models` | 已启用的模型及每条消息的预估积分 |
-| `solosaas://plans` | `site.config.ts` 中的订阅套餐和积分包 |
+| `solosaas://plans` | `site.config.ts` 中的订阅套餐（`creditsPerMonth`）、注册时一次性发放的 `signupCredits` 和积分包 |
 
 `solosaas://` 前缀写死在 `src/lib/mcp/server.ts` 中，服务器名称取自 `siteConfig.name`。更换品牌时请一并修改。
 

@@ -76,7 +76,7 @@ pnpm dev
 
 ## 5. 注册账号
 
-在 `/sign-up` 用邮箱和密码注册。未设置 `RESEND_API_KEY` 时没有验证步骤，注册后直接登录。每个新账号都会获得 `siteConfig.auth.newUserCredits`（100）积分。
+在 `/sign-up` 用邮箱和密码注册。未设置 `RESEND_API_KEY` 时没有验证步骤，注册后直接登录。每个新账号都会在注册时一次性获得 `siteConfig.auth.newUserCredits`（100）积分。
 
 `siteConfig.auth.enabledProviders` 中列出的 GitHub、Google、LinuxDo 都会显示登录按钮，但只有设置了对应的 Client ID 和 Secret 才能使用。详见[身份认证](/zh/docs/authentication)。
 
@@ -111,7 +111,7 @@ stripe listen --forward-to localhost:3000/api/webhooks/stripe
 | `pnpm start` | `next start` |
 | `pnpm lint` / `pnpm lint:fix` | Biome 检查，可选自动修复 |
 | `pnpm format` | Biome 格式化 |
-| `pnpm exec tsc --noEmit` | 类型检查。`next build` 会跳过类型错误（`ignoreBuildErrors`），请自行运行 |
+| `pnpm typecheck` | `velite && tsc --noEmit`：先生成 `.velite/`，再做类型检查。`next build` 会跳过类型错误（`ignoreBuildErrors`），请自行运行 |
 | `pnpm test` | 单元测试：`node --test --import tsx "src/**/*.test.ts"` |
 | `RUN_DB_INTEGRATION_TESTS=1 pnpm test:integration` | 针对 `.env.local` 中数据库的集成测试，切勿指向生产库 |
 | `pnpm db:push` / `db:generate` / `db:migrate` / `db:studio` | Drizzle Kit，读取 `.env.local` |

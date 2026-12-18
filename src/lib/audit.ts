@@ -7,6 +7,7 @@ import { getClientIp } from "@/lib/security/request";
 export type AuditAction =
   | "auth.user_created"
   | "auth.session_created"
+  | "auth.user_deleted"
   | "admin.user_updated"
   | "admin.credits_granted"
   | "admin.coupon_created"

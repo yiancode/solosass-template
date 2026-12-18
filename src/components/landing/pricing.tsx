@@ -137,7 +137,9 @@ export function Pricing() {
 
                 <CardContent className="space-y-4">
                   <p className="text-sm text-muted-foreground">
-                    {t("creditsPerMonth", { count: plan.credits })}
+                    {isFree
+                      ? t("signupCredits", { count: siteConfig.auth.newUserCredits })
+                      : t("creditsPerMonth", { count: plan.credits })}
                   </p>
 
                   <ul className="space-y-2">

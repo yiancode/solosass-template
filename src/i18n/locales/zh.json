@@ -174,7 +174,8 @@
     "mostPopular": "最受欢迎",
     "perMonth": "/月",
     "perYear": "/年",
-    "creditsPerMonth": "{count} 积分/月"
+    "creditsPerMonth": "{count} 积分/月",
+    "signupCredits": "注册时一次性赠送 {count} 积分"
   },
   "settings": {
     "title": "设置",
@@ -208,12 +209,15 @@
     "dangerZone": "危险区域",
     "dangerZoneDesc": "不可逆操作",
     "deleteAccount": "删除账号",
-    "deleteAccountDesc": "永久删除你的账号和所有数据，此操作不可撤销。",
+    "deleteAccountDesc": "永久删除你的账号和所有数据，包括剩余积分。正在续费的订阅会被取消，只有你一个成员的工作区会被删除。此操作不可撤销。",
     "deleteAccountConfirm": "输入你的邮箱确认删除：",
     "deleteAccountButton": "永久删除账号",
     "deleting": "删除中...",
     "deleteAccountFailed": "账号删除失败",
-    "deleteAccountSuccess": "账号已删除"
+    "deleteAccountSuccess": "账号已删除",
+    "deleteAccountReauth": "为了账号安全，请退出并重新登录后再试。",
+    "deleteAccountLastOwner": "你是某个工作区的唯一所有者，且该工作区还有其他成员。请先把其他成员设为所有者。",
+    "deleteAccountSubscriptionFailed": "无法取消你的订阅。请先在「账单」页面取消订阅，然后重试。"
   },
   "admin": {
     "title": "管理后台",
