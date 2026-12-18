@@ -33,7 +33,8 @@ export const authOptions = {
   },
   emailAndPassword: {
     enabled: siteConfig.auth.enabledProviders.includes("email"),
-    requireEmailVerification: true,
+    // Enforce email verification whenever Resend is configured; allow instant login in mail-free local/demo setups.
+    requireEmailVerification: Boolean(process.env.RESEND_API_KEY),
     async sendResetPassword({ user, url }) {
       await sendResetPasswordEmail(user.email, user.name, url);
     },
@@ -48,18 +49,22 @@ export const authOptions = {
     },
   },
   socialProviders: {
-    ...(siteConfig.auth.enabledProviders.includes("github") && {
-      github: {
-        clientId: requiredEnv("GITHUB_CLIENT_ID"),
-        clientSecret: requiredEnv("GITHUB_CLIENT_SECRET"),
-      },
-    }),
-    ...(siteConfig.auth.enabledProviders.includes("google") && {
-      google: {
-        clientId: requiredEnv("GOOGLE_CLIENT_ID"),
-        clientSecret: requiredEnv("GOOGLE_CLIENT_SECRET"),
-      },
-    }),
+    ...(siteConfig.auth.enabledProviders.includes("github") &&
+      process.env.GITHUB_CLIENT_ID &&
+      process.env.GITHUB_CLIENT_SECRET && {
+        github: {
+          clientId: process.env.GITHUB_CLIENT_ID,
+          clientSecret: process.env.GITHUB_CLIENT_SECRET,
+        },
+      }),
+    ...(siteConfig.auth.enabledProviders.includes("google") &&
+      process.env.GOOGLE_CLIENT_ID &&
+      process.env.GOOGLE_CLIENT_SECRET && {
+        google: {
+          clientId: process.env.GOOGLE_CLIENT_ID,
+          clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        },
+      }),
   },
   account: {
     accountLinking: {
@@ -167,14 +172,16 @@ export const authOptions = {
       bannedUserMessage:
         "Your account has been suspended. Contact support if you believe this is an error.",
     }),
-    ...(siteConfig.auth.enabledProviders.includes("linuxdo")
+    ...(siteConfig.auth.enabledProviders.includes("linuxdo") &&
+    process.env.LINUXDO_CLIENT_ID &&
+    process.env.LINUXDO_CLIENT_SECRET
       ? [
           genericOAuth({
             config: [
               {
                 providerId: "linuxdo",
-                clientId: requiredEnv("LINUXDO_CLIENT_ID"),
-                clientSecret: requiredEnv("LINUXDO_CLIENT_SECRET"),
+                clientId: process.env.LINUXDO_CLIENT_ID,
+                clientSecret: process.env.LINUXDO_CLIENT_SECRET,
                 authorizationUrl: "https://connect.linux.do/oauth2/authorize",
                 tokenUrl: "https://connect.linux.do/oauth2/token",
                 userInfoUrl: "https://connect.linux.do/api/user",
