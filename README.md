@@ -1,211 +1,283 @@
 <div align="center">
 
+**English** | [简体中文](./README.zh-CN.md)
+
+![SoloSaaS](docs/social-preview.png)
+
 # SoloSaaS
 
-**The 2026 Agent-Native, Multi-MoR, GEO-Ready Open-Source AI SaaS Starter Kit**
+**The agent-native AI SaaS starter kit for indie developers. 2026 edition.**
 
-Ship global AI SaaS products in days — built with Next.js 15, React 19, Better Auth, Drizzle ORM, unified multi-gateway payments (Stripe, Creem, Polar.sh, Dodo Payments), a built-in MCP Server, and first-class GEO/pSEO.
+Four payment gateways behind one interface, an MCP server your users' agents can call,<br/>
+token-metered credits and GEO built in. One MIT-licensed Next.js 15 codebase.
 
-<p>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/Next.js-15.5-black?logo=next.js" alt="Next.js 15.5" />
-  <img src="https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white" alt="React 19" />
-  <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.7" />
-  <img src="https://img.shields.io/badge/Better%20Auth-1.7-0F172A" alt="Better Auth" />
-  <img src="https://img.shields.io/badge/Drizzle%20ORM-PostgreSQL-C5F74F?logo=drizzle&logoColor=black" alt="Drizzle ORM" />
-</p>
+[![License: MIT](https://img.shields.io/badge/license-MIT-16a34a)](./LICENSE)
+[![Next.js 15](https://img.shields.io/badge/Next.js-15.5-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Better Auth](https://img.shields.io/badge/Better_Auth-1.7-1f2937)](https://www.better-auth.com)
+[![Drizzle ORM](https://img.shields.io/badge/Drizzle_ORM-0.45-C5F74F?logo=drizzle&logoColor=black)](https://orm.drizzle.team)
+[![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-6d28d9)](https://modelcontextprotocol.io)
 
-<p>
-  <a href="https://solo.ai80.vip"><strong>Live Demo</strong></a> ·
-  <a href="#5-minute-quick-start">Quick Start</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#built-in-mcp-server">MCP Server</a> ·
-  <a href="./README.zh-CN.md"><strong>简体中文</strong></a>
-</p>
+[**Live Demo**](https://solo.ai80.vip) · [Quickstart](#quickstart) · [Architecture](#architecture) · [MCP Server](#mcp-server) · [Deployment](#deployment)
 
 </div>
 
 ---
 
-## Why SoloSaaS (2026 Edition)?
+## Why SoloSaaS
 
-Most legacy SaaS boilerplates were designed for 2023–2024: single payment provider lock-in, hardcoded legacy chat models, flat request counters, and zero support for AI agents or Generative Engine Optimization (GEO). **SoloSaaS** is a clean-room MIT starter rebuilt for how indie developers ship global AI products at the end of 2026:
+Most SaaS boilerplates still assume one payment processor, a flat price per chat message and visitors who are always human. SoloSaaS is built for how AI products are sold at the end of 2026.
 
-- **Post–Lemon Squeezy Multi-Gateway & MoR Payments** — Unified checkout, portal, and webhook layer supporting **Stripe**, **Creem**, **Polar.sh**, and **Dodo Payments**. Route automatically by currency/region, let MoRs handle global VAT/sales tax, and converge webhooks safely via **Canonical Re-fetch** (re-querying authoritative provider state before atomic DB writes) + **FIFO expiring credit batches**.
-- **Agent-Native Built-in MCP Server (`/api/mcp`)** — Expose your SaaS capabilities directly to Claude Code, Cursor, and external AI agents over Streamable HTTP JSON-RPC 2.0 (supporting both `2026-07-28` and legacy `2025-11-25` specs), authenticated with user-managed Bearer API keys.
-- **2026 Multi-Provider AI Registry & Token Metering** — Pre-wired for OpenAI, Anthropic, Google, DeepSeek, Groq, OpenRouter, and custom OpenAI-compatible endpoints via Vercel AI SDK v4, with **token-weighted credit billing** instead of naive per-message counters.
-- **Built-in GEO & Programmatic SEO** — Native `/llms.txt`, `/llms-full.txt`, AI-crawler-aware `/robots.txt`, localized `/sitemap.xml`, JSON-LD structured data, Velite MDX blog/docs, and a `/use-cases/[slug]` Programmatic SEO engine.
-- **Multi-Tenant Growth & Production Hardening** — Workspaces/Organizations with RBAC & email invitations, Referral/Affiliate engine with FIFO reward credits, public Waitlist, Cloudflare Turnstile verification, distributed rate limiting (Upstash REST + PostgreSQL atomic bucket fallback), and audit logging.
-- **Deploy Anywhere (Zero Lock-In)** — Ships with a multi-stage `Dockerfile`, Cloudflare Workers (`wrangler.jsonc` + `open-next.config.ts`), VPS/PM2 (`ecosystem.config.js`), Vercel (`vercel.json`), and a `/api/health` readiness probe.
-
----
+- **Multi-MoR payments for the post-Lemon Squeezy era.** Stripe plus three merchants of record (Creem, Polar and Dodo Payments) sit behind one `PaymentProvider` interface. Which gateway a customer gets is configuration, not code: `siteConfig.payment` maps currencies and locales to gateways, with a default and a fallback order. Out of the box, CNY goes to Stripe for WeChat Pay and Alipay.
+- **Canonical Re-fetch webhooks.** A webhook is only a signal that something changed. Each delivery is signature-checked, deduplicated in `webhook_event`, and then the subscription is fetched again from the gateway's API before anything is written. Duplicate, delayed and out-of-order events all converge on the same row, and credit grants are keyed by payment so retries never pay out twice.
+- **Agent-native, with a built-in MCP server.** `POST /api/mcp` speaks Streamable HTTP: MCP `2026-07-28`, plus `2025-11-25`, `2025-06-18` and `2025-03-26` through the `initialize` handshake. Users create an API key in Settings and connect Claude Code, Cursor or any MCP client. Agents can read the balance, list models and workspaces, and run completions that are billed exactly like the web app.
+- **Token-weighted FIFO credits.** A request costs its real input and output tokens × the model's list price × your markup, converted at what one credit is worth. The worst case is held before the call and settled afterwards, with the unused part returned to the batches it came from. Batches are spent earliest-expiry first, so purchases, subscription grants and gifts expire predictably.
+- **GEO and pSEO, built in.** `/llms.txt` and `/llms-full.txt` are generated from your docs, use cases and pricing. `robots.txt` names the AI crawlers it welcomes (GPTBot, ClaudeBot, PerplexityBot and others). JSON-LD, a localized sitemap, an RSS feed and config-driven `/use-cases/[slug]` pages are included.
+- **Workspaces with RBAC.** Organizations with `owner`, `admin` and `member` roles, email invitations, and subscriptions bought on behalf of a workspace. All role rules live in one pure module, `lib/organizations/policy.ts`, shared by the API and the UI.
+- **Deploy anywhere.** A multi-stage Dockerfile with a health check, a VPS + PM2 setup, `vercel.json` with the cron jobs, and an OpenNext config for Cloudflare Workers.
 
 ## Architecture
 
 ```mermaid
-flowchart TB
-    subgraph Clients["Clients & External AI Agents"]
-        Browser["Web App (en / zh)<br/>Next.js 15 + React 19"]
-        Agent["AI Agents (Claude Code / Cursor)<br/>Streamable HTTP JSON-RPC 2.0"]
-        Crawler["Search & AI Crawlers<br/>/llms.txt · /sitemap.xml · JSON-LD"]
+flowchart LR
+    subgraph clients["Clients and agents"]
+        crawlers["Search and AI crawlers<br/>GPTBot · ClaudeBot"]
+        web["Web app<br/>English · 中文"]
+        agents["Claude Code · Cursor<br/>any MCP client"]
     end
 
-    subgraph Edge["Next.js App Router + Security Layer"]
-        MW["next-intl Routing · Turnstile · Distributed Rate Limit<br/>(Upstash REST + Postgres Bucket Fallback)"]
+    subgraph app["Next.js 15 App Router"]
+        intl["next-intl middleware<br/>locale routing"]
+        auth["Better Auth<br/>OAuth · WeChat QR<br/>email · admin"]
+        guards["Security<br/>API keys · Turnstile<br/>rate limits · audit log"]
     end
 
-    subgraph Domains["Core Bounded Domains"]
-        Auth["Auth & Multi-Tenant Orgs<br/>Better Auth · OAuth · WeChat QR<br/>Workspaces · RBAC · Audit Log"]
-        Billing["Unified Billing & MoR Router<br/>Stripe · Creem · Polar · Dodo<br/>Canonical Re-fetch · FIFO Credits"]
-        AI["AI Runtime & MCP Server (/api/mcp)<br/>Vercel AI SDK · Token Metering<br/>API Key Auth · Built-in Tools"]
-        Growth["Growth & GEO Engine<br/>Referrals · Waitlist · Coupons<br/>Velite MDX · /use-cases/[slug]"]
+    subgraph engines["Core engines"]
+        geo["GEO and pSEO<br/>llms.txt · sitemap<br/>JSON-LD · use cases"]
+        pay["Multi-MoR<br/>payment router<br/>Canonical Re-fetch"]
+        ai["Vercel AI SDK v4<br/>token-weighted<br/>FIFO credits"]
+        mcp["MCP server<br/>POST /api/mcp<br/>4 tools · 3 resources"]
     end
 
-    subgraph Infra["Data & External Services"]
-        PG[("PostgreSQL + Drizzle ORM<br/>26 Tables")]
-        R2[("Cloudflare R2<br/>Uploads & Avatars")]
-        Mail["Resend + React Email"]
-        PayGW["Stripe / Creem / Polar / Dodo"]
-        LLM["OpenAI / Anthropic / Google<br/>DeepSeek / Groq / OpenRouter"]
+    subgraph data["Data and services"]
+        mail["Resend<br/>email"]
+        gateways["Stripe · Creem<br/>Polar · Dodo"]
+        llms["OpenAI · Anthropic<br/>Google · DeepSeek<br/>Groq · OpenRouter"]
+        pg[("PostgreSQL<br/>Drizzle ORM<br/>26 tables")]
+        r2[("Cloudflare R2<br/>uploads")]
     end
 
-    Browser --> MW
-    Agent --> MW
-    Crawler --> MW
-
-    MW --> Auth
-    MW --> Billing
-    MW --> AI
-    MW --> Growth
-
-    Auth --> PG
-    Auth --> Mail
-    Billing --> PG
-    Billing <--> PayGW
-    AI --> PG
-    AI --> LLM
-    Growth --> PG
-    Growth --> R2
+    crawlers --> intl
+    web --> intl
+    web --> auth
+    agents -- "Bearer API key" --> guards
+    intl --> geo
+    auth --> pay
+    auth --> ai
+    guards --> mcp
+    pay --> mail
+    pay <-- "verify, re-fetch" --> gateways
+    pay --> pg
+    ai --> pg
+    ai --> llms
+    mcp --> pg
 ```
 
----
+Pages go through the next-intl middleware. API routes authenticate on their own: a Better Auth session, an API key for MCP, a signature for webhooks or `CRON_SECRET` for cron jobs. Business logic only talks to the engines in `src/lib`, never to a gateway or model provider directly. Uploads and avatars go to R2; Resend sends verification, receipts and invitations.
 
-## Module & Tech Stack Matrix
+## Features
 
-| Domain | Stack & Implementation | Key Paths |
+| Area | What you get | Code |
 |---|---|---|
-| **Framework & UI** | Next.js 15.5 (App Router, Turbopack), React 19, Tailwind CSS 4, shadcn/ui + Radix UI, Biome 2 | `src/app/`, `src/components/` |
-| **Database & ORM** | PostgreSQL + Drizzle ORM 0.45 (26 tables) | `src/db/schema/`, `drizzle.config.ts` |
-| **Authentication** | Better Auth 1.7 (Email/Password, GitHub, Google, LinuxDo OAuth, WeChat QR, Admin plugin) | `src/lib/auth/`, `src/app/api/auth/` |
-| **Multi-Tenant Orgs** | Workspaces, RBAC (`owner` / `admin` / `member`), email invitations | `src/lib/organizations/`, `src/app/api/organizations/` |
-| **Payments & MoR** | Stripe, Creem, Polar.sh, Dodo Payments, smart router, Canonical Re-fetch webhooks | `src/lib/payment/`, `src/app/api/webhooks/` |
-| **Credits & Coupons** | FIFO expiring credit batches, atomic deduction, coupon redemption, daily cron jobs | `src/lib/ai/credits.ts`, `src/app/api/cron/` |
-| **AI & MCP Server** | Vercel AI SDK v4, multi-provider model registry, token metering, Streamable HTTP MCP | `src/lib/ai/`, `src/lib/mcp/`, `src/app/api/mcp/` |
-| **Growth & Security** | Referrals/affiliates, Waitlist, Cloudflare Turnstile, distributed rate limit, audit logs | `src/lib/growth/`, `src/lib/security/`, `src/lib/rate-limit/` |
-| **GEO, SEO & Content** | `/llms.txt`, `/llms-full.txt`, `robots.ts`, `sitemap.ts`, pSEO `/use-cases/[slug]`, Velite MDX, `next-intl` | `src/config/pseo.config.ts`, `content/` |
-| **Storage, Mail & Analytics** | Cloudflare R2, Resend + React Email, PostHog, Plausible | `src/mail/`, `src/app/api/upload/` |
+| **Auth** | Better Auth with email and password (verification turns on once Resend is configured), GitHub, Google, LinuxDo and WeChat QR login, plus the admin plugin for roles and bans | `src/lib/auth/`, `src/app/api/wechat/` |
+| **Payments** | Monthly and yearly subscriptions, one-time credit packs, the gateway's customer portal, checkout on behalf of a workspace | `src/lib/payment/` |
+| **Credits** | FIFO batches with expiry, hold and settle for AI calls, redeem codes, daily cron jobs for renewals and expiry | `src/lib/ai/credits.ts`, `src/app/api/cron/` |
+| **AI** | Chat with saved history, image generation, a 14-model registry with per-model prices, token metering | `src/lib/ai/`, `src/app/api/ai/` |
+| **MCP server** | 4 tools and 3 resources over Streamable HTTP, authenticated with per-user API keys | `src/lib/mcp/`, `src/app/api/mcp/` |
+| **Workspaces** | Organizations, `owner` / `admin` / `member` roles, email invitations that expire after 7 days | `src/lib/organizations/` |
+| **Growth** | Referrals (100 credits to the referrer, 50 to the new user, 20% commission recorded), waitlist with Cloudflare Turnstile | `src/lib/growth/`, `src/app/api/waitlist/` |
+| **GEO, SEO and content** | `/llms.txt`, `/llms-full.txt`, `robots.txt`, `sitemap.xml`, `feed.xml`, JSON-LD, Velite MDX blog and docs, 3 example use-case pages | `src/config/pseo.config.ts`, `content/` |
+| **Admin** | Overview with revenue and AI usage, user management with per-user credit history, redeem codes, webhook logs | `src/app/[locale]/(admin)/` |
+| **Platform** | Rate limiting on Upstash Redis or Postgres, audit log, API keys, in-app notifications, `/api/health` | `src/lib/rate-limit.ts`, `src/lib/audit.ts` |
+| **Email and files** | Resend with 6 React Email templates, uploads and avatars on Cloudflare R2 | `src/mail/`, `src/lib/storage/` |
+| **UI and i18n** | Tailwind CSS 4, shadcn/ui, dark mode, English and Chinese through next-intl, PostHog and Plausible | `src/components/`, `src/i18n/` |
 
----
+## Payment providers
 
-## 5-Minute Quick Start
+Configure one gateway or all four. A gateway without credentials, or without a price for the item being bought, is skipped by the router.
 
-### Prerequisites
+| Gateway | Role | Credentials | Webhook endpoint | Signature | Events to send | Test mode |
+|---|---|---|---|---|---|---|
+| **Stripe** | Payment processor | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | `/api/webhooks/stripe` | `stripe-signature` (Stripe SDK) | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.*`, `invoice.paid` | `sk_test_` keys |
+| **Creem** | Merchant of record | `CREEM_API_KEY`, `CREEM_WEBHOOK_SECRET` | `/api/webhooks/creem` | `creem-signature` (HMAC-SHA256) | All | `creem_test_` keys |
+| **Polar** | Merchant of record | `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET` | `/api/webhooks/polar` | Standard Webhooks | `order.paid`, `subscription.*` | `POLAR_SERVER=sandbox` |
+| **Dodo Payments** | Merchant of record | `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY` | `/api/webhooks/dodo` | Standard Webhooks | `payment.succeeded`, `subscription.*` | `DODO_PAYMENTS_ENVIRONMENT=test_mode` |
 
-- **Node.js 22+** and **pnpm 10+**
-- **PostgreSQL 15+** (local, Docker, Neon, Supabase, or Railway)
+Each gateway also needs product or price IDs for the Pro plan (monthly and yearly) and the three credit packs, for example `STRIPE_PRO_MONTHLY_PRICE_ID` or `POLAR_CREDITS_500_PRODUCT_ID`. See [`.env.example`](./.env.example).
 
-### 1. Clone & Install
+**How a gateway is chosen** (`src/lib/payment/router.ts`): a gateway the customer explicitly asks for is used or refused, never silently swapped. Otherwise the first available one wins, in this order: by currency, by locale, the default, then the fallback order. The shipped config:
+
+```ts
+payment: {
+  defaultProvider: "stripe",
+  byCurrency: { cny: "stripe" }, // WeChat Pay and Alipay
+  byLocale: {},
+  fallbackOrder: ["polar", "dodo", "creem", "stripe"], // merchants of record first
+},
+```
+
+To add a gateway, implement the `PaymentProvider` interface in `src/lib/payment/types.ts`. Never trust the subscription state inside a webhook: call `syncSubscription`, which re-fetches it.
+
+## Quickstart
+
+You need Node.js 22, pnpm 10 and a PostgreSQL database (local, Docker, Neon, Supabase, …).
 
 ```bash
 git clone https://github.com/yiancode/solosass-template.git
 cd solosass-template
 pnpm install
-```
-
-### 2. Configure Environment
-
-```bash
 cp .env.example .env.local
 ```
 
-Minimum required variables to run locally:
+Edit `.env.local`. Four values are enough to run locally:
 
 ```env
-NEXT_PUBLIC_APP_URL="http://localhost:3000"
-DATABASE_URL="postgresql://user:password@localhost:5432/solosass"
-BETTER_AUTH_SECRET="replace-with-32-plus-char-random-secret"
-CRON_SECRET="replace-with-random-cron-secret"
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+DATABASE_URL=postgresql://user:password@localhost:5432/solosass
+BETTER_AUTH_SECRET=   # openssl rand -base64 32
+CRON_SECRET=          # any random string
 ```
 
-> **Zero-friction setup:** Unconfigured OAuth providers and payment gateways are skipped automatically. When `RESEND_API_KEY` is omitted, email/password sign-ups work immediately without blocking on email verification (verification turns on automatically once `RESEND_API_KEY` is set).
+> [!IMPORTANT]
+> `.env.example` contains placeholders such as `RESEND_API_KEY=re_...` and `STRIPE_SECRET_KEY=sk_test_...`. Any non-empty value counts as configured, so clear the ones for services you have not set up yet. Without `RESEND_API_KEY`, email sign-up works without a verification step.
 
-### 3. Push Database Schema & Start
+Create the tables and start the dev server:
 
 ```bash
 pnpm db:push
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) — your SaaS is live!
+Open <http://localhost:3000> and sign up. To open the admin dashboard, give your account the admin role:
 
----
+```sql
+UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
+```
 
-## Built-in MCP Server
+Add an AI key (for example `OPENAI_API_KEY`) to use chat, and keep `siteConfig.ai.enabledModels` limited to models whose provider key you have set. Product copy, plans, credit packs, routing and AI pricing all live in [`src/config/site.config.ts`](./src/config/site.config.ts).
 
-Generate an API key in **Settings → API Keys** (`/settings/api-keys`), then connect any MCP client (Claude Code, Cursor, etc.) directly to your SaaS:
+## MCP Server
+
+Every user can connect their own AI agent to their account. Create a key at **Settings → API Keys** (`/settings/api-keys`). Keys look like `sk-` followed by 64 hex characters. The database keeps only a SHA-256 hash and a short prefix for display.
+
+Connect Claude Code:
 
 ```bash
 claude mcp add --transport http solosaas https://your-domain.com/api/mcp \
-  --header "Authorization: Bearer sk-..."
+  --header "Authorization: Bearer sk-your-api-key"
 ```
 
-Built-in MCP tools (defined with Zod schemas in `src/lib/mcp/server.ts`):
-- `get_account_credits` — Check the authenticated user's real-time credit balance
-- `list_ai_models` — List enabled AI models and estimated credit costs
-- `generate_completion` — Run metered AI completions charged directly against FIFO credits
+For a local dev server, use `http://localhost:3000/api/mcp`. Any MCP client that supports Streamable HTTP and a custom `Authorization` header works the same way.
 
----
+| Tools | |
+|---|---|
+| `get_account_credits` | Current credit balance |
+| `list_ai_models` | Enabled models with estimated credits per message |
+| `generate_completion` | Run a prompt on a model; billed by tokens, limited to 20 calls per minute |
+| `list_organizations` | Workspaces the user belongs to, with their role |
 
-## Multi-Gateway Payments & Webhooks
+| Resources | |
+|---|---|
+| `solosaas://account` | Balance and workspaces |
+| `solosaas://models` | Models and prices in credits |
+| `solosaas://plans` | Subscription plans and credit packs |
 
-Configure one or more gateways in `.env.local` and tune routing rules in `src/config/site.config.ts`:
+The endpoint is stateless and answers with plain JSON, so it also runs on serverless hosts. Requests with a foreign `Origin` header are refused (DNS rebinding protection) and bodies are capped at 1 MB. To check a key from the command line:
 
-| Gateway | Type | Webhook Endpoint | Events to Subscribe |
-|---|---|---|---|
-| **Stripe** | Direct Processor | `/api/webhooks/stripe` | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.*`, `invoice.paid` |
-| **Creem** | Merchant of Record | `/api/webhooks/creem` | All checkout & subscription events |
-| **Polar.sh** | Open-Source MoR | `/api/webhooks/polar` | `order.paid`, `subscription.*` |
-| **Dodo Payments** | Merchant of Record | `/api/webhooks/dodo` | `payment.succeeded`, `subscription.*` |
+```bash
+curl -s https://your-domain.com/api/mcp \
+  -H "Authorization: Bearer $SOLOSAAS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
 
----
+Add your own tools in `src/lib/mcp/server.ts`: each one is a Zod schema plus a handler.
+
+## Environment variables
+
+The full list with comments is in [`.env.example`](./.env.example).
+
+| Group | Variables | Needed |
+|---|---|---|
+| App | `NEXT_PUBLIC_APP_URL` | Always. Baked in at build time |
+| Database | `DATABASE_URL` | Always |
+| Auth | `BETTER_AUTH_SECRET` | Always. In production the app throws without it |
+| Cron | `CRON_SECRET` | For the daily credit jobs. Without it they reject every request |
+| OAuth | `GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `LINUXDO_CLIENT_ID/SECRET` | For each provider in `siteConfig.auth.enabledProviders` |
+| WeChat | `WECHAT_APP_ID`, `WECHAT_APP_SECRET` | For WeChat QR login |
+| Payments | `STRIPE_*`, `CREEM_*`, `POLAR_*`, `DODO_*` | At least one gateway to sell anything |
+| AI | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_AI_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `TOGETHER_AI_API_KEY` | Keys for the models you enable |
+| Email | `RESEND_API_KEY`, `RESEND_FROM` | For verification, password reset, receipts and invitations |
+| Storage | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | For uploads and avatars |
+| Abuse protection | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional. Rate limits fall back to Postgres |
+| Analytics | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | Optional |
 
 ## Deployment
 
-SoloSaaS is architected to deploy cleanly across four targets:
+`next.config.ts` builds a standalone server, so the same build runs on every target below.
 
-1. **Docker / Self-Hosted**: `docker build -t solosaas . && docker run -p 3000:3000 --env-file .env.local solosaas`
-2. **Cloudflare Workers**: Pre-configured with `wrangler.jsonc` and `open-next.config.ts`
-3. **VPS / PM2**: Build standalone output (`pnpm build`) and run via `ecosystem.config.js`
-4. **Vercel**: Import repository directly; `vercel.json` configures daily credit cron jobs automatically
+| Target | Files | Commands | Notes |
+|---|---|---|---|
+| **Vercel** | `vercel.json` | Import the repo, set the env vars, deploy | Cron jobs are registered for you (00:00 and 01:00 UTC) |
+| **Docker** | `Dockerfile` | `docker build --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com -t solosass .`<br/>`docker run -p 3000:3000 --env-file .env.production solosass` | Node 22 Alpine, runs as a non-root user, `HEALTHCHECK` on `/api/health`. Pass `NEXT_PUBLIC_*` as build args, secrets at runtime |
+| **VPS + PM2** | `ecosystem.config.js`, `deploy.sh` | `pnpm build`, copy `.next/standalone`, `.next/static` and `public` to the server, then `pm2 start ecosystem.config.js` | Both files point at the demo server. Change `cwd`, the log paths and the SSH target first |
+| **Cloudflare Workers** | `wrangler.jsonc`, `open-next.config.ts` | `pnpm add -D @opennextjs/cloudflare wrangler`<br/>`pnpm exec opennextjs-cloudflare build`<br/>`pnpm exec opennextjs-cloudflare deploy` | Set secrets with `wrangler secret put`. Use Hyperdrive with caching off. Not yet tested in production |
 
-> **Non-Vercel Cron Jobs:** Schedule daily authenticated requests to `/api/cron/subscription-credits` and `/api/cron/expire-credits` with header `Authorization: Bearer $CRON_SECRET`. Health check is available at `GET /api/health`.
-
----
-
-## Testing & Verification
+Off Vercel, call the two cron routes once a day from any scheduler:
 
 ```bash
-pnpm lint                       # Biome lint & format check
-pnpm exec tsc --noEmit          # TypeScript strict check
-pnpm test                       # Unit test suite (payments, credits, MCP, metering, guards)
-RUN_DB_INTEGRATION_TESTS=1 pnpm test:integration  # Real Postgres integration tests (non-prod DB!)
+curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/subscription-credits
+curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/expire-credits
 ```
 
----
+Run `pnpm db:push` against the production database before you start a new version. `GET /api/health` returns `200` when the app can reach the database and `503` when it cannot. More detail: [`content/docs/deployment.en.mdx`](./content/docs/deployment.en.mdx).
 
-## Contributing & License
+## Development
 
-Contributions, issues, and feature requests are welcome! Feel free to open a PR or start a GitHub Discussion.
+```bash
+pnpm dev                    # Velite (watch) + Next.js with Turbopack
+pnpm lint                   # Biome
+pnpm exec tsc --noEmit      # type check
+pnpm test                   # unit tests
+pnpm db:generate            # create a Drizzle migration
+pnpm db:studio              # browse the database
+pnpm email                  # preview email templates on port 3333
 
-This project is clean-room built and released under the **[MIT License](./LICENSE)**.
+# Integration tests need a real database. Never point them at production.
+RUN_DB_INTEGRATION_TESTS=1 pnpm test:integration
+```
 
+```text
+src/
+├── app/[locale]/        pages: (marketing), (auth), (dashboard), (admin)
+├── app/api/             route handlers: payment, webhooks, ai, mcp, cron, …
+├── config/              site.config.ts (product), pseo.config.ts (use-case pages)
+├── db/schema/           Drizzle schema, 26 tables
+├── lib/payment/         gateways, router, webhook handler, subscription sync
+├── lib/ai/              model registry, providers, metering, credits
+├── lib/mcp/             MCP protocol, HTTP transport, tools and resources
+├── lib/organizations/   workspaces and role policy
+└── i18n/locales/        en.json, zh.json
+```
+
+**Known limitations:** sign-ups through WeChat QR are not attributed to referrals; referral commissions are recorded but not paid out automatically; the Cloudflare Workers target has not been verified in a real deployment yet.
+
+## License
+
+[MIT](./LICENSE) © 2026 yiancode. Use it for commercial products, fork it, ship it.
+
+<div align="center">
+
+[Back to top](#solosaas) · [简体中文](./README.zh-CN.md)
+
+</div>

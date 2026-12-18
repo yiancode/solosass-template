@@ -1,0 +1,412 @@
+<!doctype html>
+<!--
+  SoloSaaS social preview (1280 x 640). Editable source for docs/social-preview.png.
+
+  Render (from the repo root):
+    ~/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell \
+      --headless --no-sandbox --disable-gpu --hide-scrollbars --window-size=1280,640 \
+      --screenshot=docs/social-preview.png "file://$PWD/docs/social-preview.html"
+
+  Fonts are local only (Noto Sans CJK SC, DejaVu Sans Mono), so the render is reproducible offline.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>SoloSaaS social preview</title>
+    <style>
+      :root {
+        --bg: #05070d;
+        --ink: #f5f7fb;
+        --muted: #9aa3b5;
+        --faint: #5d6678;
+        --line: rgba(255, 255, 255, 0.1);
+        --violet: #a78bfa;
+        --cyan: #67e8f9;
+        --emerald: #34d399;
+        --amber: #fcd34d;
+        --rose: #fb7185;
+        --sans: "Noto Sans CJK SC", "Noto Sans", "DejaVu Sans", sans-serif;
+        --mono: "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 1280px;
+        height: 640px;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .canvas {
+        position: relative;
+        width: 1280px;
+        height: 640px;
+        overflow: hidden;
+        background:
+          radial-gradient(720px 520px at 8% -10%, rgba(124, 58, 237, 0.34), transparent 70%),
+          radial-gradient(640px 520px at 100% 108%, rgba(6, 182, 212, 0.22), transparent 70%),
+          radial-gradient(520px 360px at 78% 30%, rgba(139, 92, 246, 0.16), transparent 70%),
+          var(--bg);
+      }
+
+      /* Fine grid that fades out towards the edges */
+      .grid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+        background-size: 40px 40px;
+        background-position: -1px -1px;
+        -webkit-mask-image: radial-gradient(900px 520px at 50% 40%, #000 30%, transparent 80%);
+        mask-image: radial-gradient(900px 520px at 50% 40%, #000 30%, transparent 80%);
+      }
+
+      /* Hairline frame inside the safe area */
+      .frame {
+        position: absolute;
+        inset: 24px;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 28px;
+      }
+
+      .content {
+        position: absolute;
+        inset: 60px 72px 56px;
+        display: grid;
+        grid-template-columns: 600px 1fr;
+        grid-template-rows: 1fr auto auto;
+        column-gap: 56px;
+      }
+
+      /* ---------- Left column ---------- */
+      .left {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+      }
+
+      .eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        height: 40px;
+      }
+
+      .mark {
+        width: 40px;
+        height: 40px;
+        flex: none;
+      }
+
+      .eyebrow-text {
+        font-size: 15px;
+        line-height: 1;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .title {
+        margin-top: 26px;
+        font-size: 116px;
+        line-height: 1;
+        font-weight: 700;
+        letter-spacing: -0.035em;
+        background: linear-gradient(100deg, #ffffff 0%, #ffffff 42%, #c4b5fd 78%, #8be9fd 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        padding-bottom: 6px;
+      }
+
+      .subtitle {
+        margin-top: 18px;
+        font-size: 33px;
+        line-height: 1.28;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--ink);
+      }
+
+      .subtitle .edition {
+        display: block;
+        font-weight: 400;
+        color: var(--violet);
+      }
+
+      .stack {
+        margin-top: 22px;
+        font-size: 17px;
+        line-height: 1.4;
+        color: var(--muted);
+        letter-spacing: 0.01em;
+      }
+
+      .stack b {
+        color: #c9d1e0;
+        font-weight: 400;
+      }
+
+      .stack .sep {
+        color: var(--faint);
+        padding: 0 8px;
+      }
+
+      /* The CJK font draws U+00B7 as a wide bullet; DejaVu keeps it tight */
+      .stack .dot-sep {
+        font-family: "DejaVu Sans", sans-serif;
+        color: var(--faint);
+        padding: 0 6px;
+      }
+
+      /* ---------- Right column: terminal card ---------- */
+      .right {
+        display: flex;
+        align-items: flex-start;
+        justify-content: flex-end;
+      }
+
+      .terminal {
+        position: relative;
+        width: 480px;
+        border-radius: 18px;
+        background: linear-gradient(180deg, rgba(17, 22, 36, 0.94), rgba(10, 13, 22, 0.94));
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        box-shadow:
+          0 0 0 1px rgba(139, 92, 246, 0.14),
+          0 30px 70px rgba(0, 0, 0, 0.55),
+          0 0 90px rgba(124, 58, 237, 0.18);
+        overflow: hidden;
+      }
+
+      .terminal::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(167, 139, 250, 0.9), rgba(103, 232, 249, 0.9), transparent);
+      }
+
+      .bar {
+        position: relative;
+        display: flex;
+        align-items: center;
+        height: 42px;
+        padding: 0 18px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        background: rgba(255, 255, 255, 0.02);
+      }
+
+      .dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        margin-right: 8px;
+      }
+
+      .bar-title {
+        position: absolute;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        color: var(--faint);
+      }
+
+      .code {
+        padding: 18px 22px 20px;
+        font-family: var(--mono);
+        font-size: 14px;
+        line-height: 23px;
+        color: #d7dce6;
+        white-space: pre;
+      }
+
+      .c-prompt { color: var(--emerald); }
+      .c-flag { color: #93c5fd; }
+      .c-url { color: var(--cyan); }
+      .c-str { color: var(--amber); }
+      .c-key { color: var(--violet); }
+      .c-dim { color: var(--faint); }
+
+      /* ---------- Pillars ---------- */
+      .pillars {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        margin-top: 30px;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        height: 46px;
+        padding: 0 20px 0 16px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        background: rgba(255, 255, 255, 0.045);
+        font-size: 20px;
+        line-height: 1;
+        font-weight: 700;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      .pill i {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        flex: none;
+      }
+
+      .mid {
+        margin: 0 14px;
+        font-size: 22px;
+        line-height: 1;
+        color: var(--faint);
+      }
+
+      /* ---------- Footer ---------- */
+      .footer {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 26px;
+        padding-top: 22px;
+        border-top: 1px solid var(--line);
+      }
+
+      .link {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        line-height: 1;
+        white-space: nowrap;
+      }
+
+      .link svg {
+        flex: none;
+      }
+
+      .link.site {
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .link.repo {
+        font-size: 20px;
+        color: #c9d1e0;
+      }
+
+      .link.repo .owner {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="canvas">
+      <div class="grid"></div>
+      <div class="frame"></div>
+
+      <div class="content">
+        <div class="left">
+          <div class="eyebrow">
+            <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+              <defs>
+                <linearGradient id="mark-bg" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#8b5cf6" />
+                  <stop offset="1" stop-color="#06b6d4" />
+                </linearGradient>
+              </defs>
+              <rect width="40" height="40" rx="11" fill="url(#mark-bg)" />
+              <!-- Three credit batches, spent first-in first-out -->
+              <rect x="9" y="10.5" width="22" height="4.6" rx="2.3" fill="#fff" fill-opacity="0.45" />
+              <rect x="9" y="17.7" width="17" height="4.6" rx="2.3" fill="#fff" fill-opacity="0.75" />
+              <rect x="9" y="24.9" width="12" height="4.6" rx="2.3" fill="#fff" />
+              <circle cx="29" cy="27.2" r="3.2" fill="#fff" />
+            </svg>
+            <span class="eyebrow-text">Open-source Next.js 15 starter</span>
+          </div>
+
+          <h1 class="title">SoloSaaS</h1>
+
+          <p class="subtitle">
+            Agent-Native AI SaaS Starter Kit
+            <span class="edition">(2026 Edition)</span>
+          </p>
+
+          <p class="stack">
+            <b>Better Auth</b><span class="sep">/</span><b>Drizzle</b><span class="sep">/</span><b>Vercel AI SDK</b><span class="sep">/</span><b>Stripe<span class="dot-sep">·</span>Creem<span class="dot-sep">·</span>Polar<span class="dot-sep">·</span>Dodo</b>
+          </p>
+        </div>
+
+        <div class="right">
+          <div class="terminal">
+            <div class="bar">
+              <span class="dot" style="background: #ff5f57"></span>
+              <span class="dot" style="background: #febc2e"></span>
+              <span class="dot" style="background: #28c840"></span>
+              <span class="bar-title">agent ~ claude code</span>
+            </div>
+<div class="code"><span class="c-prompt">$</span> claude mcp add <span class="c-flag">--transport</span> http solosaas \
+    <span class="c-url">https://solo.ai80.vip/api/mcp</span> \
+    <span class="c-flag">--header</span> <span class="c-str">"Authorization: Bearer sk-…"</span>
+
+<span class="c-dim"># streamable http · 4 tools · 3 resources</span>
+
+<span class="c-key">tools</span>      get_account_credits
+           list_ai_models
+           generate_completion
+           list_organizations
+<span class="c-key">resources</span>  <span class="c-dim">solosaas://</span>account · models · plans</div>
+          </div>
+        </div>
+
+        <div class="pillars">
+          <span class="pill"><i style="background: var(--violet)"></i>Multi-MoR</span>
+          <span class="mid">·</span>
+          <span class="pill"><i style="background: var(--cyan)"></i>MCP Server</span>
+          <span class="mid">·</span>
+          <span class="pill"><i style="background: var(--emerald)"></i>FIFO Credits</span>
+          <span class="mid">·</span>
+          <span class="pill"><i style="background: var(--amber)"></i>GEO</span>
+          <span class="mid">·</span>
+          <span class="pill"><i style="background: var(--rose)"></i>MIT</span>
+        </div>
+
+        <div class="footer">
+          <span class="link site">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#67e8f9" stroke-width="1.8" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="M2.5 12h19M12 2.5c2.6 2.7 3.9 5.9 3.9 9.5s-1.3 6.8-3.9 9.5M12 2.5C9.4 5.2 8.1 8.4 8.1 12s1.3 6.8 3.9 9.5" />
+            </svg>
+            solo.ai80.vip
+          </span>
+          <span class="link repo">
+            <svg width="22" height="22" viewBox="0 0 16 16" fill="#c9d1e0" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+            </svg>
+            <span><span class="owner">github.com/</span>yiancode/solosass-template</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
