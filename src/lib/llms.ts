@@ -1,5 +1,6 @@
 import { getPublishedUseCases } from "@/config/pseo.config";
 import { siteConfig } from "@/config/site.config";
+import en from "@/i18n/locales/en.json";
 import { routing } from "@/i18n/routing";
 import { getPostsByLocale } from "./blog";
 import { getDocsByLocale } from "./docs";
@@ -28,7 +29,7 @@ const header = () => [`# ${siteConfig.name}`, "", `> ${siteConfig.description}`,
 export function buildLlmsTxt(): string {
   return [
     ...header(),
-    siteConfig.landing.hero.subheadline,
+    en.landing.heroSubtitle,
     "",
     "## Docs",
     "",
@@ -69,7 +70,10 @@ export function buildLlmsFullTxt(): string {
     ...header(),
     "## Features",
     "",
-    ...siteConfig.landing.features.map((item) => `- ${item.title}: ${item.description}`),
+    ...siteConfig.landing.features.map(({ key }) => {
+      const item = en.landing.features[key];
+      return `- ${item.title}: ${item.description}`;
+    }),
     "",
     "## Pricing",
     "",
@@ -77,7 +81,10 @@ export function buildLlmsFullTxt(): string {
     "",
     "## FAQ",
     "",
-    ...siteConfig.landing.faq.flatMap((item) => [`### ${item.question}`, "", item.answer, ""]),
+    ...siteConfig.landing.faq.flatMap((key) => {
+      const item = en.landing.faq[key];
+      return [`### ${item.question}`, "", item.answer, ""];
+    }),
     ...getDocsByLocale(locale).map((doc) => page(doc.title, `/docs/${doc.slugAsParams}`, doc.raw)),
     ...getPublishedUseCases().map((useCase) => {
       const content = useCase.content[locale];

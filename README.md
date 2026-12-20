@@ -2,7 +2,7 @@
 
 **English** | [简体中文](./README.zh-CN.md)
 
-![SoloSaaS](docs/social-preview.png)
+[![SoloSaaS — Open-source AI SaaS starter for Next.js](docs/social-preview.png)](https://solo.ai80.vip)
 
 # SoloSaaS
 
@@ -20,11 +20,11 @@ token-metered credits and GEO built in. One MIT-licensed Next.js 15 codebase.
 
 [**Live Demo**](https://solo.ai80.vip) · [Quickstart](#quickstart) · [Architecture](#architecture) · [MCP Server](#mcp-server) · [Deployment](#deployment)
 
-<a href="./docs/demo/solosaas-demo-1080p.mp4">
+<a href="./public/landing/solosaas-demo-1080p.mp4">
   <img src="./docs/demo/solosaas-demo.gif" alt="SoloSaaS product demo" width="960" />
 </a>
 
-[Watch full 1080p Demo (48s)](./docs/demo/solosaas-demo-1080p.mp4)
+[Watch full 1080p Demo (48s)](./public/landing/solosaas-demo-1080p.mp4)
 
 </div>
 

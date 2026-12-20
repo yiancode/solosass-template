@@ -1,31 +1,45 @@
 "use client";
 
-import { Check } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { ArrowRight, Check } from "lucide-react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { siteConfig } from "@/config/site.config";
+import { useRouter } from "@/i18n/navigation";
 import { useSession } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
+
+const maxSavings = Math.max(
+  0,
+  ...siteConfig.plans.map(({ monthlyPrice, yearlyPrice }) => {
+    if (!monthlyPrice || !yearlyPrice) return 0;
+    return Math.round((1 - yearlyPrice / (monthlyPrice * 12)) * 100);
+  })
+);
 
 export function Pricing() {
   const t = useTranslations("pricing");
   const tCommon = useTranslations("common");
   const locale = useLocale();
-  const { data: session } = useSession();
+  const format = useFormatter();
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
 
+  const price = (amount: number) =>
+    format.number(amount, {
+      style: "currency",
+      currency: "USD",
+      currencyDisplay: "narrowSymbol",
+      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+      maximumFractionDigits: 2,
+    });
+
   const handleCheckout = async (planKey: string, isFree: boolean) => {
-    if (isFree) {
-      window.location.href = session ? "/dashboard" : "/sign-up";
-      return;
-    }
-    if (!session) {
-      window.location.href = "/sign-up";
+    if (!session || isFree) {
+      router.push(session ? "/dashboard" : "/sign-up");
       return;
     }
     setLoadingPlan(planKey);
@@ -37,6 +51,7 @@ export function Pricing() {
       });
       if (!res.ok) throw new Error("Checkout failed");
       const { url } = await res.json();
+      if (!url || typeof url !== "string") throw new Error("Missing checkout URL");
       window.location.href = url;
     } catch {
       toast.error(tCommon("error"));
@@ -45,122 +60,114 @@ export function Pricing() {
     }
   };
 
-  // Calculate yearly savings percentage
-  const getSavingsPercent = (plan: (typeof siteConfig.plans)[number]) => {
-    if (!plan.yearlyPrice || !plan.monthlyPrice) return 0;
-    const annualMonthly = plan.monthlyPrice * 12;
-    return Math.round(((annualMonthly - plan.yearlyPrice) / annualMonthly) * 100);
-  };
-
   return (
-    <section id="pricing" className="py-20">
-      <div className="container mx-auto max-w-5xl px-4">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">{t("title")}</h2>
-          <p className="mt-4 text-lg text-muted-foreground">{t("subtitle")}</p>
-
-          {/* Interval toggle */}
-          <div className="mt-6 inline-flex items-center rounded-full border p-1">
-            <button
-              type="button"
-              onClick={() => setInterval("monthly")}
-              className={cn(
-                "rounded-full px-4 py-1.5 text-sm transition-colors",
-                interval === "monthly"
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {t("monthly")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setInterval("yearly")}
-              className={cn(
-                "rounded-full px-4 py-1.5 text-sm transition-colors",
-                interval === "yearly"
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {t("yearly")}
-              {siteConfig.plans.some((p) => getSavingsPercent(p) > 0) && (
-                <span className="ml-1.5 text-xs text-green-600 font-medium">
-                  {t("savePercent", {
-                    percent: String(Math.max(...siteConfig.plans.map((p) => getSavingsPercent(p)))),
-                  })}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:gap-12">
-          {siteConfig.plans.map((plan) => {
-            const isFree = plan.monthlyPrice === 0;
-            const displayPrice =
-              interval === "monthly" ? plan.monthlyPrice : Math.floor(plan.yearlyPrice / 12);
-            const savings = getSavingsPercent(plan);
-            const isLoading = loadingPlan === plan.key;
-
-            return (
-              <Card
-                key={plan.key}
+    <section
+      id="pricing"
+      aria-labelledby="pricing-title"
+      className="scroll-mt-20 border-y border-slate-200/80 bg-slate-50/60 py-16 text-slate-950 sm:py-24 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-50"
+    >
+      <div className="mx-auto max-w-4xl px-5 sm:px-8">
+        <div className="mb-10 text-center">
+          <h2 id="pricing-title" className="text-3xl font-semibold tracking-tight md:text-4xl">
+            {t("title")}
+          </h2>
+          <p className="mx-auto mt-4 max-w-lg text-pretty leading-relaxed text-slate-600 dark:text-slate-400">
+            {t("subtitle")}
+          </p>
+          <fieldset className="mt-7 inline-flex rounded-full bg-slate-200/70 p-1 text-sm font-medium dark:bg-white/10">
+            <legend className="sr-only">{t("billingCycle")}</legend>
+            {(["monthly", "yearly"] as const).map((cycle) => (
+              <button
+                key={cycle}
+                type="button"
+                aria-pressed={interval === cycle}
+                disabled={!!loadingPlan}
+                onClick={() => setInterval(cycle)}
                 className={cn(
-                  "relative",
-                  plan.popular && "border-primary shadow-lg shadow-primary/10"
+                  "flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500",
+                  interval === cycle
+                    ? "bg-white shadow-sm dark:bg-slate-700"
+                    : "text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white"
                 )}
               >
-                {plan.popular && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <Badge>{t("mostPopular")}</Badge>
-                  </div>
+                {t(cycle)}
+                {cycle === "yearly" && maxSavings > 0 && (
+                  <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+                    {t("savePercent", { percent: maxSavings })}
+                  </span>
                 )}
+              </button>
+            ))}
+          </fieldset>
+        </div>
 
-                <CardHeader>
-                  <CardTitle>{plan.name}</CardTitle>
-                  <CardDescription>
-                    <span className="text-3xl font-bold text-foreground">${displayPrice}</span>
-                    <span className="text-muted-foreground">{t("perMonth")}</span>
-                    {interval === "yearly" && plan.yearlyPrice > 0 && (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        (${plan.yearlyPrice}/year)
-                      </span>
-                    )}
-                    {interval === "yearly" && savings > 0 && !isFree && (
-                      <span className="ml-2 inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                        {t("savePercent", { percent: String(savings) })}
-                      </span>
-                    )}
-                  </CardDescription>
-                </CardHeader>
+        <div className="grid gap-5 md:grid-cols-2">
+          {siteConfig.plans.map((plan) => {
+            const isFree = plan.monthlyPrice === 0;
+            const yearly = interval === "yearly" && !isFree;
+            const monthlyPrice = yearly ? plan.yearlyPrice / 12 : plan.monthlyPrice;
+            const credits = isFree
+              ? t("signupCredits", { count: siteConfig.auth.newUserCredits })
+              : t("creditsPerMonth", { count: plan.credits });
+            const action = isFree
+              ? t(session ? "dashboard" : "getStarted")
+              : t("choosePlan", { name: plan.name });
 
-                <CardContent className="space-y-4">
-                  <p className="text-sm text-muted-foreground">
+            return (
+              <article
+                key={plan.key}
+                className={cn(
+                  "flex flex-col rounded-2xl border bg-white p-6 sm:p-8 dark:bg-slate-950",
+                  plan.popular
+                    ? "border-[#2456e8] shadow-lg shadow-blue-900/5 dark:border-blue-400"
+                    : "border-slate-200 dark:border-white/15"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xl font-semibold">{t("planName", { name: plan.name })}</h3>
+                  {plan.popular && (
+                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#2456e8] dark:bg-blue-400/15 dark:text-blue-300">
+                      {t("mostPopular")}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-6 text-sm text-slate-600 dark:text-slate-400" aria-live="polite">
+                  <span className="me-1 text-5xl font-semibold tracking-tight text-slate-950 tabular-nums dark:text-white">
+                    {price(monthlyPrice)}
+                  </span>
+                  {t("perMonth")}
+                  <p className="mt-2">
                     {isFree
-                      ? t("signupCredits", { count: siteConfig.auth.newUserCredits })
-                      : t("creditsPerMonth", { count: plan.credits })}
+                      ? t("noSubscription")
+                      : yearly
+                        ? t("billedYearly", { amount: price(plan.yearlyPrice) })
+                        : t("billedMonthly")}
                   </p>
-
-                  <ul className="space-y-2">
-                    {plan.features.map((feature) => (
-                      <li key={feature} className="flex items-center gap-2 text-sm">
-                        <Check className="h-4 w-4 text-primary flex-shrink-0" />
-                        {feature}
-                      </li>
-                    ))}
-                  </ul>
-
-                  <Button
-                    className="w-full"
-                    variant={plan.popular ? "default" : "outline"}
-                    disabled={isLoading}
-                    onClick={() => handleCheckout(plan.key, isFree)}
-                  >
-                    {isLoading ? tCommon("loading") : t("getStarted")}
-                  </Button>
-                </CardContent>
-              </Card>
+                </div>
+                <ul className="my-6 flex-1 space-y-3 border-t pt-6 text-sm text-slate-700 dark:text-slate-200">
+                  {[credits, ...plan.features.map((key) => t(`features.${key}`))].map((feature) => (
+                    <li key={feature} className="flex items-start gap-3">
+                      <Check
+                        aria-hidden="true"
+                        className="mt-0.5 size-4 shrink-0 text-[#2456e8] dark:text-blue-400"
+                      />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+                <Button
+                  className={cn(
+                    "h-11 w-full rounded-lg font-semibold",
+                    plan.popular && "bg-[#2456e8] text-white hover:bg-blue-700"
+                  )}
+                  variant={plan.popular ? "default" : "outline"}
+                  disabled={isPending || !!loadingPlan}
+                  onClick={() => handleCheckout(plan.key, isFree)}
+                >
+                  {loadingPlan === plan.key ? tCommon("loading") : action}
+                  <ArrowRight aria-hidden="true" />
+                </Button>
+              </article>
             );
           })}
         </div>

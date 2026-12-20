@@ -14,6 +14,7 @@ export const metadata: Metadata = {
   },
   description: siteConfig.description,
   metadataBase: new URL(siteConfig.url),
+  icons: { icon: "/favicon.png" },
   openGraph: {
     type: "website",
     locale: "en_US",

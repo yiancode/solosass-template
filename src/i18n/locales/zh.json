@@ -24,23 +24,77 @@
     "signOut": "退出登录",
     "dashboard": "控制台",
     "settings": "设置",
-    "admin": "管理后台"
+    "admin": "管理后台",
+    "language": "Switch to English",
+    "theme": "切换明暗主题",
+    "menu": "展开或收起导航"
   },
   "landing": {
-    "heroTitle": "构建你的 AI SaaS，\n数天内上线而非数月",
-    "heroSubtitle": "一套完整的 Next.js 模板，集成认证、支付、AI 等一切功能，助你快速发布 SaaS 产品。",
-    "heroBadge": "专为独立开发者打造",
+    "heroTitle": "更快上线",
+    "heroSubtitle": "为独立开发者打造的开源 Next.js 模板，内置登录、支付和按用量计费的 AI 服务。",
+    "heroBadge": "已在 GitHub 开源",
     "heroCta": "免费开始",
     "heroCtaSecondary": "GitHub 查看",
-    "featuresTitle": "一站式开发所需",
+    "featuresTitle": "模板里有什么",
     "featuresSubtitle": "告别重复造轮子，专注你的产品。",
     "testimonialsTitle": "深受独立开发者喜爱",
     "faqTitle": "常见问题",
-    "ctaTitle": "准备好构建你的 AI SaaS 了吗？",
-    "ctaSubtitle": "加入数百独立开发者，使用 {name} 发布 AI 产品。",
+    "ctaTitle": "亲手试试 {name}",
+    "ctaSubtitle": "注册即可获得 {count} 个 AI 积分，也可以下载源码自行部署。",
     "ctaPrimary": "免费开始",
-    "ctaSecondary": "在 GitHub 上 Star",
-    "logoCloudTitle": "基于行业标准工具构建"
+    "ctaSecondary": "查看 GitHub 源码",
+    "logoCloudTitle": "核心技术",
+    "heroLine": "你的 <accent>AI SaaS。</accent>",
+    "demo": "观看演示",
+    "demoTitle": "{name} 产品演示 · 48 秒",
+    "docs": "查看开发文档",
+    "features": {
+      "auth": {
+        "title": "用户登录",
+        "description": "支持 GitHub、Google、LinuxDo、微信扫码和邮箱密码登录。"
+      },
+      "payments": {
+        "title": "收款与订阅",
+        "description": "通过 Stripe、Creem、Polar 或 Dodo Payments 销售订阅和积分包。"
+      },
+      "models": {
+        "title": "多模型接入",
+        "description": "在同一处配置 OpenAI、Anthropic、Google 等服务商提供的模型。"
+      },
+      "credits": {
+        "title": "按用量计费",
+        "description": "请求前预留积分，结束后按实际消耗的 Token 结算，退回多余积分。"
+      },
+      "mcp": {
+        "title": "MCP 服务",
+        "description": "让 AI 助手使用 API 密钥查询余额、列出可用模型并发起生成请求。"
+      },
+      "teams": {
+        "title": "团队工作区",
+        "description": "邀请成员、分配角色，并为每个团队单独管理订阅。"
+      }
+    },
+    "quickstart": "阅读快速入门指南",
+    "faq": {
+      "license": {
+        "question": "模板可以免费商用吗？",
+        "answer": "可以。MIT 许可允许商用，分发代码时需保留版权和许可声明。部署、支付和 AI 服务按所选服务商的标准收费。"
+      },
+      "models": {
+        "question": "支持哪些 AI 服务商？",
+        "answer": "支持 OpenAI、Anthropic、Google、DeepSeek、Groq 和 OpenRouter。也可以自定义接口地址，接入兼容 OpenAI API 的服务。"
+      },
+      "payments": {
+        "question": "能用人民币收款吗？",
+        "answer": "可以。人民币交易默认由 Stripe 处理。符合条件的 Stripe 账户可开通微信支付和支付宝。"
+      },
+      "deployment": {
+        "question": "可以部署在哪里？",
+        "answer": "可以部署到 Vercel，也可以用项目自带的 Docker 配置部署到自己的服务器。部署指南涵盖 PostgreSQL、环境变量、Webhook 和定时任务。"
+      }
+    },
+    "footerDescription": "面向独立开发者的开源 Next.js AI SaaS 模板。",
+    "metaTitle": "开源 Next.js AI SaaS 模板"
   },
   "auth": {
     "signIn": "登录",
@@ -165,17 +219,32 @@
     "portrait": "竖屏 (1024 × 1536)"
   },
   "pricing": {
-    "title": "简单透明的定价",
-    "subtitle": "免费起步，按需扩展",
+    "title": "选择适合你的套餐",
+    "subtitle": "注册领取免费积分，订阅后每月可获得新的积分。",
+    "billingCycle": "计费周期",
     "monthly": "月付",
     "yearly": "年付",
     "savePercent": "节省 {percent}%",
-    "getStarted": "立即开始",
+    "getStarted": "免费开始",
+    "choosePlan": "选择 {name}",
+    "dashboard": "进入控制台",
     "mostPopular": "最受欢迎",
+    "planName": "{name}",
     "perMonth": "/月",
-    "perYear": "/年",
-    "creditsPerMonth": "{count} 积分/月",
-    "signupCredits": "注册时一次性赠送 {count} 积分"
+    "noSubscription": "无需订阅",
+    "billedMonthly": "按月支付",
+    "billedYearly": "每年支付 {amount}",
+    "creditsPerMonth": "每月 {count} 个 AI 积分",
+    "signupCredits": "注册赠送 {count} 个 AI 积分",
+    "features": {
+      "basicModels": "使用基础模型",
+      "communitySupport": "社区支持",
+      "oneProject": "1 个项目",
+      "allModels": "使用全部 AI 模型",
+      "prioritySupport": "优先技术支持",
+      "unlimitedProjects": "不限项目数量",
+      "apiAccess": "API 访问权限"
+    }
   },
   "settings": {
     "title": "设置",
@@ -353,6 +422,7 @@
     "product": "产品",
     "company": "公司",
     "legal": "法律",
+    "license": "MIT 许可证",
     "features": "功能",
     "pricing": "价格",
     "docs": "文档",
@@ -361,7 +431,10 @@
     "terms": "服务条款",
     "contact": "联系我们",
     "allRightsReserved": "保留所有权利。",
-    "useCases": "应用场景"
+    "useCases": "应用场景",
+    "github": "GitHub",
+    "twitter": "Twitter",
+    "discord": "Discord"
   },
   "apiKeys": {
     "title": "API 密钥",

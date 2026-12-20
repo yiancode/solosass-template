@@ -17,106 +17,28 @@ export const siteConfig = {
   url: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
   ogImage: "/og.png",
 
-  // Landing page content
+  // Ordering and destinations live here. Display copy lives in each locale's landing namespace.
   landing: {
     hero: {
-      badge: "Built for indie developers",
-      headline: "Build your AI SaaS,\nship in days not months",
-      subheadline:
-        "A complete Next.js template with auth, payments, AI, and everything you need to launch your SaaS product.",
-      ctaPrimary: { text: "Get Started Free", href: "/sign-up" },
-      ctaSecondary: {
-        text: "View on GitHub",
-        href: "https://github.com/yiancode/solosass-template",
-      },
+      ctaPrimary: { href: "/sign-up" },
+      ctaSecondary: { href: "https://github.com/yiancode/solosass-template" },
+      demo: "/landing/solosaas-demo-1080p.mp4",
     },
-
     features: [
-      {
-        icon: "🔐",
-        title: "Authentication",
-        description:
-          "GitHub, Google, LinuxDo, WeChat QR login, and email/password with Better Auth.",
-      },
-      {
-        icon: "💳",
-        title: "Payments",
-        description:
-          "Stripe, Creem, Polar and Dodo Payments behind one interface, with subscriptions, one-time payments, and credit packs.",
-      },
-      {
-        icon: "🤖",
-        title: "AI Ready",
-        description:
-          "OpenAI, Anthropic, Google, DeepSeek, Groq and OpenRouter via Vercel AI SDK, billed by tokens, plus a built-in MCP server.",
-      },
-      {
-        icon: "🌍",
-        title: "Internationalization",
-        description: "Built-in Chinese/English support with next-intl. Easy to add more languages.",
-      },
-      {
-        icon: "🎨",
-        title: "Beautiful UI",
-        description: "Tailwind CSS 4 + shadcn/ui + dark mode. Responsive and accessible.",
-      },
-      {
-        icon: "📊",
-        title: "Admin Dashboard",
-        description: "Manage users, view revenue, monitor AI usage. Role-based access control.",
-      },
+      { key: "auth", href: "/docs/authentication" },
+      { key: "payments", href: "/docs/payments" },
+      { key: "models", href: "/docs/ai" },
+      { key: "credits", href: "/docs/credits" },
+      { key: "mcp", href: "/docs/mcp-server" },
+      { key: "teams", href: "/docs/organizations" },
     ],
-
-    testimonials: [
-      {
-        name: "Alex Chen",
-        handle: "@alexchen",
-        avatar: "/avatars/alex.jpg",
-        text: "Launched my AI writing tool in 3 days using this template. The payment integration alone saved me a week.",
-      },
-      {
-        name: "Sarah Kim",
-        handle: "@sarahkim",
-        avatar: "/avatars/sarah.jpg",
-        text: "Finally a template that handles WeChat login properly. My Chinese users are happy!",
-      },
-      {
-        name: "Marcus Lee",
-        handle: "@marcuslee",
-        avatar: "/avatars/marcus.jpg",
-        text: "The credit system with FIFO batch expiry is exactly what I needed for my token-based product.",
-      },
-    ],
-
-    faq: [
-      {
-        question: "What AI models are supported?",
-        answer:
-          "OpenAI (GPT-6), Anthropic (Claude 5), Google (Gemini 4), DeepSeek, open-weight models on Groq, hundreds more through OpenRouter, and any OpenAI-compatible API via custom base URL.",
-      },
-      {
-        question: "Can I use this for free?",
-        answer:
-          "Yes! The template itself is MIT licensed. You pay for the services you use (Stripe fees, API costs, hosting).",
-      },
-      {
-        question: "Does it support CNY payments?",
-        answer:
-          "Yes. Stripe supports WeChat Pay and Alipay for CNY transactions. Set currency to 'cny' in the config.",
-      },
-      {
-        question: "How do I deploy?",
-        answer:
-          "One-click deploy to Vercel. Set up your environment variables and you're live in minutes.",
-      },
-    ],
-
+    faq: ["license", "models", "payments", "deployment"],
     logoCloud: [
       { name: "Next.js", logo: "/logos/nextjs.svg" },
+      { name: "OpenAI", logo: "/logos/openai.svg" },
       { name: "Stripe", logo: "/logos/stripe.svg" },
       { name: "Vercel", logo: "/logos/vercel.svg" },
       { name: "Anthropic", logo: "/logos/anthropic.svg" },
-      { name: "OpenAI", logo: "/logos/openai.svg" },
     ],
   },
 
@@ -139,12 +61,7 @@ export const siteConfig = {
       yearlyPrice: 0,
       credits: 0, // no subscription, so nothing recurring; see auth.newUserCredits
       popular: false,
-      features: [
-        `${NEW_USER_CREDITS} AI credits once at sign-up`,
-        "Access to basic models",
-        "Community support",
-        "1 project",
-      ],
+      features: ["basicModels", "communitySupport", "oneProject"],
       stripePriceIds: { monthly: null, yearly: null },
       creemProductIds: { monthly: null, yearly: null },
       polarProductIds: { monthly: null, yearly: null },
@@ -157,13 +74,7 @@ export const siteConfig = {
       yearlyPrice: 190,
       credits: 2000,
       popular: true,
-      features: [
-        "2000 AI credits/month",
-        "Access to all models",
-        "Priority support",
-        "Unlimited projects",
-        "API access",
-      ],
+      features: ["allModels", "prioritySupport", "unlimitedProjects", "apiAccess"],
       stripePriceIds: {
         monthly: process.env.STRIPE_PRO_MONTHLY_PRICE_ID || "",
         yearly: process.env.STRIPE_PRO_YEARLY_PRICE_ID || "",

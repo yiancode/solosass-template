@@ -1,4 +1,6 @@
+import { ArrowRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { FaqJsonLd } from "@/components/seo/json-ld";
 import {
   Accordion,
   AccordionContent,
@@ -6,27 +8,34 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { siteConfig } from "@/config/site.config";
+import { Link } from "@/i18n/navigation";
 
 export async function FAQ() {
   const t = await getTranslations("landing");
-  const { faq } = siteConfig.landing;
+  const items = siteConfig.landing.faq.map((key) => ({
+    question: t(`faq.${key}.question`),
+    answer: t(`faq.${key}.answer`),
+  }));
 
   return (
-    <section className="py-20">
-      <div className="container mx-auto max-w-3xl px-4">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">{t("faqTitle")}</h2>
-        </div>
-
-        <Accordion type="single" collapsible className="w-full">
-          {faq.map((item, index) => (
-            <AccordionItem key={item.question} value={`item-${index}`}>
-              <AccordionTrigger className="text-left">{item.question}</AccordionTrigger>
-              <AccordionContent className="text-muted-foreground">{item.answer}</AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
+    <section className="site-width questions" aria-labelledby="faq-title">
+      <FaqJsonLd items={items} />
+      <div>
+        <h2 id="faq-title">{t("faqTitle")}</h2>
+        <Link className="kit-link" href="/docs/getting-started">
+          {t("quickstart")} <ArrowRight size={16} aria-hidden="true" />
+        </Link>
       </div>
+      <Accordion type="single" collapsible className="border-t">
+        {items.map(({ question, answer }) => (
+          <AccordionItem key={question} value={question}>
+            <AccordionTrigger className="gap-6 py-5 text-left">{question}</AccordionTrigger>
+            <AccordionContent className="text-base leading-relaxed text-muted-foreground">
+              {answer}
+            </AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
     </section>
   );
 }

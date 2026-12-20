@@ -19,28 +19,82 @@
     "pricing": "Pricing",
     "blog": "Blog",
     "docs": "Docs",
-    "signIn": "Sign In",
-    "signUp": "Get Started",
+    "signIn": "Sign in",
+    "signUp": "Get started",
     "signOut": "Sign Out",
     "dashboard": "Dashboard",
     "settings": "Settings",
-    "admin": "Admin"
+    "admin": "Admin",
+    "language": "切换到中文",
+    "theme": "Switch theme",
+    "menu": "Toggle navigation"
   },
   "landing": {
-    "heroTitle": "Build your AI SaaS,\nship in days not months",
-    "heroSubtitle": "A complete Next.js template with auth, payments, AI, and everything you need to launch your SaaS product.",
-    "heroBadge": "Built for indie developers",
-    "heroCta": "Get Started Free",
+    "heroTitle": "Launch your",
+    "heroSubtitle": "An open-source Next.js starter with authentication, payments, and usage-based AI billing built in.",
+    "heroBadge": "Open source on GitHub",
+    "heroCta": "Get started free",
     "heroCtaSecondary": "View on GitHub",
-    "featuresTitle": "Everything you need to ship",
+    "featuresTitle": "Inside the starter kit",
     "featuresSubtitle": "Stop building boilerplate. Start building your product.",
     "testimonialsTitle": "Loved by indie developers",
-    "faqTitle": "Frequently asked questions",
-    "ctaTitle": "Ready to build your AI SaaS?",
-    "ctaSubtitle": "Join hundreds of indie developers shipping AI products with {name}.",
+    "faqTitle": "Common questions",
+    "ctaTitle": "Try {name} in action",
+    "ctaSubtitle": "Sign up for {count} free AI credits, or take the source code to your own server.",
     "ctaPrimary": "Get Started Free",
-    "ctaSecondary": "Star on GitHub",
-    "logoCloudTitle": "Built with industry-standard tools"
+    "ctaSecondary": "View on GitHub",
+    "logoCloudTitle": "Built with",
+    "heroLine": "AI SaaS <accent>faster.</accent>",
+    "demo": "Watch demo",
+    "demoTitle": "{name} product demo · 48s",
+    "docs": "Explore the docs",
+    "features": {
+      "auth": {
+        "title": "User accounts",
+        "description": "Accept sign-ins with GitHub, Google, LinuxDo, WeChat QR codes or email."
+      },
+      "payments": {
+        "title": "Payments",
+        "description": "Sell subscriptions and credit packs through Stripe, Creem, Polar or Dodo Payments."
+      },
+      "models": {
+        "title": "AI models",
+        "description": "Connect OpenAI, Anthropic, Google and more through a single model registry."
+      },
+      "credits": {
+        "title": "Usage-based billing",
+        "description": "Reserve credits before a request and settle the balance using actual token counts."
+      },
+      "mcp": {
+        "title": "MCP server",
+        "description": "Let AI agents check a balance, list models and run completions with an API key."
+      },
+      "teams": {
+        "title": "Team workspaces",
+        "description": "Invite teammates, assign roles and manage subscriptions for each workspace."
+      }
+    },
+    "quickstart": "Read the quickstart",
+    "faq": {
+      "license": {
+        "question": "Can I use the starter for a commercial product?",
+        "answer": "Yes. The MIT license allows commercial use. Keep the copyright and license notice when you distribute the code. You pay for the hosting, payment and AI services you choose."
+      },
+      "models": {
+        "question": "Which AI providers can I use?",
+        "answer": "The starter supports OpenAI, Anthropic, Google, DeepSeek, Groq and OpenRouter. You can also set a custom base URL for OpenAI-compatible APIs."
+      },
+      "payments": {
+        "question": "Can I accept payments in Chinese yuan?",
+        "answer": "Yes. Stripe handles CNY payments in the default routing configuration. You can enable WeChat Pay and Alipay on a supported Stripe account."
+      },
+      "deployment": {
+        "question": "Where can I deploy my app?",
+        "answer": "Use Vercel or run the included Docker image on your own server. The deployment guide covers PostgreSQL, environment variables, webhooks and scheduled tasks."
+      }
+    },
+    "footerDescription": "An open-source Next.js starter for independent AI developers.",
+    "metaTitle": "Open-source AI SaaS starter for Next.js"
   },
   "auth": {
     "signIn": "Sign In",
@@ -165,17 +219,32 @@
     "portrait": "Portrait (1024 × 1536)"
   },
   "pricing": {
-    "title": "Simple, Transparent Pricing",
-    "subtitle": "Start free, scale when you're ready",
+    "title": "Choose your plan",
+    "subtitle": "Start with free credits or subscribe for a fresh balance each month.",
+    "billingCycle": "Billing cycle",
     "monthly": "Monthly",
     "yearly": "Yearly",
     "savePercent": "Save {percent}%",
-    "getStarted": "Get Started",
-    "mostPopular": "Most Popular",
+    "getStarted": "Get started free",
+    "choosePlan": "Choose {name}",
+    "dashboard": "Open dashboard",
+    "mostPopular": "Most popular",
+    "planName": "{name}",
     "perMonth": "/month",
-    "perYear": "/year",
-    "creditsPerMonth": "{count} credits/month",
-    "signupCredits": "{count} credits once at sign-up"
+    "noSubscription": "No subscription required",
+    "billedMonthly": "Billed monthly",
+    "billedYearly": "{amount} billed annually",
+    "creditsPerMonth": "{count} AI credits per month",
+    "signupCredits": "{count} AI credits at sign-up",
+    "features": {
+      "basicModels": "Basic models",
+      "communitySupport": "Community support",
+      "oneProject": "One project",
+      "allModels": "All AI models",
+      "prioritySupport": "Priority support",
+      "unlimitedProjects": "Unlimited projects",
+      "apiAccess": "API access"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -353,6 +422,7 @@
     "product": "Product",
     "company": "Company",
     "legal": "Legal",
+    "license": "MIT License",
     "features": "Features",
     "pricing": "Pricing",
     "docs": "Docs",
@@ -361,7 +431,10 @@
     "terms": "Terms of Service",
     "contact": "Contact",
     "allRightsReserved": "All rights reserved.",
-    "useCases": "Use cases"
+    "useCases": "Use cases",
+    "github": "GitHub",
+    "twitter": "Twitter",
+    "discord": "Discord"
   },
   "apiKeys": {
     "title": "API Keys",

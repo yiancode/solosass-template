@@ -29,17 +29,9 @@ export const siteConfig = {
 
 ## 落地页
 
-`siteConfig.landing` 存放落地页数据，其中一部分会被翻译，另一部分不会：
+在 `siteConfig.landing` 中设置注册和 GitHub 链接、演示视频、功能文档链接、常见问题顺序和技术标志。中英文文案位于两个语言文件的 `landing` 下。新增功能时还需在 `src/components/landing/features.tsx` 中设置对应图标。首页常见问题与结构化数据共用译文，英文版同时用于机器可读摘要。
 
-| 字段 | 说明 |
-| --- | --- |
-| `hero` | 只有 `ctaPrimary.href` 和 `ctaSecondary.href` 从这里渲染。Hero 区的可见文字来自 `src/i18n/locales/*.json` 中的 `landing.heroBadge`、`heroTitle`、`heroSubtitle`、`heroCta` 和 `heroCtaSecondary`。`hero.subheadline` 还会出现在 `/llms.txt` 中 |
-| `features` | `icon`、`title`、`description`。所有语言都原样渲染，并列入 `/llms-full.txt` |
-| `testimonials` | `name`、`handle`、`avatar`、`text`。自带的条目是占位内容，请替换或删除 |
-| `faq` | `question`、`answer`。显示在首页，同时输出为 `FAQPage` JSON-LD 并写入 `/llms-full.txt` |
-| `logoCloud` | `name`、`logo`（`public/logos/` 下的路径） |
-
-功能介绍、用户评价、FAQ 和套餐文案都是普通字符串，两种语言显示相同内容。如需翻译，请把它们移到语言文件中。
+套餐权益引用 `pricing.features` 中的翻译键。积分额度由套餐配置或注册奖励决定。
 
 ## 支付路由
 
@@ -65,7 +57,7 @@ plans: [
     yearlyPrice: 190,
     credits: 2000,            // 订阅有效期间每月发放
     popular: true,
-    features: ["2000 AI credits/month", "..."],
+    features: ["allModels", "prioritySupport", "unlimitedProjects", "apiAccess"],
     stripePriceIds: { monthly: process.env.STRIPE_PRO_MONTHLY_PRICE_ID || "", yearly: "..." },
     creemProductIds: { monthly: "...", yearly: "..." },
     polarProductIds: { monthly: "...", yearly: "..." },

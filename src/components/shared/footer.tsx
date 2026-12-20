@@ -1,20 +1,22 @@
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { siteConfig } from "@/config/site.config";
+import { Link } from "@/i18n/navigation";
+import { Brand } from "./brand";
 
 export async function Footer() {
+  const landing = await getTranslations("landing");
   const t = await getTranslations("footer");
 
   return (
     <footer className="border-t bg-background">
-      <div className="container mx-auto max-w-6xl px-4 py-12">
+      <div className="site-width py-12">
         <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
-            <Link href="/" className="font-bold text-lg">
-              {siteConfig.name}
-            </Link>
-            <p className="mt-2 text-sm text-muted-foreground max-w-xs">{siteConfig.description}</p>
+            <Brand />
+            <p className="mt-2 text-sm text-muted-foreground max-w-xs">
+              {landing("footerDescription")}
+            </p>
           </div>
 
           {/* Product */}
@@ -60,7 +62,7 @@ export async function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  GitHub
+                  {t("github")}
                 </Link>
               </li>
               <li>
@@ -70,7 +72,7 @@ export async function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Twitter
+                  {t("twitter")}
                 </Link>
               </li>
               <li>
@@ -80,7 +82,7 @@ export async function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Discord
+                  {t("discord")}
                 </Link>
               </li>
               <li>
@@ -99,14 +101,12 @@ export async function Footer() {
             <h3 className="font-semibold text-sm mb-3">{t("legal")}</h3>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li>
-                <Link href="/privacy" className="hover:text-foreground transition-colors">
-                  {t("privacy")}
-                </Link>
-              </li>
-              <li>
-                <Link href="/terms" className="hover:text-foreground transition-colors">
-                  {t("terms")}
-                </Link>
+                <a
+                  href={`${siteConfig.social.github}/blob/main/LICENSE`}
+                  className="hover:text-foreground transition-colors"
+                >
+                  {t("license")}
+                </a>
               </li>
             </ul>
           </div>

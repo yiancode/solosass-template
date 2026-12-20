@@ -2,7 +2,7 @@
 
 [English](./README.md) | **简体中文**
 
-![SoloSaaS](docs/social-preview.png)
+[![SoloSaaS — 开源 Next.js AI SaaS 模板](docs/social-preview.png)](https://solo.ai80.vip/zh)
 
 # SoloSaaS
 
@@ -20,11 +20,11 @@
 
 [**在线演示**](https://solo.ai80.vip) · [快速开始](#快速开始) · [系统架构](#系统架构) · [MCP 服务器](#mcp-服务器) · [部署](#部署)
 
-<a href="./docs/demo/solosaas-demo-1080p.mp4">
+<a href="./public/landing/solosaas-demo-1080p.mp4">
   <img src="./docs/demo/solosaas-demo.gif" alt="SoloSaaS 产品演示" width="960" />
 </a>
 
-[观看完整 1080p 演示视频（48 秒）](./docs/demo/solosaas-demo-1080p.mp4)
+[观看完整 1080p 演示视频（48 秒）](./public/landing/solosaas-demo-1080p.mp4)
 
 </div>
 

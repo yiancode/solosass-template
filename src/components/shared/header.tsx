@@ -1,9 +1,7 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { ArrowRight, Languages, Menu, X } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -15,13 +13,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { siteConfig } from "@/config/site.config";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { signOut, useSession } from "@/lib/auth/client";
+import { Brand } from "./brand";
 import { ThemeToggle } from "./theme-toggle";
 
 export function Header() {
   const t = useTranslations("nav");
   const { data: session } = useSession();
   const router = useRouter();
+  const pathname = usePathname();
+  const otherLocale = useLocale() === "zh" ? "en" : "zh";
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleSignOut = async () => {
@@ -30,34 +32,39 @@ export function Header() {
 
   const navLinks = [
     { href: "/#features", label: t("features") },
-    { href: "/pricing", label: t("pricing") },
+    { href: pathname === "/" ? "/#pricing" : "/pricing", label: t("pricing") },
     { href: "/blog", label: t("blog") },
     { href: "/docs", label: t("docs") },
   ];
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-        {/* Logo */}
-        <Link href="/" className="flex items-center gap-2 font-bold text-lg">
-          {siteConfig.name}
-        </Link>
-
-        {/* Desktop Nav */}
-        <nav className="hidden md:flex items-center gap-6">
+    <header className="site-header">
+      <div className="site-width site-nav">
+        <Brand />
+        <nav className="hidden items-center min-[901px]:flex">
           {navLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
+            <Link key={link.href} href={link.href} className="transition-colors">
               {link.label}
             </Link>
           ))}
         </nav>
 
         {/* Right side */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-0.5 sm:gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("language")}
+            title={t("language")}
+            onClick={() => {
+              setMobileOpen(false);
+              router.replace(pathname + window.location.search + window.location.hash, {
+                locale: otherLocale,
+              });
+            }}
+          >
+            <Languages aria-hidden="true" />
+          </Button>
           <ThemeToggle />
 
           {session ? (
@@ -96,12 +103,15 @@ export function Header() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <div className="hidden md:flex items-center gap-2">
+            <div className="hidden items-center gap-2 min-[901px]:flex">
               <Button variant="ghost" size="sm" asChild>
                 <Link href="/sign-in">{t("signIn")}</Link>
               </Button>
-              <Button size="sm" asChild>
-                <Link href="/sign-up">{t("signUp")}</Link>
+              <Button size="sm" className="nav-signup" asChild>
+                <Link href={siteConfig.landing.hero.ctaPrimary.href}>
+                  {t("signUp")}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
               </Button>
             </div>
           )}
@@ -110,7 +120,10 @@ export function Header() {
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            aria-label={t("menu")}
+            aria-expanded={mobileOpen}
+            aria-controls={mobileOpen ? "mobile-nav" : undefined}
+            className="min-[901px]:hidden"
             onClick={() => setMobileOpen(!mobileOpen)}
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -120,8 +133,8 @@ export function Header() {
 
       {/* Mobile Nav */}
       {mobileOpen && (
-        <div className="md:hidden border-t bg-background">
-          <nav className="container mx-auto flex flex-col gap-1 px-4 py-3">
+        <div className="min-[901px]:hidden border-t bg-background">
+          <nav id="mobile-nav" className="site-width flex flex-col gap-1 py-3">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
@@ -138,7 +151,7 @@ export function Header() {
                   <Link href="/sign-in">{t("signIn")}</Link>
                 </Button>
                 <Button size="sm" asChild className="flex-1">
-                  <Link href="/sign-up">{t("signUp")}</Link>
+                  <Link href={siteConfig.landing.hero.ctaPrimary.href}>{t("signUp")}</Link>
                 </Button>
               </div>
             )}

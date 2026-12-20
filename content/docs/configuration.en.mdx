@@ -29,17 +29,9 @@ export const siteConfig = {
 
 ## Landing page
 
-`siteConfig.landing` holds the landing page data. Part of it is translated and part is not:
+Use `siteConfig.landing` to set the sign-up and GitHub links, the demo video, feature links, FAQ order and technology logos. Put display copy in the `landing` namespace of both locale files. Each feature key also needs an icon in `src/components/landing/features.tsx`. The same FAQ text feeds the page and its structured data. The English messages supply the machine-readable summaries.
 
-| Key | Notes |
-| --- | --- |
-| `hero` | Only `ctaPrimary.href` and `ctaSecondary.href` are rendered from here. The visible hero text comes from `landing.heroBadge`, `heroTitle`, `heroSubtitle`, `heroCta` and `heroCtaSecondary` in `src/i18n/locales/*.json`. `hero.subheadline` is also used in `/llms.txt` |
-| `features` | `icon`, `title`, `description`. Rendered as-is in every locale and listed in `/llms-full.txt` |
-| `testimonials` | `name`, `handle`, `avatar`, `text`. The shipped entries are placeholders: replace or remove them |
-| `faq` | `question`, `answer`. Rendered on the home page, emitted as `FAQPage` JSON-LD and included in `/llms-full.txt` |
-| `logoCloud` | `name`, `logo` (paths under `public/logos/`) |
-
-Features, testimonials, FAQ and plan copy are plain strings, so both locales show the same text. Move them into the locale files if you need them translated.
+Plan features refer to `pricing.features` translation keys. Credit allowances come from the plan or the registration bonus.
 
 ## Payment routing
 
@@ -65,7 +57,7 @@ plans: [
     yearlyPrice: 190,
     credits: 2000,            // granted per month while the subscription is active
     popular: true,
-    features: ["2000 AI credits/month", "..."],
+    features: ["allModels", "prioritySupport", "unlimitedProjects", "apiAccess"],
     stripePriceIds: { monthly: process.env.STRIPE_PRO_MONTHLY_PRICE_ID || "", yearly: "..." },
     creemProductIds: { monthly: "...", yearly: "..." },
     polarProductIds: { monthly: "...", yearly: "..." },

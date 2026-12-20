@@ -1,30 +1,51 @@
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Boxes,
+  BrainCircuit,
+  Coins,
+  CreditCard,
+  Fingerprint,
+  Users,
+} from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { siteConfig } from "@/config/site.config";
+import { Link } from "@/i18n/navigation";
+
+const icons = {
+  auth: Fingerprint,
+  payments: CreditCard,
+  models: BrainCircuit,
+  credits: Coins,
+  mcp: Boxes,
+  teams: Users,
+};
 
 export async function Features() {
   const t = await getTranslations("landing");
-  const { features } = siteConfig.landing;
 
   return (
-    <section id="features" className="py-20 bg-muted/30">
-      <div className="container mx-auto max-w-6xl px-4">
-        <div className="text-center mb-16">
-          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">{t("featuresTitle")}</h2>
-          <p className="mt-4 text-lg text-muted-foreground">{t("featuresSubtitle")}</p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
-          {features.map((feature) => (
-            <div
-              key={feature.title}
-              className="rounded-xl border bg-card p-6 shadow-sm hover:shadow-md transition-shadow"
-            >
-              <div className="mb-4 text-3xl">{feature.icon}</div>
-              <h3 className="font-semibold text-lg mb-2">{feature.title}</h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">{feature.description}</p>
-            </div>
-          ))}
-        </div>
+    <section id="features" className="site-width kit" aria-labelledby="features-heading">
+      <div className="kit-header">
+        <h2 id="features-heading">{t("featuresTitle")}</h2>
+        <Link href="/docs" className="kit-link">
+          {t("docs")} <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </div>
+      <div className="kit-features">
+        {siteConfig.landing.features.map(({ key, href }) => {
+          const Icon = icons[key];
+          return (
+            <Link key={key} href={href}>
+              <Icon size={28} strokeWidth={1.65} aria-hidden="true" />
+              <h3>
+                {t(`features.${key}.title`)}
+                <ArrowUpRight size={17} aria-hidden="true" />
+              </h3>
+              <p>{t(`features.${key}.description`)}</p>
+            </Link>
+          );
+        })}
       </div>
     </section>
   );
