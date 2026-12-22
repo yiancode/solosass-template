@@ -175,10 +175,11 @@ export const siteConfig = {
 
   // Social links
   social: {
-    twitter: "https://twitter.com/solosass",
+    twitter: "https://x.com/yiancode",
     github: "https://github.com/yiancode/solosass-template",
-    discord: "https://discord.gg/solosass",
-    email: "hello@solosass.com",
+    // Optional: set a URL / address to show the Discord link and contact email.
+    discord: undefined as string | undefined,
+    email: undefined as string | undefined,
   },
 
   // Analytics (optional)

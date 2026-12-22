@@ -9,7 +9,7 @@ import { Toc } from "@/components/blog/toc";
 import { ArticleJsonLd, BreadcrumbJsonLd } from "@/components/seo/json-ld";
 import { siteConfig } from "@/config/site.config";
 import { formatReadingTime, getPostBySlug, getPostsByLocale, getRelatedPosts } from "@/lib/blog";
-import { localizedUrl } from "@/lib/seo";
+import { existingAlternates, localizedUrl } from "@/lib/seo";
 
 interface PostPageProps {
   params: Promise<{ locale: string; slug: string }>;
@@ -27,6 +27,8 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
       title: post.title,
       description: post.description,
       type: "article",
+      url: localizedUrl(`/blog/${slug}`, locale),
+      locale: locale === "zh" ? "zh_CN" : "en_US",
       publishedTime: post.date,
       authors: [post.author],
       tags: post.tags,
@@ -39,7 +41,7 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
       ...(post.image && { images: [post.image] }),
     },
     alternates: {
-      canonical: localizedUrl(`/blog/${slug}`, locale),
+      ...existingAlternates(`/blog/${slug}`, locale, (l) => Boolean(getPostBySlug(slug, l))),
     },
   };
 }

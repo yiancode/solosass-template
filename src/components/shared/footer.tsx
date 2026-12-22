@@ -75,24 +75,28 @@ export async function Footer() {
                   {t("twitter")}
                 </Link>
               </li>
-              <li>
-                <Link
-                  href={siteConfig.social.discord}
-                  className="hover:text-foreground transition-colors"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {t("discord")}
-                </Link>
-              </li>
-              <li>
-                <a
-                  href={`mailto:${siteConfig.social.email}`}
-                  className="hover:text-foreground transition-colors"
-                >
-                  {t("contact")}
-                </a>
-              </li>
+              {siteConfig.social.discord && (
+                <li>
+                  <Link
+                    href={siteConfig.social.discord}
+                    className="hover:text-foreground transition-colors"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t("discord")}
+                  </Link>
+                </li>
+              )}
+              {siteConfig.social.email && (
+                <li>
+                  <a
+                    href={`mailto:${siteConfig.social.email}`}
+                    className="hover:text-foreground transition-colors"
+                  >
+                    {t("contact")}
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
 

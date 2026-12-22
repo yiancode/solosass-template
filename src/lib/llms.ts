@@ -9,6 +9,7 @@ import { localizedUrl } from "./seo";
 /** Machine-readable site summaries for AI assistants (https://llmstxt.org). */
 
 const locale = routing.defaultLocale;
+const zhLocale = "zh";
 
 const link = (title: string, path: string, description: string) =>
   `- [${title}](${localizedUrl(path, locale)}): ${description}`;
@@ -51,6 +52,19 @@ export function buildLlmsTxt(): string {
     "",
     ...pricing(),
     "",
+    "## 中文内容",
+    "",
+    `- [中文首页](${localizedUrl("", zhLocale)})`,
+    `- [中文定价](${localizedUrl("/pricing", zhLocale)})`,
+    ...getDocsByLocale(zhLocale).map(
+      (doc) =>
+        `- [${doc.title}](${localizedUrl(`/docs/${doc.slugAsParams}`, zhLocale)}): ${doc.description}`
+    ),
+    ...getPostsByLocale(zhLocale).map(
+      (post) =>
+        `- [${post.title}](${localizedUrl(`/blog/${post.slugAsParams}`, zhLocale)}): ${post.description}`
+    ),
+    "",
     "## Optional",
     "",
     `- [Full text](${siteConfig.url}/llms-full.txt): All documentation and articles in one file`,
@@ -63,8 +77,10 @@ export function buildLlmsTxt(): string {
 }
 
 export function buildLlmsFullTxt(): string {
-  const page = (title: string, path: string, body: string) =>
-    [`## ${title}`, "", `Source: ${localizedUrl(path, locale)}`, "", body.trim(), ""].join("\n");
+  const page = (title: string, path: string, body: string, pageLocale = locale) =>
+    [`## ${title}`, "", `Source: ${localizedUrl(path, pageLocale)}`, "", body.trim(), ""].join(
+      "\n"
+    );
 
   return [
     ...header(),
@@ -99,6 +115,14 @@ export function buildLlmsFullTxt(): string {
     }),
     ...getPostsByLocale(locale).map((post) =>
       page(post.title, `/blog/${post.slugAsParams}`, post.raw)
+    ),
+    "## 中文文档与文章",
+    "",
+    ...getDocsByLocale(zhLocale).map((doc) =>
+      page(doc.title, `/docs/${doc.slugAsParams}`, doc.raw, zhLocale)
+    ),
+    ...getPostsByLocale(zhLocale).map((post) =>
+      page(post.title, `/blog/${post.slugAsParams}`, post.raw, zhLocale)
     ),
   ].join("\n");
 }

@@ -8,7 +8,7 @@ import { LogoCloud } from "@/components/landing/logo-cloud";
 import { Pricing } from "@/components/landing/pricing";
 import { OrganizationJsonLd, SoftwareApplicationJsonLd } from "@/components/seo/json-ld";
 import { siteConfig } from "@/config/site.config";
-import { localizedAlternates } from "@/lib/seo";
+import { localizedAlternates, localizedUrl } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("landing");
@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     alternates: {
-      ...localizedAlternates("/", locale),
+      ...localizedAlternates("", locale),
       types: { "application/rss+xml": `${siteConfig.url}/feed.xml` },
     },
     openGraph: {
@@ -30,6 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
       type: "website",
       locale: locale === "zh" ? "zh_CN" : "en_US",
       images: [{ url: siteConfig.ogImage, width: 1200, height: 630, alt: socialTitle }],
+      url: localizedUrl("", locale),
     },
     twitter: {
       card: "summary_large_image",
@@ -40,11 +41,12 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function HomePage() {
+export default async function HomePage() {
+  const locale = await getLocale();
   return (
     <>
-      <SoftwareApplicationJsonLd />
-      <OrganizationJsonLd />
+      <SoftwareApplicationJsonLd locale={locale} />
+      <OrganizationJsonLd locale={locale} />
       <Hero />
       <LogoCloud />
       <Features />

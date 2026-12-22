@@ -32,6 +32,8 @@ export async function generateMetadata({ params }: UseCasePageProps): Promise<Me
       description: content.description,
       url: localizedUrl(`/use-cases/${slug}`, locale),
       images: [siteConfig.ogImage],
+      type: "website",
+      locale: locale === "zh" ? "zh_CN" : "en_US",
     },
   };
 }

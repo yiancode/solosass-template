@@ -23,6 +23,23 @@ export function localizedAlternates(
   };
 }
 
+export function existingAlternates(
+  path: string,
+  locale: string,
+  exists: (locale: string) => boolean
+) {
+  const languages = Object.fromEntries(
+    routing.locales.filter(exists).map((item) => [item, localizedUrl(path, item)])
+  );
+  return {
+    canonical: localizedUrl(path, locale),
+    languages: {
+      ...languages,
+      "x-default": languages.en ?? localizedUrl(path, routing.defaultLocale),
+    },
+  };
+}
+
 /** JSON for an inline script: `<` is escaped so content cannot close the script element. */
 export function serializeJsonLd(data: object): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");

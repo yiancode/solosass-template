@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPublishedUseCases } from "@/config/pseo.config";
-import { type Locale, localizedAlternates } from "@/lib/seo";
+import { type Locale, localizedAlternates, localizedUrl } from "@/lib/seo";
 
 interface UseCasesPageProps {
   params: Promise<{ locale: Locale }>;
@@ -16,6 +16,13 @@ export async function generateMetadata({ params }: UseCasesPageProps): Promise<M
     title: t("title"),
     description: t("subtitle"),
     alternates: localizedAlternates("/use-cases", locale),
+    openGraph: {
+      title: t("title"),
+      description: t("subtitle"),
+      url: localizedUrl("/use-cases", locale),
+      locale: locale === "zh" ? "zh_CN" : "en_US",
+      images: [{ url: "/og.png", width: 1200, height: 630 }],
+    },
   };
 }
 
