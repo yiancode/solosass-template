@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import createMiddleware from "next-intl/middleware";
 import { routing } from "./i18n/routing";
 
@@ -6,7 +7,16 @@ import { routing } from "./i18n/routing";
  * Auth protection is enforced at the page/layout level via auth.api.getSession(),
  * which avoids importing Node.js-only better-auth in Edge Runtime.
  */
-export default createMiddleware(routing);
+const intlMiddleware = createMiddleware(routing);
+
+export default async function middleware(request: NextRequest) {
+  const response = await intlMiddleware(request);
+  const link = response.headers.get("link");
+  if (link) {
+    response.headers.set("link", link.replace(/<(https?:\/\/[^/<>]+)\/(>;)/g, "<$1$2"));
+  }
+  return response;
+}
 
 export const config = {
   matcher: [
