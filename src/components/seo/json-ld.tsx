@@ -34,7 +34,7 @@ export function OrganizationJsonLd({ locale = "en" }: { locale?: string }) {
             ? "面向独立开发者的 AI SaaS 模板，快速构建并发布产品。"
             : siteConfig.description,
         inLanguage: locale,
-        email: siteConfig.social.email,
+        ...(siteConfig.social.email ? { email: siteConfig.social.email } : {}),
         sameAs: [github, twitter, discord].filter(Boolean),
       }}
     />
