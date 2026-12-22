@@ -9,7 +9,7 @@ import { DocsSidebar } from "@/components/docs/sidebar";
 import { ArticleJsonLd, BreadcrumbJsonLd } from "@/components/seo/json-ld";
 import { siteConfig } from "@/config/site.config";
 import { getAdjacentDocs, getDocBySlug, getDocSections, getDocsByLocale } from "@/lib/docs";
-import { localizedUrl } from "@/lib/seo";
+import { existingAlternates, localizedUrl } from "@/lib/seo";
 
 interface DocPageProps {
   params: Promise<{ locale: string; slug: string }>;
@@ -23,8 +23,22 @@ export async function generateMetadata({ params }: DocPageProps): Promise<Metada
   return {
     title: `${doc.title} - Docs`,
     description: doc.description,
+    openGraph: {
+      type: "article",
+      title: doc.title,
+      description: doc.description,
+      url: localizedUrl(`/docs/${slug}`, locale),
+      locale: locale === "zh" ? "zh_CN" : "en_US",
+      images: [{ url: siteConfig.ogImage, width: 1200, height: 630 }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: doc.title,
+      description: doc.description,
+      images: [siteConfig.ogImage],
+    },
     alternates: {
-      canonical: localizedUrl(`/docs/${slug}`, locale),
+      ...existingAlternates(`/docs/${slug}`, locale, (l) => Boolean(getDocBySlug(slug, l))),
     },
   };
 }

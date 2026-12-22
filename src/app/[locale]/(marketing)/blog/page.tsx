@@ -3,8 +3,8 @@ import { getTranslations } from "next-intl/server";
 import { Pagination } from "@/components/blog/pagination";
 import { PostCard } from "@/components/blog/post-card";
 import { TagList } from "@/components/blog/tag-list";
-import { siteConfig } from "@/config/site.config";
 import { getAllTags, getPostsByLocale, paginatePosts } from "@/lib/blog";
+import { localizedAlternates, localizedUrl } from "@/lib/seo";
 
 interface BlogPageProps {
   params: Promise<{ locale: string }>;
@@ -18,9 +18,15 @@ export async function generateMetadata({ params }: BlogPageProps): Promise<Metad
   return {
     title: t("title"),
     description: t("description"),
-    alternates: {
-      canonical: `${siteConfig.url}/${locale === "en" ? "" : `${locale}/`}blog`,
+    alternates: localizedAlternates("/blog", locale),
+    openGraph: {
+      title: t("title"),
+      description: t("description"),
+      url: localizedUrl("/blog", locale),
+      locale: locale === "zh" ? "zh_CN" : "en_US",
+      images: [{ url: "/og.png", width: 1200, height: 630 }],
     },
+    twitter: { card: "summary_large_image", title: t("title"), description: t("description") },
   };
 }
 

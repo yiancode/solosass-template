@@ -23,13 +23,17 @@ const publisher = {
   logo: absoluteUrl("/favicon.png"),
 };
 
-export function OrganizationJsonLd() {
+export function OrganizationJsonLd({ locale = "en" }: { locale?: string }) {
   const { github, twitter, discord } = siteConfig.social;
   return (
     <JsonLd
       data={{
         ...publisher,
-        description: siteConfig.description,
+        description:
+          locale === "zh"
+            ? "面向独立开发者的 AI SaaS 模板，快速构建并发布产品。"
+            : siteConfig.description,
+        inLanguage: locale,
         email: siteConfig.social.email,
         sameAs: [github, twitter, discord].filter(Boolean),
       }}
@@ -37,13 +41,17 @@ export function OrganizationJsonLd() {
   );
 }
 
-export function SoftwareApplicationJsonLd() {
+export function SoftwareApplicationJsonLd({ locale = "en" }: { locale?: string }) {
   return (
     <JsonLd
       data={{
         "@type": "SoftwareApplication",
         name: siteConfig.name,
-        description: siteConfig.description,
+        description:
+          locale === "zh"
+            ? "面向独立开发者的 AI SaaS 模板，快速构建并发布产品。"
+            : siteConfig.description,
+        inLanguage: locale,
         url: siteConfig.url,
         image: absoluteUrl(siteConfig.ogImage),
         applicationCategory: "BusinessApplication",
