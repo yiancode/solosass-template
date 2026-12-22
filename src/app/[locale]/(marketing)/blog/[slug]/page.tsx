@@ -32,13 +32,13 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
       publishedTime: post.date,
       authors: [post.author],
       tags: post.tags,
-      ...(post.image && { images: [{ url: post.image }] }),
+      images: [{ url: post.image || siteConfig.ogImage, width: 1200, height: 630 }],
     },
     twitter: {
       card: "summary_large_image",
       title: post.title,
       description: post.description,
-      ...(post.image && { images: [post.image] }),
+      images: [{ url: post.image || siteConfig.ogImage, width: 1200, height: 630 }],
     },
     alternates: {
       ...existingAlternates(`/blog/${slug}`, locale, (l) => Boolean(getPostBySlug(slug, l))),
