@@ -1,9 +1,21 @@
 /** A required credential is missing. Distinct from a bad signature: this one is our fault. */
 export class PaymentConfigError extends Error {
   constructor(variable: string) {
-    super(`Missing ${variable}`);
+    super(/^[A-Z0-9_]+$/.test(variable) ? `Missing ${variable}` : variable);
     this.name = "PaymentConfigError";
   }
+}
+
+export function resolvePaymentAppUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const raw = (env.NEXT_PUBLIC_APP_URL ?? env.APP_URL)?.trim();
+  if (raw) {
+    try {
+      const u = new URL(raw);
+      if (u.protocol === "http:" || u.protocol === "https:") return raw.replace(/\/+$/, "");
+    } catch {}
+  }
+  if (env.NODE_ENV !== "production") return "http://localhost:3000";
+  throw new PaymentConfigError("NEXT_PUBLIC_APP_URL must be configured in production");
 }
 
 export function requirePaymentEnv(variable: string): string {
@@ -53,11 +65,14 @@ export function checkoutMetadata(params: {
   planKey: string;
   interval?: string;
   organizationId?: string;
+  /** Marks special purchases, e.g. "pro_pass" for a one-time Pro pass */
+  purchaseKind?: string;
 }): Record<string, string> {
   return {
     userId: params.userId,
     planKey: params.planKey,
     ...(params.interval && { interval: params.interval }),
+    ...(params.purchaseKind && { purchaseKind: params.purchaseKind }),
     ...(params.organizationId && { organizationId: params.organizationId }),
   };
 }

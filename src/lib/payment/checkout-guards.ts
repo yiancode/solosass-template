@@ -80,3 +80,19 @@ export function resolveCreditPack(params: {
   if (!pack || !priceId) return null;
   return { key: pack.key, priceId, credits: pack.credits };
 }
+
+interface ProPassPlanLike extends PlanLike {
+  creemProPassProductIds?: PriceIds;
+}
+
+/** Product ID of a one-time Pro pass. Only Creem sells passes today. */
+export function resolveProPassPriceId(params: {
+  config: { plans: ReadonlyArray<ProPassPlanLike> };
+  planKey: unknown;
+  provider: PaymentProviderName;
+  interval: BillingInterval;
+}): string | null {
+  if (params.provider !== "creem") return null;
+  const plan = params.config.plans.find((p) => p.key === params.planKey);
+  return plan?.creemProPassProductIds?.[params.interval] || null;
+}

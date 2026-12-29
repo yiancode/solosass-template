@@ -121,11 +121,13 @@
     "signInFailed": "Sign in failed. Please try again.",
     "signUpFailed": "Sign up failed. Please try again.",
     "accountCreated": "Account created! Please check your email to verify.",
+    "checkEmailVerify": "Check your email to verify your account.",
     "authFailed": "Authentication failed. Please try again.",
     "namePlaceholder": "Your name",
     "emailPlaceholder": "you@example.com",
     "passwordPlaceholder": "At least 8 characters",
     "signInContinue": "Sign in to continue",
+    "createAccountSubtitle": "Create your account to get started",
     "wechatLoginSubtitle": "Scan with WeChat to sign in",
     "wechatOtherMethods": "Other login methods",
     "wechatLoadFailed": "Failed to load QR code",
@@ -236,6 +238,9 @@
     "billedYearly": "{amount} billed annually",
     "creditsPerMonth": "{count} AI credits per month",
     "signupCredits": "{count} AI credits at sign-up",
+    "oneTimePass": "Buy one-time Pro pass",
+    "oneTimePassMonthlyNote": "30 days of Pro access, paid once",
+    "oneTimePassYearlyNote": "365 days of Pro access, paid once",
     "features": {
       "basicModels": "Basic models",
       "communitySupport": "Community support",
@@ -399,6 +404,7 @@
     "checkEmail": "Check your email",
     "checkEmailDesc": "If an account exists for {email}, you'll receive a password reset link shortly.",
     "backToSignIn": "Back to sign in",
+    "unavailable": "Password reset is unavailable because email delivery is not configured.",
     "failed": "Failed to send reset email. Please try again."
   },
   "resetPassword": {

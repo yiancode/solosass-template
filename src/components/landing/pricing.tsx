@@ -18,7 +18,7 @@ const maxSavings = Math.max(
   })
 );
 
-export function Pricing() {
+export function Pricing({ showProPass = false }: { showProPass?: boolean }) {
   const t = useTranslations("pricing");
   const tCommon = useTranslations("common");
   const locale = useLocale();
@@ -37,17 +37,21 @@ export function Pricing() {
       maximumFractionDigits: 2,
     });
 
-  const handleCheckout = async (planKey: string, isFree: boolean) => {
+  const handleCheckout = async (
+    planKey: string,
+    isFree: boolean,
+    type: "subscription" | "pro_pass" = "subscription"
+  ) => {
     if (!session || isFree) {
       router.push(session ? "/dashboard" : "/sign-up");
       return;
     }
-    setLoadingPlan(planKey);
+    setLoadingPlan(`${planKey}:${type}`);
     try {
       const res = await fetch("/api/payment/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "subscription", planKey, interval, locale }),
+        body: JSON.stringify({ type, planKey, interval, locale }),
       });
       if (!res.ok) throw new Error("Checkout failed");
       const { url } = await res.json();
@@ -164,9 +168,28 @@ export function Pricing() {
                   disabled={isPending || !!loadingPlan}
                   onClick={() => handleCheckout(plan.key, isFree)}
                 >
-                  {loadingPlan === plan.key ? tCommon("loading") : action}
+                  {loadingPlan === `${plan.key}:subscription` ? tCommon("loading") : action}
                   <ArrowRight aria-hidden="true" />
                 </Button>
+                {!isFree && showProPass && (
+                  <>
+                    <Button
+                      className="mt-3 h-11 w-full rounded-lg border-blue-300 text-blue-700 hover:bg-blue-50 dark:border-blue-400/40 dark:text-blue-300 dark:hover:bg-blue-400/10"
+                      variant="outline"
+                      disabled={isPending || !!loadingPlan}
+                      onClick={() => handleCheckout(plan.key, false, "pro_pass")}
+                    >
+                      {loadingPlan === `${plan.key}:pro_pass`
+                        ? tCommon("loading")
+                        : t("oneTimePass")}
+                    </Button>
+                    <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">
+                      {t(
+                        interval === "yearly" ? "oneTimePassYearlyNote" : "oneTimePassMonthlyNote"
+                      )}
+                    </p>
+                  </>
+                )}
               </article>
             );
           })}

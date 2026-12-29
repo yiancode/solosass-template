@@ -16,6 +16,7 @@ import { auth } from "@/lib/auth";
 import { getWorkspaces } from "@/lib/organizations/active";
 import { hasRole } from "@/lib/organizations/policy";
 import { CUSTOMER_ID_FIELD } from "@/lib/payment/customers";
+import { expireProPasses, isProPassId } from "@/lib/payment/pro-pass";
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -31,10 +32,19 @@ export default async function BillingPage() {
     .from(creditAccount)
     .where(eq(creditAccount.userId, session.user.id));
 
-  const [activeSub] = await db
+  // Passes end on their own date; close any that ran out before reading Pro status.
+  await expireProPasses();
+
+  const activeSubs = await db
     .select()
     .from(subscription)
     .where(and(eq(subscription.userId, session.user.id), eq(subscription.status, "active")));
+  // Prefer a renewing subscription (so it can be managed); otherwise the pass that ends last.
+  const activeSub =
+    activeSubs.find((sub) => !isProPassId(sub.providerId)) ??
+    [...activeSubs].sort(
+      (a, b) => (b.currentPeriodEnd?.getTime() ?? 0) - (a.currentPeriodEnd?.getTime() ?? 0)
+    )[0];
 
   // Subscriptions bought while a workspace is selected are attributed to it.
   const { active: workspace } = await getWorkspaces(session.user.id);

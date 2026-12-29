@@ -35,7 +35,12 @@ export default async function PricingPage() {
           { name: locale === "zh" ? "定价" : "Pricing", url: localizedUrl("/pricing", locale) },
         ]}
       />
-      <Pricing />
+      <Pricing
+        showProPass={Boolean(
+          siteConfig.plans.find((p) => p.key === "pro")?.creemProPassProductIds?.monthly ||
+            siteConfig.plans.find((p) => p.key === "pro")?.creemProPassProductIds?.yearly
+        )}
+      />
     </>
   );
 }

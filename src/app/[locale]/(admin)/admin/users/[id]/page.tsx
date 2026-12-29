@@ -13,6 +13,7 @@ import { user } from "@/db/schema/auth";
 import { creditAccount, creditTransaction } from "@/db/schema/credits";
 import { subscription } from "@/db/schema/subscriptions";
 import { auth } from "@/lib/auth";
+import { expireProPasses } from "@/lib/payment/pro-pass";
 
 export const metadata: Metadata = { title: "User Details" };
 
@@ -32,10 +33,13 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
 
   const [creditAcc] = await db.select().from(creditAccount).where(eq(creditAccount.userId, id));
 
+  await expireProPasses();
+
   const [activeSub] = await db
     .select()
     .from(subscription)
-    .where(and(eq(subscription.userId, id), eq(subscription.status, "active")));
+    .where(and(eq(subscription.userId, id), eq(subscription.status, "active")))
+    .orderBy(desc(subscription.currentPeriodEnd));
 
   const transactions = await db
     .select()

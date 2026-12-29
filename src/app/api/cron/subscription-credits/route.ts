@@ -1,9 +1,10 @@
-import { and, eq, gt, lte } from "drizzle-orm";
+import { and, eq, gt, lte, notLike } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { subscription } from "@/db/schema/subscriptions";
 import { addCredits } from "@/lib/ai/credits";
+import { expireProPasses, PRO_PASS_PREFIX } from "@/lib/payment/pro-pass";
 import {
   monthsIntoPeriod,
   SUBSCRIPTION_CREDIT_EXPIRY_DAYS,
@@ -30,12 +31,17 @@ export async function GET(request: Request) {
     const now = new Date();
     let failed = 0;
 
+    // Passes never renew at the gateway; just end the ones that ran out.
+    const expiredPasses = await expireProPasses(now);
+    const notPass = notLike(subscription.providerId, `${PRO_PASS_PREFIX}%`);
+
     const overdue = await db
       .select({ provider: subscription.provider, providerId: subscription.providerId })
       .from(subscription)
       .where(
         and(
           eq(subscription.status, "active"),
+          notPass,
           lte(subscription.currentPeriodEnd, new Date(now.getTime() - RENEWAL_GRACE_MS))
         )
       );
@@ -56,6 +62,7 @@ export async function GET(request: Request) {
         and(
           eq(subscription.status, "active"),
           eq(subscription.interval, "yearly"),
+          notPass,
           gt(subscription.currentPeriodEnd, now)
         )
       );
@@ -86,6 +93,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: failed === 0,
+      expiredPasses,
       resynced: overdue.length - failed,
       failed,
       creditsGranted: granted,

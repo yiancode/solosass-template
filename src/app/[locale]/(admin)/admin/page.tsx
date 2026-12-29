@@ -13,6 +13,7 @@ import { user } from "@/db/schema/auth";
 import { creditTransaction } from "@/db/schema/credits";
 import { subscription } from "@/db/schema/subscriptions";
 import { auth } from "@/lib/auth";
+import { expireProPasses } from "@/lib/payment/pro-pass";
 
 export const metadata: Metadata = { title: "Admin Overview" };
 
@@ -20,6 +21,8 @@ export default async function AdminOverviewPage() {
   const t = await getTranslations("admin");
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session || session.user.role !== "admin") redirect("/dashboard");
+
+  await expireProPasses();
 
   const thirtyDaysAgo = subDays(new Date(), 30);
   const sevenDaysAgo = subDays(new Date(), 7);

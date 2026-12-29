@@ -48,9 +48,19 @@ const DEFAULT_CONFIG: RateLimitConfig = { maxRequests: 20, windowSeconds: 60 };
 export class MemoryRateLimitStore implements RateLimitStore {
   private counts = new Map<string, number>();
 
+  private prune(now = Date.now()) {
+    if (this.counts.size <= 5000) return;
+    for (const key of this.counts.keys()) {
+      const stamp = Number(key.slice(key.lastIndexOf(":") + 1));
+      if (Number.isFinite(stamp) && stamp < now - 3_600_000) this.counts.delete(key);
+    }
+    while (this.counts.size > 5000) this.counts.delete(this.counts.keys().next().value as string);
+  }
+
   async increment(key: string, windowStart: number, windowMs: number) {
     const current = (this.counts.get(`${key}:${windowStart}`) ?? 0) + 1;
     this.counts.set(`${key}:${windowStart}`, current);
+    this.prune();
     return { current, previous: this.counts.get(`${key}:${windowStart - windowMs}`) ?? 0 };
   }
 
@@ -138,6 +148,7 @@ export async function purgeExpiredRateLimitBuckets(now = new Date()): Promise<vo
 
 const postgresStore = new PostgresRateLimitStore();
 let testStore: RateLimitStore | undefined;
+const memoryFallback = new MemoryRateLimitStore();
 
 /** Stores in order of preference; later entries are used if an earlier one is unreachable. */
 function resolveStores(): RateLimitStore[] {
@@ -147,7 +158,9 @@ function resolveStores(): RateLimitStore[] {
   }
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  return url && token ? [new UpstashRateLimitStore(url, token), postgresStore] : [postgresStore];
+  return url && token
+    ? [new UpstashRateLimitStore(url, token), postgresStore, memoryFallback]
+    : [postgresStore, memoryFallback];
 }
 
 /**

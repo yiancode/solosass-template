@@ -135,3 +135,57 @@ test("creem: verifies the bare hex digest and reads eventType/object", () => {
     );
   }
 });
+
+test("creem: parses refund.created for subscription and checkout", () => {
+  const creem = new CreemProvider();
+  const parse = (object: object) => {
+    const body = JSON.stringify({ id: "evt_ref", eventType: "refund.created", object });
+    const signature = createHmac("sha256", CREEM_SECRET).update(body).digest("hex");
+    return creem.parseWebhookEvent(body, new Headers({ "creem-signature": signature }));
+  };
+  const sub = parse({
+    id: "ref_1",
+    status: "succeeded",
+    refund_amount: 250,
+    refund_currency: "usd",
+    reason: "requested",
+    subscription: { id: "sub_1", metadata: { userId: "u1" } },
+    customer: { id: "cus_1" },
+    transaction: { id: "txn_1", amount_paid: 1000, currency: "usd" },
+  });
+  assert.equal(sub.reversal?.kind, "refund");
+  assert.equal(sub.subscriptionId, "sub_1");
+  assert.equal(sub.customerId, "cus_1");
+  assert.equal(sub.amountCents, 250);
+  const one = parse({
+    id: "ref_2",
+    status: "succeeded",
+    refund_amount: 100,
+    refund_currency: "usd",
+    checkout: { id: "chk_1", metadata: { userId: "u2", packKey: "credits_100" } },
+    transaction: { id: "txn_2", amount_paid: 100, currency: "usd", customer: { id: "cus_2" } },
+  });
+  assert.equal(one.reversal?.paymentId, "chk_1");
+  assert.deepEqual(one.metadata, { userId: "u2", packKey: "credits_100" });
+});
+
+test("creem: parses dispute.created", () => {
+  const creem = new CreemProvider();
+  const body = JSON.stringify({
+    id: "evt_disp",
+    eventType: "dispute.created",
+    object: {
+      id: "disp_1",
+      amount: 300,
+      currency: "usd",
+      transaction: { id: "txn_1", amount_paid: 1000, currency: "usd", customer: { id: "cus_1" } },
+      checkout: { id: "chk_1", metadata: { userId: "u1" } },
+    },
+  });
+  const signature = createHmac("sha256", CREEM_SECRET).update(body).digest("hex");
+  const event = creem.parseWebhookEvent(body, new Headers({ "creem-signature": signature }));
+  assert.equal(event.reversal?.kind, "dispute");
+  assert.equal(event.reversal?.reversalId, "disp_1");
+  assert.equal(event.customerId, "cus_1");
+  assert.equal(event.amountCents, 300);
+});

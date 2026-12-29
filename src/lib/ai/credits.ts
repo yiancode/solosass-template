@@ -380,6 +380,65 @@ export async function refundCredits(
   }
 }
 
+export async function revokeCredits(
+  userId: string,
+  maxAmount: number,
+  description: string,
+  options: { referenceId: string; type?: CreditSource }
+): Promise<{ revoked: number; alreadyProcessed: boolean }> {
+  if (maxAmount <= 0) return { revoked: 0, alreadyProcessed: false };
+  try {
+    return await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: creditTransaction.id })
+        .from(creditTransaction)
+        .where(eq(creditTransaction.referenceId, options.referenceId))
+        .limit(1);
+      if (existing) return { revoked: 0, alreadyProcessed: true };
+      const [account] = await tx
+        .select()
+        .from(creditAccount)
+        .where(eq(creditAccount.userId, userId));
+      if (!account || account.balance <= 0) return { revoked: 0, alreadyProcessed: false };
+      const amount = Math.min(account.balance, maxAmount);
+      const [updated] = await tx
+        .update(creditAccount)
+        .set({ balance: sql`${creditAccount.balance} - ${amount}`, updatedAt: new Date() })
+        .where(and(eq(creditAccount.userId, userId), gte(creditAccount.balance, amount)))
+        .returning({ balance: creditAccount.balance });
+      if (!updated) return { revoked: 0, alreadyProcessed: false };
+      const batches = await tx
+        .select()
+        .from(creditBatch)
+        .where(and(eq(creditBatch.userId, userId), gt(creditBatch.remaining, 0)))
+        .orderBy(asc(creditBatch.expiresAt), asc(creditBatch.createdAt));
+      let left = amount;
+      for (const batch of batches) {
+        if (left <= 0) break;
+        const take = Math.min(left, batch.remaining);
+        await tx
+          .update(creditBatch)
+          .set({ remaining: sql`${creditBatch.remaining} - ${take}` })
+          .where(eq(creditBatch.id, batch.id));
+        left -= take;
+      }
+      await tx.insert(creditTransaction).values({
+        id: nanoid(),
+        userId,
+        type: options.type ?? "refund",
+        amount: -amount,
+        balance: updated.balance,
+        description,
+        referenceId: options.referenceId,
+      });
+      return { revoked: amount, alreadyProcessed: false };
+    });
+  } catch (error) {
+    if (isDuplicateReferenceError(error)) return { revoked: 0, alreadyProcessed: true };
+    throw error;
+  }
+}
+
 /**
  * Get user's current credit balance.
  */

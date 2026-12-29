@@ -4,6 +4,9 @@ import { getTranslations } from "next-intl/server";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { siteConfig } from "@/config/site.config";
+import { getEnabledOAuthProviders } from "@/lib/auth/providers";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Sign In",
@@ -24,21 +27,23 @@ export default async function SignInPage() {
         </div>
 
         {/* OAuth Buttons */}
-        <OAuthButtons callbackURL="/dashboard" />
+        <OAuthButtons providers={getEnabledOAuthProviders()} callbackURL="/dashboard" />
 
         {/* Divider */}
         {siteConfig.auth.enabledProviders.includes("email") && (
           <>
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t" />
+            {getEnabledOAuthProviders().length > 0 && (
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-background px-2 text-muted-foreground">
+                    {t("orContinueWith")}
+                  </span>
+                </div>
               </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-background px-2 text-muted-foreground">
-                  {t("orContinueWith")}
-                </span>
-              </div>
-            </div>
+            )}
 
             <SignInForm />
           </>

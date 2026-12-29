@@ -1,14 +1,17 @@
 #!/bin/bash
 # =============================================================================
 # SoloSaaS Production Deployment Script
-# Target: solo.ai80.vip (106.53.117.99)
+# Configure via environment variables:
+#   DEPLOY_SERVER_IP    (required) server IP or hostname
+#   DEPLOY_SERVER_USER  (optional) SSH user, defaults to root
+# Example: DEPLOY_SERVER_IP=203.0.113.10 ./deploy.sh
 # Strategy: Build on server using Node.js v22 + pnpm
 # =============================================================================
 
 set -e
 
-SERVER_USER="root"
-SERVER_IP="106.53.117.99"
+SERVER_USER="${DEPLOY_SERVER_USER:-root}"
+SERVER_IP="${DEPLOY_SERVER_IP:?Set DEPLOY_SERVER_IP to the target server IP or hostname}"
 SERVER_DIR="/www/wwwroot/solo.ai80.vip"
 APP_NAME="solosass"
 REPO_URL="https://github.com/yiancode/solosass-template.git"

@@ -14,6 +14,15 @@ interface BaseCheckoutParams {
   currency?: "usd" | "cny";
   /** Workspace the purchase is made for */
   organizationId?: string;
+  /** Marks special purchases, e.g. "pro_pass" for a one-time Pro pass */
+  purchaseKind?: string;
+}
+
+/** A one-time Pro pass: Pro access for a fixed span, paid once, never renewed. */
+export interface ProPassParams extends BaseCheckoutParams {
+  interval: BillingInterval;
+  description: string;
+  purchaseKind: "pro_pass";
 }
 
 export interface CheckoutParams extends BaseCheckoutParams {
@@ -22,6 +31,7 @@ export interface CheckoutParams extends BaseCheckoutParams {
 
 export interface OneTimeParams extends BaseCheckoutParams {
   description: string;
+  interval?: BillingInterval;
 }
 
 export interface PortalParams {
@@ -61,6 +71,16 @@ export interface ProviderWebhookEvent {
   customerId?: string | null;
   /** Metadata we attached at checkout, as echoed back by the event */
   metadata?: Record<string, string>;
+  reversal?: {
+    kind: "refund" | "dispute";
+    reversalId: string;
+    paymentId?: string;
+    transactionId?: string;
+    amountCents?: number | null;
+    totalPaidCents?: number | null;
+    currency?: string | null;
+    reason?: string | null;
+  };
 }
 
 export interface PaymentProvider {

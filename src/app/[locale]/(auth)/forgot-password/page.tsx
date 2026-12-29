@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+import { isEmailVerificationEnabled } from "@/lib/auth/providers";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Forgot Password" };
 
@@ -16,7 +19,11 @@ export default async function ForgotPasswordPage() {
           <h1 className="text-2xl font-bold">{t("title")}</h1>
           <p className="text-muted-foreground mt-2 text-sm">{t("subtitle")}</p>
         </div>
-        <ForgotPasswordForm />
+        {isEmailVerificationEnabled() ? (
+          <ForgotPasswordForm />
+        ) : (
+          <p className="text-center text-sm text-muted-foreground">{t("unavailable")}</p>
+        )}
         <p className="text-center text-sm text-muted-foreground">
           {tAuth("hasAccount")}{" "}
           <Link href="/sign-in" className="text-foreground underline-offset-4 hover:underline">
