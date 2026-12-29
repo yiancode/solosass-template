@@ -50,7 +50,12 @@ export default async function HomePage() {
       <Hero />
       <LogoCloud />
       <Features />
-      <Pricing />
+      <Pricing
+        showProPass={Boolean(
+          siteConfig.plans.find((p) => p.key === "pro")?.creemProPassProductIds?.monthly ||
+            siteConfig.plans.find((p) => p.key === "pro")?.creemProPassProductIds?.yearly
+        )}
+      />
       <FAQ />
       <CTA />
     </>

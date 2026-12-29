@@ -6,11 +6,11 @@ import { auth } from "@/lib/auth";
 import { getPaymentProvider } from "@/lib/payment";
 import { parseProvider } from "@/lib/payment/checkout-guards";
 import { CUSTOMER_ID_FIELD } from "@/lib/payment/customers";
-
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+import { resolvePaymentAppUrl } from "@/lib/payment/http";
 
 export async function POST(request: NextRequest) {
   try {
+    const appUrl = resolvePaymentAppUrl();
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
 
     const { url } = await getPaymentProvider(provider).createPortalSession({
       customerId,
-      returnUrl: `${APP_URL}/settings/billing`,
+      returnUrl: `${appUrl}/settings/billing`,
     });
     return NextResponse.json({ url });
   } catch (error) {

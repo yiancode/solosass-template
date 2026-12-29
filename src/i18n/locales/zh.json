@@ -121,11 +121,13 @@
     "signInFailed": "登录失败，请重试。",
     "signUpFailed": "注册失败，请重试。",
     "accountCreated": "账号创建成功！请查看邮箱验证。",
+    "checkEmailVerify": "请查看邮箱以验证你的账号。",
     "authFailed": "认证失败，请重试。",
     "namePlaceholder": "你的姓名",
     "emailPlaceholder": "you@example.com",
     "passwordPlaceholder": "至少 8 个字符",
     "signInContinue": "登录后继续",
+    "createAccountSubtitle": "创建账号，开始使用",
     "wechatLoginSubtitle": "使用微信扫码登录",
     "wechatOtherMethods": "其他登录方式",
     "wechatLoadFailed": "二维码加载失败",
@@ -236,6 +238,9 @@
     "billedYearly": "每年支付 {amount}",
     "creditsPerMonth": "每月 {count} 个 AI 积分",
     "signupCredits": "注册赠送 {count} 个 AI 积分",
+    "oneTimePass": "购买一次性 Pro 通行证",
+    "oneTimePassMonthlyNote": "一次付费，享受 30 天 Pro 权益",
+    "oneTimePassYearlyNote": "一次付费，享受 365 天 Pro 权益",
     "features": {
       "basicModels": "使用基础模型",
       "communitySupport": "社区支持",
@@ -399,6 +404,7 @@
     "checkEmail": "查看邮箱",
     "checkEmailDesc": "如果 {email} 对应的账号存在，你将收到密码重置链接。",
     "backToSignIn": "返回登录",
+    "unavailable": "由于未配置邮件服务，暂时无法重置密码。",
     "failed": "发送重置邮件失败，请重试。"
   },
   "resetPassword": {

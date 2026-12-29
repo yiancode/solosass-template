@@ -1,6 +1,7 @@
 import {
   checkoutMetadata,
   normalizeMetadata,
+  PaymentConfigError,
   parseDate,
   paymentRequest,
   requirePaymentEnv,
@@ -15,6 +16,22 @@ import type {
   ProviderWebhookEvent,
   SubscriptionStatus,
 } from "./types";
+
+export function getCreemApiMode(apiKey: string): "test" | "live" {
+  return apiKey.startsWith("creem_test_") ? "test" : "live";
+}
+export function validateCreemConfig(apiKey: string, env: NodeJS.ProcessEnv = process.env): void {
+  if (!apiKey || /your_creem|placeholder/i.test(apiKey))
+    throw new PaymentConfigError("Invalid CREEM_API_KEY");
+  if (
+    env.NODE_ENV === "production" &&
+    getCreemApiMode(apiKey) === "test" &&
+    env.CREEM_ALLOW_TEST_MODE !== "true"
+  )
+    throw new PaymentConfigError(
+      "Creem test API key is being used in production. Switch to a live key or set CREEM_ALLOW_TEST_MODE=true."
+    );
+}
 
 type Reference = string | { id: string } | null | undefined;
 
@@ -36,6 +53,23 @@ interface CreemCheckout {
   customer?: Reference;
   subscription?: Reference;
   metadata?: unknown;
+}
+interface CreemReversal {
+  id: string;
+  customer?: Reference;
+  checkout?: Reference & { metadata?: unknown };
+  subscription?: Reference & { metadata?: unknown };
+  transaction?: Reference & {
+    customer?: Reference;
+    subscription?: Reference;
+    amount_paid?: number;
+  };
+  refund_amount?: number;
+  refund_currency?: string;
+  amount?: number;
+  currency?: string;
+  reason?: string;
+  order?: { amount_paid?: number };
 }
 
 const STATUS: Record<string, SubscriptionStatus> = {
@@ -61,7 +95,8 @@ export class CreemProvider implements PaymentProvider {
 
   private request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const apiKey = requirePaymentEnv("CREEM_API_KEY");
-    const host = apiKey.startsWith("creem_test_") ? "test-api.creem.io" : "api.creem.io";
+    validateCreemConfig(apiKey);
+    const host = getCreemApiMode(apiKey) === "test" ? "test-api.creem.io" : "api.creem.io";
     return paymentRequest<T>(`https://${host}/v1${path}`, {
       method,
       headers: { "x-api-key": apiKey },
@@ -157,6 +192,34 @@ export class CreemProvider implements PaymentProvider {
         periodPaid: event.eventType === "subscription.paid",
         amountCents: sub.last_transaction?.amount_paid,
         currency: sub.last_transaction?.currency,
+      };
+    }
+
+    if (event.eventType === "refund.created" || event.eventType === "dispute.created") {
+      const obj = event.object as CreemReversal;
+      const isRefund = event.eventType === "refund.created";
+      const amountCents = isRefund ? obj.refund_amount : obj.amount;
+      const currency = isRefund ? obj.refund_currency : obj.currency;
+      const checkout = obj.checkout && typeof obj.checkout === "object" ? obj.checkout : undefined;
+      const subscription =
+        obj.subscription && typeof obj.subscription === "object" ? obj.subscription : undefined;
+      return {
+        ...base,
+        customerId: idOf(obj.customer) ?? idOf(obj.transaction?.customer),
+        subscriptionId: idOf(obj.subscription) ?? idOf(obj.transaction?.subscription) ?? undefined,
+        metadata: normalizeMetadata(checkout?.metadata ?? subscription?.metadata),
+        amountCents,
+        currency,
+        reversal: {
+          kind: isRefund ? "refund" : "dispute",
+          reversalId: obj.id,
+          paymentId: idOf(obj.checkout) ?? undefined,
+          transactionId: idOf(obj.transaction) ?? undefined,
+          amountCents,
+          totalPaidCents: obj.transaction?.amount_paid ?? obj.order?.amount_paid ?? null,
+          currency,
+          reason: isRefund ? (obj.reason ?? null) : null,
+        },
       };
     }
 

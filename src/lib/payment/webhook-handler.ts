@@ -4,15 +4,26 @@ import { NextResponse } from "next/server";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { user } from "@/db/schema/auth";
+import { creditTransaction } from "@/db/schema/credits";
+import { subscription } from "@/db/schema/subscriptions";
 import { webhookLog } from "@/db/schema/webhooks";
-import { addCredits } from "@/lib/ai/credits";
+import { addCredits, revokeCredits } from "@/lib/ai/credits";
 import { recordAuditEvent } from "@/lib/audit";
 import { createNotification } from "@/lib/notifications";
 import { sendPurchaseSuccessEmail } from "@/mail";
-import { saveCustomerId } from "./customers";
+import { findUserIdByCustomer, saveCustomerId } from "./customers";
 import { PaymentConfigError } from "./http";
 import { getPaymentProvider } from "./index";
+import {
+  grantProPass,
+  type ProPassLike,
+  proPassCreditExpiryDays,
+  proPassCreditReference,
+  resolveProPassFromMetadata,
+  revokeProPass,
+} from "./pro-pass";
 import type { PaymentProviderName } from "./provider-names";
+import { buildReversalReferenceId, calculateReversalCredits } from "./reversal";
 import { syncSubscription, trackConversion } from "./sync-subscription";
 import type { ProviderWebhookEvent } from "./types";
 import {
@@ -83,7 +94,161 @@ async function applyEvent(
     });
     handled = result === "synced" || handled;
   }
+  if (event.reversal) {
+    handled = (await handleReversal(provider, event, event.reversal)) || handled;
+  }
   return handled;
+}
+
+async function handleReversal(
+  provider: PaymentProviderName,
+  event: ProviderWebhookEvent,
+  reversal: NonNullable<ProviderWebhookEvent["reversal"]>
+): Promise<boolean> {
+  let userId = event.metadata?.userId;
+  let grantedCredits =
+    resolveCreditPackFromMetadata(event.metadata, siteConfig)?.credits ??
+    resolveProPassFromMetadata(event.metadata, siteConfig)?.credits ??
+    0;
+  // A refunded or disputed pass ends right away; a no-op for any other payment.
+  if (reversal.paymentId) await revokeProPass(provider, reversal.paymentId);
+  if ((!userId || !grantedCredits) && reversal.paymentId) {
+    const [tx] = await db
+      .select({ userId: creditTransaction.userId, amount: creditTransaction.amount })
+      .from(creditTransaction)
+      .where(
+        eq(creditTransaction.referenceId, `${provider}:checkout:${reversal.paymentId}:credits`)
+      )
+      .limit(1);
+    if (tx) {
+      userId = userId ?? tx.userId;
+      grantedCredits = grantedCredits || tx.amount;
+    }
+  }
+  let creditsRevoked = 0;
+  let alreadyProcessed = false;
+  if (userId && grantedCredits > 0) {
+    const result = await revokeCredits(
+      userId,
+      calculateReversalCredits(grantedCredits, reversal),
+      `${reversal.kind} processed`,
+      { referenceId: buildReversalReferenceId(provider, reversal), type: "refund" }
+    );
+    creditsRevoked = result.revoked;
+    alreadyProcessed = result.alreadyProcessed;
+  }
+  if (reversal.kind === "dispute" && event.subscriptionId) {
+    await db
+      .update(subscription)
+      .set({ status: "past_due", updatedAt: new Date() })
+      .where(eq(subscription.providerId, event.subscriptionId));
+  }
+  recordAuditEvent({
+    action: reversal.kind === "refund" ? "billing.refund_processed" : "billing.dispute_created",
+    actorId: userId ?? null,
+    targetType: "payment",
+    targetId: reversal.reversalId,
+    metadata: {
+      provider,
+      kind: reversal.kind,
+      reversalId: reversal.reversalId,
+      paymentId: reversal.paymentId,
+      subscriptionId: event.subscriptionId,
+      creditsRevoked,
+      alreadyProcessed,
+    },
+  });
+  return true;
+}
+
+/**
+ * Activate or extend a one-time Pro pass and grant its credits.
+ * Safe to repeat: the pass row is keyed by checkout, and the credit grant by payment.
+ */
+async function fulfillProPass(
+  provider: PaymentProviderName,
+  event: ProviderWebhookEvent,
+  purchase: NonNullable<ProviderWebhookEvent["purchase"]>,
+  pass: ProPassLike
+): Promise<boolean> {
+  let userId = event.metadata?.userId;
+  if (userId) {
+    const [row] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId));
+    if (!row) userId = undefined;
+  }
+  if (!userId && event.customerId) {
+    userId = (await findUserIdByCustomer(provider, event.customerId)) ?? undefined;
+  }
+  if (!userId) return false;
+
+  const [buyer] = await db.select().from(user).where(eq(user.id, userId));
+  if (!buyer) return false;
+
+  if (event.customerId) await saveCustomerId(provider, userId, event.customerId);
+
+  const { created, period } = await grantProPass({
+    provider,
+    paymentId: purchase.paymentId,
+    userId,
+    interval: pass.interval,
+    organizationId: event.metadata?.organizationId ?? null,
+  });
+
+  const added = await addCredits(
+    userId,
+    pass.credits,
+    "subscription_grant",
+    `Pro pass credits: ${pass.days} days`,
+    {
+      expiryDays: proPassCreditExpiryDays(pass.interval),
+      referenceId: proPassCreditReference(provider, purchase.paymentId),
+    }
+  );
+  if (!created && !added) return true;
+
+  if (added) {
+    await trackConversion(userId, {
+      listPriceCents: Math.round(pass.price * 100),
+      paidCents: event.amountCents,
+      currency: event.currency,
+    });
+  }
+
+  recordAuditEvent({
+    action: "billing.pro_pass_purchased",
+    actorId: userId,
+    targetType: "payment",
+    targetId: purchase.paymentId,
+    metadata: {
+      provider,
+      interval: pass.interval,
+      days: pass.days,
+      credits: pass.credits,
+      periodStart: period.start.toISOString(),
+      periodEnd: period.end.toISOString(),
+      amountCents: event.amountCents,
+    },
+  });
+
+  if (!created) return true;
+
+  const amount = formatAmount(event.amountCents, event.currency);
+  await sendPurchaseSuccessEmail(
+    buyer.email,
+    buyer.name || "there",
+    `Pro Pass (${pass.days} days)`,
+    pass.credits,
+    amount,
+    "one-time"
+  );
+  await createNotification(
+    userId,
+    "payment_success",
+    "Purchase successful",
+    `Your Pro pass is active until ${period.end.toISOString().slice(0, 10)}. ${pass.credits} credits have been added to your account.`,
+    { credits: pass.credits, amount }
+  );
+  return true;
 }
 
 /** Grant the credits of a one-time pack. Safe to repeat: the grant is keyed by payment. */
@@ -92,6 +257,9 @@ async function fulfillPurchase(
   event: ProviderWebhookEvent,
   purchase: NonNullable<ProviderWebhookEvent["purchase"]>
 ): Promise<boolean> {
+  const pass = resolveProPassFromMetadata(event.metadata, siteConfig);
+  if (pass) return fulfillProPass(provider, event, purchase, pass);
+
   const pack = resolveCreditPackFromMetadata(event.metadata, siteConfig);
   const userId = event.metadata?.userId;
   if (!pack || !userId) return false;

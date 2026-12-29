@@ -1,10 +1,11 @@
 import { APIError } from "better-auth/api";
-import { and, count, eq, inArray, ne, notExists, sql } from "drizzle-orm";
+import { and, count, eq, inArray, ne, notExists, notLike, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { organization, organizationMember } from "@/db/schema/organizations";
 import { subscription } from "@/db/schema/subscriptions";
 import { planAccountDeletion } from "@/lib/organizations/policy";
 import { getPaymentProvider } from "@/lib/payment";
+import { PRO_PASS_PREFIX } from "@/lib/payment/pro-pass";
 import { willRenew } from "@/lib/payment/sync-plan";
 import { DELETE_ACCOUNT_ERRORS } from "./delete-account-errors";
 
@@ -34,7 +35,14 @@ async function cancelRenewingSubscriptions(userId: string) {
   const rows = await db
     .select({ provider: subscription.provider, providerId: subscription.providerId })
     .from(subscription)
-    .where(and(eq(subscription.userId, userId), ne(subscription.status, "canceled")));
+    .where(
+      and(
+        eq(subscription.userId, userId),
+        ne(subscription.status, "canceled"),
+        // One-time passes have no gateway subscription to cancel.
+        notLike(subscription.providerId, `${PRO_PASS_PREFIX}%`)
+      )
+    );
 
   for (const row of rows) {
     const gateway = getPaymentProvider(row.provider);
