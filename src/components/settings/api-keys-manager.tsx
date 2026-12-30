@@ -27,11 +27,13 @@ interface ApiKey {
 }
 
 function CopyButton({ text }: { text: string }) {
+  const t = useTranslations("apiKeys");
   const [copied, setCopied] = useState(false);
   return (
     <Button
       variant="ghost"
       size="icon"
+      aria-label={t("copyKey")}
       className="h-7 w-7 shrink-0"
       onClick={async () => {
         await navigator.clipboard.writeText(text);
@@ -169,13 +171,13 @@ export function ApiKeysManager() {
           if (!open) setRevealedKey(null);
         }}
       >
-        <DialogContent>
+        <DialogContent className="grid-cols-1">
           <DialogHeader>
             <DialogTitle>{t("copyKey")}</DialogTitle>
             <DialogDescription>{t("copyKeyDesc")}</DialogDescription>
           </DialogHeader>
           <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 font-mono text-sm">
-            <span className="flex-1 truncate">{revealedKey}</span>
+            <span className="min-w-0 flex-1 select-all break-all">{revealedKey}</span>
             {revealedKey && <CopyButton text={revealedKey} />}
           </div>
           <DialogFooter>

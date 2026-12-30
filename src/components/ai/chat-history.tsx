@@ -1,12 +1,13 @@
 "use client";
 
 import { formatDistanceToNow } from "date-fns";
-import { MessageSquare, Plus, Trash2 } from "lucide-react";
+import { History, MessageSquare, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ interface ChatHistoryProps {
 export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryProps) {
   const t = useTranslations("ai");
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [chats, setChats] = useState<Chat[]>([]);
   const [loadingDelete, setLoadingDelete] = useState<string | null>(null);
 
@@ -66,13 +68,14 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
     }
   };
 
-  const handleNew = () => {
-    onSelectChat(null);
-    router.push("?");
+  const selectChat = (id: string | null) => {
+    setOpen(false);
+    onSelectChat(id);
+    router.push(id ? `?id=${encodeURIComponent(id)}` : "?");
   };
 
-  return (
-    <div className="flex flex-col h-full border-r w-60 shrink-0">
+  const history = (
+    <div className="flex flex-col h-full min-h-0">
       {/* New Chat button */}
       <div className="p-2 border-b">
         <Button
@@ -80,7 +83,7 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
           size="sm"
           className="w-full gap-2"
           disabled={busy || loadingDelete !== null}
-          onClick={handleNew}
+          onClick={() => selectChat(null)}
         >
           <Plus className="h-4 w-4" />
           {t("newChat")}
@@ -108,12 +111,11 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
                   type="button"
                   className="text-left flex-1 min-w-0 text-sm"
                   disabled={busy || loadingDelete !== null}
-                  onClick={() => {
-                    onSelectChat(chat.id);
-                    router.push(`?id=${encodeURIComponent(chat.id)}`);
-                  }}
+                  onClick={() => selectChat(chat.id)}
                 >
-                  <span className="line-clamp-2 leading-snug">{chat.title}</span>
+                  <span className="line-clamp-2 leading-snug [overflow-wrap:anywhere]">
+                    {chat.title}
+                  </span>
                   <span className="text-xs text-muted-foreground mt-0.5 block">
                     {formatDistanceToNow(new Date(chat.updatedAt), { addSuffix: true })}
                   </span>
@@ -122,7 +124,7 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
                   type="button"
                   onClick={(e) => handleDelete(e, chat.id)}
                   disabled={busy || loadingDelete !== null}
-                  className="shrink-0 rounded p-1 hover:bg-destructive/10 hover:text-destructive md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                  className="shrink-0 rounded p-1 hover:bg-destructive/10 hover:text-destructive lg:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                   aria-label={t("deleteChat")}
                 >
                   <Trash2 className="h-3 w-3" />
@@ -133,5 +135,30 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
         )}
       </ScrollArea>
     </div>
+  );
+
+  return (
+    <>
+      <aside
+        className="absolute inset-y-0 left-0 hidden w-60 border-r lg:block"
+        aria-label={t("chatHistory")}
+      >
+        {history}
+      </aside>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <Button variant="outline" size="icon" className="lg:hidden" aria-label={t("chatHistory")}>
+            <History />
+          </Button>
+        </DialogTrigger>
+        <DialogContent
+          aria-describedby={undefined}
+          className="h-[min(75dvh,32rem)] grid-cols-1 grid-rows-[auto_minmax(0,1fr)]"
+        >
+          <DialogTitle>{t("chatHistory")}</DialogTitle>
+          {history}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
