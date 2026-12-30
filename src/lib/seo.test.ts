@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { GET as getLocaleLlms } from "@/app/[locale]/llms.txt/route";
+import { GET as getLocaleLlmsFull } from "@/app/[locale]/llms-full.txt/route";
+import { GET as getRootLlms } from "@/app/llms.txt/route";
+import { GET as getRootLlmsFull } from "@/app/llms-full.txt/route";
 import { useCases } from "@/config/pseo.config";
 import { siteConfig } from "@/config/site.config";
 import { routing } from "@/i18n/routing";
@@ -31,4 +35,16 @@ test("use cases are unique and complete in every locale", () => {
       assert.ok(content.benefits.length > 0 && content.steps.length > 0 && content.faq.length > 0);
     }
   }
+});
+
+test("locale-prefixed llms.txt and llms-full.txt match root routes", async () => {
+  const [rootRes, localeRes] = await Promise.all([getRootLlms(), getLocaleLlms()]);
+  assert.equal(localeRes.status, 200);
+  assert.match(localeRes.headers.get("content-type") ?? "", /^text\/plain/);
+  assert.equal(await localeRes.text(), await rootRes.text());
+
+  const [rootFullRes, localeFullRes] = await Promise.all([getRootLlmsFull(), getLocaleLlmsFull()]);
+  assert.equal(localeFullRes.status, 200);
+  assert.match(localeFullRes.headers.get("content-type") ?? "", /^text\/plain/);
+  assert.equal(await localeFullRes.text(), await rootFullRes.text());
 });

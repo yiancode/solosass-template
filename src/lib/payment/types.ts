@@ -75,6 +75,8 @@ export interface ProviderWebhookEvent {
     kind: "refund" | "dispute";
     reversalId: string;
     paymentId?: string;
+    checkoutId?: string;
+    orderId?: string;
     transactionId?: string;
     amountCents?: number | null;
     totalPaidCents?: number | null;

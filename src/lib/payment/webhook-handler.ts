@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { NextResponse } from "next/server";
 import { siteConfig } from "@/config/site.config";
@@ -23,7 +23,11 @@ import {
   revokeProPass,
 } from "./pro-pass";
 import type { PaymentProviderName } from "./provider-names";
-import { buildReversalReferenceId, calculateReversalCredits } from "./reversal";
+import {
+  buildReversalReferenceId,
+  calculateReversalCredits,
+  collectReversalPaymentIds,
+} from "./reversal";
 import { syncSubscription, trackConversion } from "./sync-subscription";
 import type { ProviderWebhookEvent } from "./types";
 import {
@@ -110,21 +114,29 @@ async function handleReversal(
     resolveCreditPackFromMetadata(event.metadata, siteConfig)?.credits ??
     resolveProPassFromMetadata(event.metadata, siteConfig)?.credits ??
     0;
+  const paymentIds = collectReversalPaymentIds(reversal);
   // A refunded or disputed pass ends right away; a no-op for any other payment.
-  if (reversal.paymentId) await revokeProPass(provider, reversal.paymentId);
-  if ((!userId || !grantedCredits) && reversal.paymentId) {
-    const [tx] = await db
-      .select({ userId: creditTransaction.userId, amount: creditTransaction.amount })
-      .from(creditTransaction)
-      .where(
-        eq(creditTransaction.referenceId, `${provider}:checkout:${reversal.paymentId}:credits`)
-      )
-      .limit(1);
-    if (tx) {
-      userId = userId ?? tx.userId;
-      grantedCredits = grantedCredits || tx.amount;
+  for (const paymentId of paymentIds) {
+    await revokeProPass(provider, paymentId);
+  }
+  const grantRefs = paymentIds.map((id) => `${provider}:checkout:${id}:credits`);
+  const grantRows = grantRefs.length
+    ? await db
+        .select({
+          userId: creditTransaction.userId,
+          amount: creditTransaction.amount,
+          batchId: creditTransaction.batchId,
+        })
+        .from(creditTransaction)
+        .where(inArray(creditTransaction.referenceId, grantRefs))
+    : [];
+  if (grantRows.length > 0) {
+    userId = userId ?? grantRows[0]?.userId;
+    if (!grantedCredits) {
+      grantedCredits = grantRows.reduce((sum, row) => sum + Math.max(0, row.amount), 0);
     }
   }
+  const grantBatchIds = grantRows.flatMap((row) => (row.batchId ? [row.batchId] : []));
   let creditsRevoked = 0;
   let alreadyProcessed = false;
   if (userId && grantedCredits > 0) {
@@ -132,7 +144,11 @@ async function handleReversal(
       userId,
       calculateReversalCredits(grantedCredits, reversal),
       `${reversal.kind} processed`,
-      { referenceId: buildReversalReferenceId(provider, reversal), type: "refund" }
+      {
+        referenceId: buildReversalReferenceId(provider, reversal),
+        type: "refund",
+        ...(grantBatchIds.length > 0 ? { batchIds: grantBatchIds } : {}),
+      }
     );
     creditsRevoked = result.revoked;
     alreadyProcessed = result.alreadyProcessed;

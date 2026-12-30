@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getCreemApiMode, validateCreemConfig } from "./creem";
 import { resolvePaymentAppUrl } from "./http";
-import { buildReversalReferenceId, calculateReversalCredits } from "./reversal";
+import {
+  buildReversalReferenceId,
+  calculateReversalCredits,
+  collectReversalPaymentIds,
+} from "./reversal";
 
 test("reversal reference is deterministic across event ids", () => {
   const reversal = {
@@ -59,4 +63,19 @@ test("creem config and app URL validation", () => {
     resolvePaymentAppUrl({ APP_URL: "https://example.com/" } as unknown as NodeJS.ProcessEnv),
     "https://example.com"
   );
+});
+
+test("reversal payment IDs deduplicate checkout, order, payment and transaction IDs", () => {
+  assert.deepEqual(
+    collectReversalPaymentIds({
+      kind: "refund",
+      reversalId: "ref_1",
+      paymentId: "chk_1",
+      checkoutId: "chk_1",
+      orderId: "ord_1",
+      transactionId: "txn_1",
+    }),
+    ["chk_1", "ord_1", "txn_1"]
+  );
+  assert.deepEqual(collectReversalPaymentIds({ kind: "refund", reversalId: "ref_2" }), []);
 });

@@ -12,6 +12,7 @@ import { aiUsageLog } from "@/db/schema/ai";
 import { creditAccount } from "@/db/schema/credits";
 import { subscription } from "@/db/schema/subscriptions";
 import { auth } from "@/lib/auth";
+import { isFeatureEnabled } from "@/lib/features";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -88,16 +89,20 @@ export default async function DashboardPage() {
         </Card>
       </div>
 
-      <div className="flex gap-4 mb-8">
-        <Button asChild>
-          <Link href="/ai/chat">{t("startChat")}</Link>
-        </Button>
-        {!activeSub && (
-          <Button variant="outline" asChild>
-            <Link href="/pricing">{t("upgrade")}</Link>
-          </Button>
-        )}
-      </div>
+      {(isFeatureEnabled("aiChat") || !activeSub) && (
+        <div className="flex gap-4 mb-8">
+          {isFeatureEnabled("aiChat") && (
+            <Button asChild>
+              <Link href="/ai/chat">{t("startChat")}</Link>
+            </Button>
+          )}
+          {!activeSub && (
+            <Button variant="outline" asChild>
+              <Link href="/pricing">{t("upgrade")}</Link>
+            </Button>
+          )}
+        </div>
+      )}
 
       {recentUsage.length > 0 && (
         <Card>

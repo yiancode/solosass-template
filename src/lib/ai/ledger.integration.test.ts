@@ -183,3 +183,57 @@ test(
     await checkWallet(id, 20, 0);
   }
 );
+
+test(
+  "batch-scoped reversal only revokes the refunded purchase batch and preserves gift credits",
+  { skip },
+  async (t) => {
+    const id = await wallet(t, 0);
+    await addCredits(id, 100, "register_gift", "welcome gift", {
+      referenceId: `reg:${id}`,
+    });
+    const purchaseRef = `creem:checkout:chk_${nanoid()}:credits`;
+    await addCredits(id, 500, "purchase", "credit pack", {
+      referenceId: purchaseRef,
+    });
+    const [grantTx] = await db
+      .select({ batchId: creditTransaction.batchId })
+      .from(creditTransaction)
+      .where(eq(creditTransaction.referenceId, purchaseRef));
+    assert.ok(grantTx?.batchId);
+
+    // Spend 250 credits
+    const hold = await holdCredits(id, 250, "usage");
+    await settleCredits(hold, 250, "usage settled");
+
+    // Refund the 500-credit purchase scoped strictly to its grant batch
+    const [purchaseBatchBefore] = await db
+      .select()
+      .from(creditBatch)
+      .where(eq(creditBatch.id, grantTx.batchId));
+    const expectedRevoked = purchaseBatchBefore.remaining;
+    const revRef = `creem:refund:ref_${nanoid()}:credits`;
+    const first = await revokeCredits(id, 500, "refund processed", {
+      referenceId: revRef,
+      type: "refund",
+      batchIds: [grantTx.batchId],
+    });
+    assert.deepEqual(first, { revoked: expectedRevoked, alreadyProcessed: false });
+
+    // Replaying the same refund is strictly idempotent
+    const replay = await revokeCredits(id, 500, "refund replay", {
+      referenceId: revRef,
+      type: "refund",
+      batchIds: [grantTx.batchId],
+    });
+    assert.deepEqual(replay, { revoked: 0, alreadyProcessed: true });
+
+    // Purchase batch is now 0, and remaining balance equals untouched non-purchase credits
+    const [purchaseBatchAfter] = await db
+      .select()
+      .from(creditBatch)
+      .where(eq(creditBatch.id, grantTx.batchId));
+    assert.equal(purchaseBatchAfter.remaining, 0);
+    await checkWallet(id, 600 - 250 - expectedRevoked, 250);
+  }
+);

@@ -53,6 +53,8 @@ interface CreemCheckout {
   customer?: Reference;
   subscription?: Reference;
   metadata?: unknown;
+  amount?: number;
+  currency?: string;
 }
 interface CreemReversal {
   id: string;
@@ -85,6 +87,17 @@ const STATUS: Record<string, SubscriptionStatus> = {
 
 function idOf(value: Reference): string | null {
   return typeof value === "string" ? value : (value?.id ?? null);
+}
+
+function fieldId(obj: unknown, key: string): string | undefined {
+  if (!obj || typeof obj !== "object") return undefined;
+  const value = (obj as Record<string, unknown>)[key];
+  if (typeof value === "string" && value.length > 0) return value;
+  if (typeof value === "object" && value !== null) {
+    const id = (value as Record<string, unknown>).id;
+    return typeof id === "string" && id.length > 0 ? id : undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -175,8 +188,8 @@ export class CreemProvider implements PaymentProvider {
         metadata: normalizeMetadata(checkout.metadata),
         subscriptionId,
         periodPaid: subscriptionId !== undefined && checkout.order?.status === "paid",
-        amountCents: checkout.order?.amount_paid,
-        currency: checkout.order?.currency,
+        amountCents: checkout.order?.amount_paid ?? checkout.amount,
+        currency: (checkout.order?.currency ?? checkout.currency)?.toUpperCase(),
         ...(!subscriptionId &&
           checkout.order?.status === "paid" && { purchase: { paymentId: checkout.id } }),
       };
@@ -213,7 +226,14 @@ export class CreemProvider implements PaymentProvider {
         reversal: {
           kind: isRefund ? "refund" : "dispute",
           reversalId: obj.id,
-          paymentId: idOf(obj.checkout) ?? undefined,
+          paymentId:
+            idOf(obj.checkout) ??
+            fieldId(obj, "checkout_id") ??
+            fieldId(obj, "order") ??
+            fieldId(obj, "order_id") ??
+            undefined,
+          checkoutId: idOf(obj.checkout) ?? fieldId(obj, "checkout_id") ?? undefined,
+          orderId: fieldId(obj, "order") ?? fieldId(obj, "order_id") ?? undefined,
           transactionId: idOf(obj.transaction) ?? undefined,
           amountCents,
           totalPaidCents: obj.transaction?.amount_paid ?? obj.order?.amount_paid ?? null,

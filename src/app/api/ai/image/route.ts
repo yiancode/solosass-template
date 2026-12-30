@@ -9,6 +9,7 @@ import { type CreditHold, getBalance, holdCredits, settleCredits } from "@/lib/a
 import { IMAGE_SIZES } from "@/lib/ai/image-sizes";
 import { getImageModel } from "@/lib/ai/providers";
 import { auth } from "@/lib/auth";
+import { isFeatureEnabled } from "@/lib/features";
 import { rateLimitHeaders, reserveRateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 120;
@@ -21,6 +22,9 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  if (!isFeatureEnabled("aiImage")) {
+    return NextResponse.json({ error: "AI image generation is disabled" }, { status: 404 });
+  }
   const { model, quality, credits } = siteConfig.ai.image;
   let releaseRateLimit = () => {};
   let hold: CreditHold | null = null;

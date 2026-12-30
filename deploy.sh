@@ -2,8 +2,14 @@
 # =============================================================================
 # SoloSaaS Production Deployment Script
 # Configure via environment variables:
-#   DEPLOY_SERVER_IP    (required) server IP or hostname
-#   DEPLOY_SERVER_USER  (optional) SSH user, defaults to root
+#   DEPLOY_SERVER_IP      (required) server IP or hostname
+#   DEPLOY_SERVER_USER    (optional) SSH user, defaults to root
+#   DEPLOY_SERVER_DIR     (optional) remote app directory, defaults to /www/wwwroot/solo.ai80.vip
+#   DEPLOY_APP_NAME       (optional) PM2 process name, defaults to solosass
+#   DEPLOY_REPO_URL       (optional) Git repository URL
+#   DEPLOY_BRANCH         (optional) Git branch to deploy, defaults to main
+#   DEPLOY_PORT           (optional) local health-check port, defaults to 3000
+#   DEPLOY_NODE_BIN_DIR   (optional) Node.js bin dir on target server
 # Example: DEPLOY_SERVER_IP=203.0.113.10 ./deploy.sh
 # Strategy: Build on server using Node.js v22 + pnpm
 # =============================================================================
@@ -12,43 +18,50 @@ set -e
 
 SERVER_USER="${DEPLOY_SERVER_USER:-root}"
 SERVER_IP="${DEPLOY_SERVER_IP:?Set DEPLOY_SERVER_IP to the target server IP or hostname}"
-SERVER_DIR="/www/wwwroot/solo.ai80.vip"
-APP_NAME="solosass"
-REPO_URL="https://github.com/yiancode/solosass-template.git"
+SERVER_DIR="${DEPLOY_SERVER_DIR:-/www/wwwroot/solo.ai80.vip}"
+APP_NAME="${DEPLOY_APP_NAME:-solosass}"
+REPO_URL="${DEPLOY_REPO_URL:-https://github.com/yiancode/solosass-template.git}"
+BRANCH="${DEPLOY_BRANCH:-main}"
+DEPLOY_PORT="${DEPLOY_PORT:-3000}"
+NODE_BIN_DIR="${DEPLOY_NODE_BIN_DIR:-/www/server/nodejs/v22.18.0/bin}"
 
 echo "🚀 SoloSaaS Production Deployment"
 echo "=================================="
-echo "Target: ${SERVER_USER}@${SERVER_IP}:${SERVER_DIR}"
+echo "Target: ${SERVER_USER}@${SERVER_IP}:${SERVER_DIR} (${APP_NAME}, branch: ${BRANCH})"
 echo "Strategy: Server-side build (Node.js v22)"
 echo ""
 
-ssh "${SERVER_USER}@${SERVER_IP}" bash << 'REMOTE_SCRIPT'
+ssh "${SERVER_USER}@${SERVER_IP}" bash -s -- \
+  "$SERVER_DIR" "$APP_NAME" "$REPO_URL" "$BRANCH" "$DEPLOY_PORT" "$NODE_BIN_DIR" << 'REMOTE_SCRIPT'
 set -e
 
-SERVER_DIR="/www/wwwroot/solo.ai80.vip"
-APP_NAME="solosass"
-REPO_URL="https://github.com/yiancode/solosass-template.git"
+SERVER_DIR="$1"
+APP_NAME="$2"
+REPO_URL="$3"
+BRANCH="$4"
+DEPLOY_PORT="$5"
+NODE_BIN_DIR="$6"
 
-# Fixed binary paths on this server
-NODE_BIN="/www/server/nodejs/v22.18.0/bin/node"
-PNPM_BIN="/www/server/nodejs/v22.18.0/bin/pnpm"
-PM2_BIN="/www/server/nodejs/v22.18.0/bin/pm2"
-export PATH="/www/server/nodejs/v22.18.0/bin:$PATH"
+# Binary paths on target server
+NODE_BIN="${NODE_BIN_DIR}/node"
+PNPM_BIN="${NODE_BIN_DIR}/pnpm"
+PM2_BIN="${NODE_BIN_DIR}/pm2"
+export PATH="${NODE_BIN_DIR}:$PATH"
 
 echo "  📍 node: $($NODE_BIN --version)"
 echo "  📍 pnpm: $($PNPM_BIN --version)"
 
-SRC_DIR="/tmp/solosass-src"
+SRC_DIR="/tmp/${APP_NAME}-src"
 
 echo ""
 echo "📥 Step 1: Pulling latest code..."
 if [ -d "$SRC_DIR/.git" ]; then
   cd "$SRC_DIR"
-  git fetch origin main
-  git reset --hard origin/main
+  git fetch origin "$BRANCH"
+  git reset --hard "origin/$BRANCH"
 else
   rm -rf "$SRC_DIR"
-  git clone --depth=1 "$REPO_URL" "$SRC_DIR"
+  git clone --depth=1 --branch "$BRANCH" "$REPO_URL" "$SRC_DIR"
   cd "$SRC_DIR"
 fi
 echo "  ✅ Code up to date ($(git rev-parse --short HEAD))"
@@ -117,7 +130,7 @@ $PM2_BIN status
 
 # Only confirm a release after strict database and homepage checks.
 for attempt in 1 2 3 4 5; do
-  if PORT=3000 "$NODE_BIN" "$SRC_DIR/scripts/check-release.mjs"; then
+  if PORT="$DEPLOY_PORT" "$NODE_BIN" "$SRC_DIR/scripts/check-release.mjs"; then
     echo "✅ Schema and homepage checks passed"
     break
   fi

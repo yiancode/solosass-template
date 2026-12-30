@@ -16,3 +16,15 @@ export function calculateReversalCredits(
     return Math.min(grantedCredits, Math.max(0, Math.round(grantedCredits * (a / t))));
   return grantedCredits;
 }
+
+export function collectReversalPaymentIds(
+  reversal: NonNullable<ProviderWebhookEvent["reversal"]>
+): string[] {
+  return Array.from(
+    new Set(
+      [reversal.paymentId, reversal.checkoutId, reversal.orderId, reversal.transactionId].filter(
+        (id): id is string => typeof id === "string" && id.length > 0
+      )
+    )
+  );
+}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { type FeatureKey, filterNotFoundLinks } from "@/lib/features";
 
 export default function NotFound() {
   return (
@@ -35,12 +36,12 @@ export default function NotFound() {
 
       {/* Suggestions */}
       <div className="mb-8 flex flex-wrap justify-center gap-2">
-        {[
+        {filterNotFoundLinks([
           { label: "Dashboard", href: "/dashboard" },
-          { label: "AI Chat", href: "/ai/chat" },
+          { label: "AI Chat", href: "/ai/chat", feature: "aiChat" as FeatureKey },
           { label: "Pricing", href: "/pricing" },
           { label: "Blog", href: "/blog" },
-        ].map((link) => (
+        ]).map((link) => (
           <Link
             key={link.href}
             href={link.href}

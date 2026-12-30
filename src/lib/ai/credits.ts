@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db } from "@/db";
 import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
@@ -6,6 +6,7 @@ import {
   type PlannedDeduction,
   planBatchDeductions,
   planBatchReturns,
+  planBatchScopedDeduction,
 } from "./credit-batch-planner";
 
 type CreditSource =
@@ -488,7 +489,7 @@ export async function revokeCredits(
   userId: string,
   maxAmount: number,
   description: string,
-  options: { referenceId: string; type?: CreditSource }
+  options: { referenceId: string; type?: CreditSource; batchIds?: string[] }
 ): Promise<{ revoked: number; alreadyProcessed: boolean }> {
   if (maxAmount <= 0) return { revoked: 0, alreadyProcessed: false };
   try {
@@ -500,7 +501,27 @@ export async function revokeCredits(
         .from(creditTransaction)
         .where(eq(creditTransaction.referenceId, options.referenceId));
       if (existing) return { revoked: 0, alreadyProcessed: true };
-      const amount = Math.min(account?.balance ?? 0, maxAmount);
+      const targetBatchIds = options.batchIds?.filter(Boolean);
+      const cap = Math.min(account?.balance ?? 0, maxAmount);
+      const batches =
+        targetBatchIds !== undefined && targetBatchIds.length === 0
+          ? []
+          : await tx
+              .select()
+              .from(creditBatch)
+              .where(
+                and(
+                  eq(creditBatch.userId, userId),
+                  gt(creditBatch.remaining, 0),
+                  ...(targetBatchIds ? [inArray(creditBatch.id, targetBatchIds)] : [])
+                )
+              )
+              .orderBy(asc(creditBatch.expiresAt), asc(creditBatch.createdAt));
+      const plan = planBatchScopedDeduction(batches, cap);
+      const amount = plan.reduce((sum, item) => sum + item.amount, 0);
+      if (!targetBatchIds && amount !== cap) {
+        throw new Error("Missing credit batches for reversal");
+      }
       const balance = (account?.balance ?? 0) - amount;
       if (amount > 0) {
         await tx
@@ -508,22 +529,12 @@ export async function revokeCredits(
           .set({ balance, updatedAt: new Date() })
           .where(eq(creditAccount.userId, userId));
       }
-      const batches = await tx
-        .select()
-        .from(creditBatch)
-        .where(and(eq(creditBatch.userId, userId), gt(creditBatch.remaining, 0)))
-        .orderBy(asc(creditBatch.expiresAt), asc(creditBatch.createdAt));
-      let left = amount;
-      for (const batch of batches) {
-        if (left <= 0) break;
-        const take = Math.min(left, batch.remaining);
+      for (const item of plan) {
         await tx
           .update(creditBatch)
-          .set({ remaining: sql`${creditBatch.remaining} - ${take}` })
-          .where(eq(creditBatch.id, batch.id));
-        left -= take;
+          .set({ remaining: sql`${creditBatch.remaining} - ${item.amount}` })
+          .where(eq(creditBatch.id, item.batchId));
       }
-      if (left !== 0) throw new Error("Missing credit batches for reversal");
       await tx.insert(creditTransaction).values({
         id: nanoid(),
         userId,

@@ -170,7 +170,7 @@ Open <http://localhost:3000> and sign up. To open the admin dashboard, give your
 UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 ```
 
-Add an AI key (for example `OPENAI_API_KEY`) to use chat, and keep `siteConfig.ai.enabledModels` limited to models whose provider key you have set. Product copy, plans, credit packs, routing and AI pricing all live in [`src/config/site.config.ts`](./src/config/site.config.ts).
+Add an AI key (for example `OPENAI_API_KEY`) to use chat, and keep `siteConfig.ai.enabledModels` limited to models whose provider key you have set. Product copy, plans, credit packs, routing and AI pricing all live in [`src/config/site.config.ts` (including `siteConfig.features` to toggle AI chat, AI image generation, and MCP on/off)](./src/config/site.config.ts).
 
 ## MCP Server
 

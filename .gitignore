@@ -1,5 +1,7 @@
 # dependencies
 /node_modules
+/.pnpm-store/
+/generated_images/
 /.pnp
 .pnp.js
 .yarn/install-state.gz
@@ -40,8 +42,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# drizzle
-drizzle/
+# drizzle: commit generated SQL migrations under drizzle/ for reproducible deployments
 
 # velite
 .velite/

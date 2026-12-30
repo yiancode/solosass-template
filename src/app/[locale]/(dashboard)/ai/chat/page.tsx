@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ChatInterface } from "@/components/ai/chat-interface";
 import { getBalance } from "@/lib/ai/credits";
 import { auth } from "@/lib/auth";
+import { isFeatureEnabled } from "@/lib/features";
 
 export const metadata: Metadata = { title: "AI Chat" };
 
@@ -12,6 +13,7 @@ interface ChatPageProps {
 }
 
 export default async function ChatPage({ searchParams }: ChatPageProps) {
+  if (!isFeatureEnabled("aiChat")) notFound();
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/sign-in");
 

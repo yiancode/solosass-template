@@ -189,3 +189,53 @@ test("creem: parses dispute.created", () => {
   assert.equal(event.customerId, "cus_1");
   assert.equal(event.amountCents, 300);
 });
+
+test("creem: parses refund.created when only order/order_id or checkout_id is present", () => {
+  const creem = new CreemProvider();
+  const parse = (object: object) => {
+    const body = JSON.stringify({ id: "evt_ref_order", eventType: "refund.created", object });
+    const signature = createHmac("sha256", CREEM_SECRET).update(body).digest("hex");
+    return creem.parseWebhookEvent(body, new Headers({ "creem-signature": signature }));
+  };
+  const byOrder = parse({
+    id: "ref_ord_1",
+    refund_amount: 500,
+    refund_currency: "usd",
+    order_id: "ord_123",
+    checkout_id: "chk_456",
+    transaction: { id: "txn_789", amount_paid: 500, currency: "usd" },
+  });
+  assert.equal(byOrder.reversal?.checkoutId, "chk_456");
+  assert.equal(byOrder.reversal?.orderId, "ord_123");
+  assert.equal(byOrder.reversal?.paymentId, "chk_456");
+
+  const orderOnly = parse({
+    id: "ref_ord_2",
+    refund_amount: 500,
+    refund_currency: "usd",
+    order: { id: "ord_only_1", amount_paid: 500 },
+  });
+  assert.equal(orderOnly.reversal?.orderId, "ord_only_1");
+  assert.equal(orderOnly.reversal?.paymentId, "ord_only_1");
+});
+
+test("creem: checkout.completed falls back to checkout amount/currency and uppercases currency", () => {
+  const creem = new CreemProvider();
+  const body = JSON.stringify({
+    id: "evt_chk_1",
+    eventType: "checkout.completed",
+    object: {
+      id: "chk_amt_1",
+      amount: 1900,
+      currency: "usd",
+      order: { id: "ord_1", status: "paid" },
+      customer: { id: "cus_1" },
+      metadata: { userId: "u1", planKey: "pro" },
+    },
+  });
+  const signature = createHmac("sha256", CREEM_SECRET).update(body).digest("hex");
+  const event = creem.parseWebhookEvent(body, new Headers({ "creem-signature": signature }));
+  assert.equal(event.amountCents, 1900);
+  assert.equal(event.currency, "USD");
+  assert.equal(event.purchase?.paymentId, "chk_amt_1");
+});

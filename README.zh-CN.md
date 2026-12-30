@@ -170,7 +170,7 @@ pnpm dev
 UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 ```
 
-配一个 AI 密钥（例如 `OPENAI_API_KEY`）就能用聊天功能，`siteConfig.ai.enabledModels` 里只保留已配置密钥的厂商的模型。产品文案、套餐、积分包、支付路由和 AI 定价都集中在 [`src/config/site.config.ts`](./src/config/site.config.ts)。
+配一个 AI 密钥（例如 `OPENAI_API_KEY`）就能用聊天功能，`siteConfig.ai.enabledModels` 里只保留已配置密钥的厂商的模型。产品文案、套餐、积分包、支付路由和 AI 定价都集中在 [`src/config/site.config.ts`（含 `siteConfig.features` 开关，可按需关闭 AI 对话、AI 绘图与 MCP）](./src/config/site.config.ts)。
 
 ## MCP 服务器
 

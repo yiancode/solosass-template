@@ -26,6 +26,7 @@ import {
 } from "@/components/organizations/workspace-switcher";
 import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/config/site.config";
+import { type FeatureKey, filterDashboardNavItems } from "@/lib/features";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
@@ -35,25 +36,38 @@ interface SidebarProps {
   activeWorkspaceId: string | null;
 }
 
-const getNavItems = (isAdmin: boolean, t: (key: string) => string) => [
-  { href: "/dashboard", label: t("dashboard"), icon: LayoutDashboard, exact: true },
-  { href: "/ai/chat", label: t("aiChat"), icon: MessageSquare, exact: false },
-  { href: "/ai/image", label: t("aiImage"), icon: ImageIcon, exact: false },
-  { href: "/settings/billing", label: t("billing"), icon: CreditCard, exact: true },
-  { href: "/settings/team", label: t("team"), icon: Users, exact: true },
-  ...(siteConfig.referrals.enabled
-    ? [{ href: "/settings/referrals", label: t("referrals"), icon: Gift, exact: true }]
-    : []),
-  { href: "/settings/api-keys", label: t("apiKeys"), icon: Key, exact: true },
-  { href: "/settings", label: t("settings"), icon: Settings, exact: true },
-  ...(isAdmin
-    ? [
-        { href: "/admin", label: t("admin"), icon: Shield, exact: true },
-        { href: "/admin/coupons", label: t("coupons"), icon: Ticket, exact: true },
-        { href: "/admin/webhooks", label: t("webhooks"), icon: Webhook, exact: true },
-      ]
-    : []),
-];
+const getNavItems = (isAdmin: boolean, t: (key: string) => string) =>
+  filterDashboardNavItems([
+    { href: "/dashboard", label: t("dashboard"), icon: LayoutDashboard, exact: true },
+    {
+      href: "/ai/chat",
+      label: t("aiChat"),
+      icon: MessageSquare,
+      exact: false,
+      feature: "aiChat" as FeatureKey,
+    },
+    {
+      href: "/ai/image",
+      label: t("aiImage"),
+      icon: ImageIcon,
+      exact: false,
+      feature: "aiImage" as FeatureKey,
+    },
+    { href: "/settings/billing", label: t("billing"), icon: CreditCard, exact: true },
+    { href: "/settings/team", label: t("team"), icon: Users, exact: true },
+    ...(siteConfig.referrals.enabled
+      ? [{ href: "/settings/referrals", label: t("referrals"), icon: Gift, exact: true }]
+      : []),
+    { href: "/settings/api-keys", label: t("apiKeys"), icon: Key, exact: true },
+    { href: "/settings", label: t("settings"), icon: Settings, exact: true },
+    ...(isAdmin
+      ? [
+          { href: "/admin", label: t("admin"), icon: Shield, exact: true },
+          { href: "/admin/coupons", label: t("coupons"), icon: Ticket, exact: true },
+          { href: "/admin/webhooks", label: t("webhooks"), icon: Webhook, exact: true },
+        ]
+      : []),
+  ]);
 
 function NavLinks({
   items,

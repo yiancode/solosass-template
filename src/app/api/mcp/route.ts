@@ -1,4 +1,5 @@
 import { siteConfig } from "@/config/site.config";
+import { isFeatureEnabled } from "@/lib/features";
 import { handleMcpPost } from "@/lib/mcp/http";
 import { mcpServer } from "@/lib/mcp/server";
 
@@ -11,6 +12,9 @@ export const maxDuration = 60;
  *     --header "Authorization: Bearer sk-..."
  */
 export function POST(request: Request) {
+  if (!isFeatureEnabled("mcp")) {
+    return Response.json({ error: "MCP server is disabled" }, { status: 404 });
+  }
   return handleMcpPost(request, { server: mcpServer, appUrl: siteConfig.url });
 }
 

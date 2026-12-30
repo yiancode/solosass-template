@@ -132,6 +132,13 @@ export const siteConfig = {
     },
   ],
 
+  // Feature toggles (all enabled by default; set to false to hide entries and disable routes)
+  features: {
+    aiChat: true,
+    aiImage: true,
+    mcp: true,
+  },
+
   // AI configuration
   ai: {
     defaultModel: "gpt-6-luna",

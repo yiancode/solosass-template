@@ -18,6 +18,7 @@ import { calculateTokenCredits, estimateMaxCredits, estimatePromptTokens } from 
 import { getModelConfig, isModelEnabled } from "@/lib/ai/models";
 import { getModel } from "@/lib/ai/providers";
 import { auth } from "@/lib/auth";
+import { isFeatureEnabled } from "@/lib/features";
 import { rateLimitHeaders, reserveRateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 60;
@@ -32,6 +33,9 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  if (!isFeatureEnabled("aiChat")) {
+    return NextResponse.json({ error: "AI chat is disabled" }, { status: 404 });
+  }
   let releaseRateLimit = () => {};
   let hold: CreditHold | null = null;
 

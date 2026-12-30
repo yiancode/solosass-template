@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { planBatchDeductions, planBatchReturns } from "./credit-batch-planner";
+import {
+  planBatchDeductions,
+  planBatchReturns,
+  planBatchScopedDeduction,
+} from "./credit-batch-planner";
 
 test("credit planner uses FIFO batches", () => {
   const plan = planBatchDeductions(
@@ -35,4 +39,20 @@ test("returned credits go back to the last batches first", () => {
   ]);
   assert.deepEqual(planBatchReturns(deductions, 0), []);
   assert.throws(() => planBatchReturns(deductions, 81));
+});
+
+test("scoped batch deduction only consumes selected batches and caps at remaining", () => {
+  const plan = planBatchScopedDeduction(
+    [
+      { id: "purchase_1", remaining: 120 },
+      { id: "purchase_2", remaining: 80 },
+    ],
+    500
+  );
+  assert.deepEqual(plan, [
+    { batchId: "purchase_1", amount: 120 },
+    { batchId: "purchase_2", amount: 80 },
+  ]);
+  assert.deepEqual(planBatchScopedDeduction([{ id: "empty", remaining: 0 }], 50), []);
+  assert.deepEqual(planBatchScopedDeduction([{ id: "purchase_1", remaining: 100 }], 0), []);
 });

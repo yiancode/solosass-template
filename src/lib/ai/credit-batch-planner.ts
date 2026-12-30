@@ -50,3 +50,24 @@ export function planBatchReturns(
     amount
   );
 }
+
+/**
+ * Plan as much deduction as possible from an explicitly selected set of batches.
+ * Used for purchase-scoped refund clawbacks so unrelated batches (e.g. signup bonus) stay untouched.
+ */
+export function planBatchScopedDeduction(
+  batches: CreditBatchLike[],
+  amount: number
+): PlannedDeduction[] {
+  if (amount <= 0) return [];
+  let remaining = amount;
+  const plan: PlannedDeduction[] = [];
+  for (const batch of batches) {
+    if (remaining <= 0) break;
+    if (batch.remaining <= 0) continue;
+    const take = Math.min(batch.remaining, remaining);
+    plan.push({ batchId: batch.id, amount: take });
+    remaining -= take;
+  }
+  return plan;
+}
