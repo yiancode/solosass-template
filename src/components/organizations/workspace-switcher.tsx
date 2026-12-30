@@ -21,9 +21,11 @@ export interface WorkspaceOption {
 export function WorkspaceSwitcher({
   workspaces,
   activeId,
+  onSelect,
 }: {
   workspaces: WorkspaceOption[];
   activeId: string | null;
+  onSelect?: () => void;
 }) {
   const t = useTranslations("team");
   const router = useRouter();
@@ -31,6 +33,7 @@ export function WorkspaceSwitcher({
 
   function select(id: string | null) {
     setActiveWorkspace(id);
+    onSelect?.();
     router.refresh();
   }
 
@@ -64,7 +67,12 @@ export function WorkspaceSwitcher({
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => router.push("/settings/team")}>
+        <DropdownMenuItem
+          onSelect={() => {
+            onSelect?.();
+            router.push("/settings/team");
+          }}
+        >
           <Plus className="mr-2 h-4 w-4" />
           {t("manage")}
         </DropdownMenuItem>

@@ -8,13 +8,13 @@ export async function Footer() {
   const t = await getTranslations("footer");
 
   return (
-    <footer className="border-t bg-background">
+    <footer className="border-t bg-muted/50">
       <div className="site-width py-12">
-        <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-8 md:grid-cols-[2fr_1fr_1fr_1fr]">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
             <Brand />
-            <p className="mt-2 text-sm text-muted-foreground max-w-xs">
+            <p className="mt-4 text-sm leading-relaxed text-muted-foreground max-w-64">
               {landing("footerDescription")}
             </p>
           </div>
@@ -116,7 +116,7 @@ export async function Footer() {
           </div>
         </div>
 
-        <div className="mt-8 border-t pt-8 text-center text-sm text-muted-foreground">
+        <div className="mt-8 border-t pt-6 text-xs text-muted-foreground">
           <p>
             &copy; {new Date().getFullYear()} {siteConfig.name}. {t("allRightsReserved")}
           </p>

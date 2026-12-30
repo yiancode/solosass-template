@@ -1,6 +1,15 @@
 "use client";
 
-import { Bell, CheckCheck, CircleAlert, Loader2 } from "lucide-react";
+import {
+  Bell,
+  CheckCheck,
+  CircleAlert,
+  Clock,
+  Coins,
+  CreditCard,
+  Loader2,
+  Megaphone,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -18,14 +27,17 @@ interface Notification {
   createdAt: string;
 }
 
-function typeIcon(type: string) {
-  const icons: Record<string, string> = {
-    payment_success: "💳",
-    credit_added: "✨",
-    credit_expiring: "⏰",
-    system: "📢",
-  };
-  return icons[type] ?? "🔔";
+function NotificationIcon({ type }: { type: string }) {
+  const Icon =
+    (
+      {
+        payment_success: CreditCard,
+        credit_added: Coins,
+        credit_expiring: Clock,
+        system: Megaphone,
+      } as Record<string, typeof Bell>
+    )[type] ?? Bell;
+  return <Icon className="size-4 text-brand" />;
 }
 
 export function NotificationBell() {
@@ -178,7 +190,7 @@ export function NotificationBell() {
                   )}
                 >
                   <span aria-hidden="true" className="text-lg leading-none">
-                    {typeIcon(n.type)}
+                    <NotificationIcon type={n.type} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">

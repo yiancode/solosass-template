@@ -22,7 +22,10 @@ export function ModelSelector({ selectedModel, onModelChange }: ModelSelectorPro
 
   return (
     <Select value={selectedModel} onValueChange={onModelChange}>
-      <SelectTrigger className="w-full sm:w-48" aria-label={t("selectModel")}>
+      <SelectTrigger
+        className="w-full sm:w-60 data-[size=default]:h-10"
+        aria-label={t("selectModel")}
+      >
         <SelectValue placeholder={t("selectModel")} />
       </SelectTrigger>
       <SelectContent>

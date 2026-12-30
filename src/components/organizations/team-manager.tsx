@@ -1,10 +1,12 @@
 "use client";
 
-import { Copy, Loader2, Trash2 } from "lucide-react";
+import { Loader2, UserPlus, UsersRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { CopyLink } from "@/components/growth/copy-link";
+import { RemoveDialog } from "@/components/shared/remove-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,6 +52,8 @@ export function TeamManager({
   role: OrganizationRole;
 }) {
   const t = useTranslations("team");
+  const common = useTranslations("common");
+  const [failure, setFailure] = useState("");
   const format = useFormatter();
   const router = useRouter();
   const request = useOrganizationRequest();
@@ -65,6 +69,7 @@ export function TeamManager({
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setFailure("");
     try {
       const [memberList, inviteList] = await Promise.all([
         request<Member[]>("GET", membersUrl),
@@ -73,8 +78,7 @@ export function TeamManager({
       setMembers(memberList);
       setInvites(inviteList);
     } catch (error) {
-      setMembers([]);
-      toast.error((error as Error).message);
+      setFailure((error as Error).message);
     }
   }, [request, membersUrl, invitesUrl, isAdmin]);
 
@@ -117,7 +121,6 @@ export function TeamManager({
 
   const remove = (userId: string) => {
     const isSelf = userId === currentUserId;
-    if (!window.confirm(t(isSelf ? "leaveConfirm" : "removeConfirm"))) return;
     return run(async () => {
       await request("DELETE", membersUrl, { userId });
       if (isSelf) {
@@ -135,9 +138,17 @@ export function TeamManager({
       await load();
     });
 
+  if (failure && !members)
+    return (
+      <div role="alert" className="empty-panel">
+        {failure}
+        <Button onClick={() => void load()}>{common("retry")}</Button>
+      </div>
+    );
   if (!members) {
     return (
-      <div className="flex justify-center py-8">
+      <div className="surface flex justify-center py-8">
+        <output className="sr-only">{common("loading")}</output>
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
       </div>
     );
@@ -145,10 +156,21 @@ export function TeamManager({
 
   return (
     <div className="space-y-6">
+      {failure && (
+        <div role="alert" className="surface flex items-center justify-between gap-3 p-4 text-sm">
+          {failure}
+          <Button variant="outline" onClick={() => void load()}>
+            {common("retry")}
+          </Button>
+        </div>
+      )}
       {isAdmin && (
         <Card>
           <CardHeader>
-            <CardTitle>{t("inviteTitle")}</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <UserPlus className="size-4 text-brand" />
+              {t("inviteTitle")}
+            </CardTitle>
             <CardDescription>{t("inviteDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -165,7 +187,10 @@ export function TeamManager({
                 value={inviteRole}
                 onValueChange={(value) => setInviteRole(value as "admin" | "member")}
               >
-                <SelectTrigger className="sm:w-36" aria-label={t("role")}>
+                <SelectTrigger
+                  className="w-full sm:w-36 data-[size=default]:h-10"
+                  aria-label={t("role")}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -173,7 +198,7 @@ export function TeamManager({
                   <SelectItem value="admin">{t("roles.admin")}</SelectItem>
                 </SelectContent>
               </Select>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || !email.trim()}>
                 {t("invite")}
               </Button>
             </form>
@@ -181,21 +206,7 @@ export function TeamManager({
             {inviteUrl && (
               <div className="space-y-1">
                 <p className="text-sm text-muted-foreground">{t("inviteLinkHint")}</p>
-                <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-2">
-                  <code className="flex-1 truncate text-xs">{inviteUrl}</code>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7"
-                    aria-label={t("copyLink")}
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(inviteUrl);
-                      toast.success(t("copied"));
-                    }}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
+                <CopyLink value={inviteUrl} label={t("copyLink")} />
               </div>
             )}
 
@@ -214,14 +225,12 @@ export function TeamManager({
                         })}
                       </p>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
+                    <RemoveDialog
+                      title={t("revoke")}
+                      description={t("revokeConfirm", { email: invite.email })}
                       disabled={busy}
-                      onClick={() => revoke(invite.id)}
-                    >
-                      {t("revoke")}
-                    </Button>
+                      onConfirm={() => revoke(invite.id)}
+                    />
                   </li>
                 ))}
               </ul>
@@ -232,7 +241,10 @@ export function TeamManager({
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("members")}</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <UsersRound className="size-4 text-brand" />
+            {t("members")}
+          </CardTitle>
           <CardDescription>{t("memberCount", { count: members.length })}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -245,7 +257,7 @@ export function TeamManager({
               return (
                 <li
                   key={member.userId}
-                  className="flex items-center justify-between gap-3 px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">
@@ -263,7 +275,10 @@ export function TeamManager({
                           changeRole(member.userId, next as OrganizationRole)
                         }
                       >
-                        <SelectTrigger className="h-8 w-28" aria-label={t("role")}>
+                        <SelectTrigger
+                          className="data-[size=default]:h-10 w-28"
+                          aria-label={t("role")}
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -278,16 +293,16 @@ export function TeamManager({
                       <Badge variant="secondary">{t(`roles.${member.role}`)}</Badge>
                     )}
                     {canRemoveMember(role, member.role, isSelf) && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:text-destructive"
-                        aria-label={t(isSelf ? "leave" : "remove")}
+                      <RemoveDialog
+                        title={t(isSelf ? "leave" : "remove")}
+                        description={
+                          isSelf
+                            ? t("leaveConfirm")
+                            : t("removeConfirm", { name: member.name || member.email })
+                        }
                         disabled={busy}
-                        onClick={() => remove(member.userId)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                        onConfirm={() => remove(member.userId)}
+                      />
                     )}
                   </div>
                 </li>

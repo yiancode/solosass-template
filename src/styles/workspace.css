@@ -1,0 +1,99 @@
+/* One layout for the console and administration. Keep marketing styles out of the app. */
+@layer components {
+  .workspace {
+    --panel-shadow: 0 1px 2px #101e3505, 0 3px 10px #101e3503;
+    background-color: color-mix(in srgb, var(--muted) 48%, var(--background));
+  }
+  .workspace-page {
+    width: min(100%, 1216px);
+    margin-inline: auto;
+    padding: clamp(24px, 3.25vw, 46px) clamp(20px, 3.5vw, 54px) 64px;
+    min-width: 0;
+  }
+  .workspace-page.preferences { max-width: 1080px; }
+  .surface, .ledger {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    box-shadow: var(--panel-shadow);
+  }
+  .ledger { background: var(--border); gap: 1px; overflow: hidden; }
+  .ledger > div { background: var(--card); }
+  .ledger svg { color: var(--brand); }
+  .page-heading h1 {
+    font-size: clamp(1.55rem, 2.2vw, 1.875rem);
+    line-height: 1.28;
+    letter-spacing: -.035em;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+  .page-heading h1 + p {
+    margin-top: .45rem;
+    color: var(--muted-foreground);
+    font-size: .9rem;
+    line-height: 1.6;
+  }
+  .welcome {
+    background-color: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: var(--panel-shadow);
+    border-radius: 1rem;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: clamp(24px,2.5vw,36px);
+  }
+  .welcome::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 50%;
+    background: url('/landing/ascent.webp') right 14% / cover no-repeat;
+    mask-image: linear-gradient(90deg, transparent, black 46%);
+    z-index: -1;
+  }
+  .dark .welcome::before { background-image: url('/landing/night.webp'); background-position: right 40%; }
+  .workspace table th { color: var(--muted-foreground); font-size: .78rem; font-weight: 550; }
+  .workspace table td { font-variant-numeric: tabular-nums; }
+  .workspace table tr { transition: background-color .15s; }
+  .workspace table tbody tr:hover { background: color-mix(in srgb, var(--brand) 3%, transparent); }
+  .empty-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .9rem;
+    justify-content: center;
+    text-align: center;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    min-height: 14rem;
+    padding: 2rem 1rem;
+    color: var(--muted-foreground);
+    font-size: .875rem;
+    background: var(--card);
+  }
+  .empty-panel > svg { color: var(--brand); width: 3rem; height: 3rem; padding: .8rem; border-radius: 1rem; background: color-mix(in srgb, var(--brand) 7%, var(--card)); }
+  @media(max-width: 1023px) {
+    .welcome::before { width: 41%; mask-image:linear-gradient(90deg,transparent 0%,black 90%); }
+  }
+  @media(max-width: 639px) {
+    .workspace-page { padding: 20px 16px 40px; }
+    .welcome { padding: 20px 16px; }
+    .welcome::before { opacity: .25; width: 48%; }
+    .welcome p { max-width: 90%; }
+  }
+}
+
+.settings-panels > [data-slot="card"] { gap: 1.25rem; }
+.settings-panels [data-slot="card-description"] { font-size: 13px; line-height: 1.65; }
+@media (min-width: 1024px) {
+  .settings-panels > [data-slot="card"] {
+    display: grid;
+    grid-template-columns: minmax(11rem, .85fr) minmax(0, 2fr);
+    align-items: start;
+    padding: 1.875rem;
+    gap: 2rem;
+  }
+  .settings-panels > [data-slot="card"] > div { padding-inline: 0; }
+}
+.workspace-page [data-slot="card"] {box-shadow: var(--panel-shadow);}

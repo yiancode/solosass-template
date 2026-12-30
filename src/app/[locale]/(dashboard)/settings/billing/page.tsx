@@ -1,9 +1,9 @@
-import { format } from "date-fns";
 import { and, desc, eq } from "drizzle-orm";
+import { Coins, CreditCard, History, Layers } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 import { BillingActions } from "@/components/billing/billing-actions";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,9 +18,13 @@ import { hasRole } from "@/lib/organizations/policy";
 import { CUSTOMER_ID_FIELD } from "@/lib/payment/customers";
 import { expireProPasses, isProPassId } from "@/lib/payment/pro-pass";
 
-export const metadata: Metadata = { title: "Billing" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("billing");
+  return { title: t("title") };
+}
 
 export default async function BillingPage() {
+  const fmt = await getFormatter();
   const t = await getTranslations("billing");
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/sign-in");
@@ -58,22 +62,25 @@ export default async function BillingPage() {
     .limit(10);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:p-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+    <div className="workspace-page preferences space-y-6">
+      <div className="page-heading">
+        <h1>{t("title")}</h1>
         <p className="text-muted-foreground mt-1">{t("subtitle")}</p>
       </div>
 
       {/* Current Plan */}
       <Card>
         <CardHeader>
-          <CardTitle>{t("currentPlan")}</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <CreditCard className="size-[18px] text-brand" />
+            {t("currentPlan")}
+          </CardTitle>
           {activeSub && (
             <CardDescription>
               {t(activeSub.cancelAtPeriodEnd ? "endsOn" : "renewsOn", {
                 date: activeSub.currentPeriodEnd
-                  ? format(activeSub.currentPeriodEnd, "MMM d, yyyy")
-                  : "N/A",
+                  ? fmt.dateTime(activeSub.currentPeriodEnd, { dateStyle: "medium" })
+                  : t("na"),
               })}
             </CardDescription>
           )}
@@ -102,7 +109,10 @@ export default async function BillingPage() {
       {/* Credits */}
       <Card>
         <CardHeader>
-          <CardTitle>{t("creditPacks")}</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <Coins className="size-[18px] text-brand" />
+            {t("creditPacks")}
+          </CardTitle>
           <CardDescription>
             {t("currentBalance", { count: creditAcc?.balance ?? 0 })}
           </CardDescription>
@@ -112,11 +122,11 @@ export default async function BillingPage() {
             {siteConfig.creditPacks.map((pack) => (
               <div
                 key={pack.key}
-                className="flex flex-wrap items-center gap-3 rounded-lg border p-3 lg:block lg:p-4"
+                className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/40 px-3 py-2.5 transition-colors hover:border-brand/50 lg:block lg:p-5"
               >
                 <div className="mr-auto">
                   <p className="font-semibold tabular-nums">
-                    {pack.credits.toLocaleString()} {t("credits")}
+                    {fmt.number(pack.credits)} {t("credits")}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
                     {t("expiresIn", { days: pack.expiryDays })}
@@ -140,7 +150,10 @@ export default async function BillingPage() {
       {!activeSub && (
         <Card>
           <CardHeader>
-            <CardTitle>{t("upgradeTitle")}</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <Layers className="size-[18px] text-brand" />
+              {t("upgradeTitle")}
+            </CardTitle>
             <CardDescription>{t("upgradeSubtitle")}</CardDescription>
           </CardHeader>
           <CardContent>
@@ -150,7 +163,7 @@ export default async function BillingPage() {
                 .map((plan) => (
                   <div
                     key={plan.key}
-                    className="flex items-center gap-4 flex-wrap rounded-lg border p-4"
+                    className="flex items-center gap-4 flex-wrap rounded-xl border border-brand/20 bg-brand/5 p-5"
                   >
                     <div className="mr-auto">
                       <p className="font-semibold">{plan.name}</p>
@@ -169,7 +182,7 @@ export default async function BillingPage() {
                       type="subscription"
                       interval="monthly"
                       organizationId={billableWorkspace?.id}
-                      className="h-10"
+                      className="h-10 bg-brand-action text-white hover:bg-brand-action/90 hover:text-white"
                     />
                   </div>
                 ))}
@@ -182,7 +195,10 @@ export default async function BillingPage() {
       {recentTransactions.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>{t("transactionHistory")}</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <History className="size-[18px] text-brand" />
+              {t("transactionHistory")}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
@@ -193,15 +209,20 @@ export default async function BillingPage() {
                 >
                   <div>
                     <span className="capitalize">
-                      {tx.type === "register_gift" ? t("welcome") : tx.type.replace(/_/g, " ")}
+                      {t(tx.type === "purchase" ? "purchaseCredit" : tx.type)}
                     </span>
+                    <p className="text-xs text-muted-foreground">
+                      {fmt.dateTime(tx.createdAt, { dateStyle: "medium", timeStyle: "short" })}
+                    </p>
                     {tx.description && tx.type !== "register_gift" && (
                       <p className="text-xs text-muted-foreground">{tx.description}</p>
                     )}
                   </div>
                   <div
                     className={
-                      tx.amount > 0 ? "text-green-600 font-medium" : "text-muted-foreground"
+                      tx.amount > 0
+                        ? "text-emerald-700 dark:text-emerald-300 font-medium"
+                        : "text-muted-foreground"
                     }
                   >
                     {tx.amount > 0 ? "+" : ""}

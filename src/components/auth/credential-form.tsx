@@ -55,7 +55,7 @@ export function PasswordInput(props: React.ComponentProps<typeof Input>) {
       <Input
         {...props}
         type={visible ? "text" : "password"}
-        className="pr-12"
+        className="h-11 pr-12"
         autoCapitalize="none"
         spellCheck={false}
       />
@@ -66,6 +66,7 @@ export function PasswordInput(props: React.ComponentProps<typeof Input>) {
         className="absolute right-0 top-0 size-11 text-muted-foreground"
         aria-label={t(visible ? "hidePassword" : "showPassword")}
         aria-controls={props.id}
+        disabled={props.disabled}
         onClick={() => setVisible(!visible)}
       >
         {visible ? <EyeOff /> : <Eye />}

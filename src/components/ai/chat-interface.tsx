@@ -1,7 +1,8 @@
 "use client";
 
 import { useChat } from "ai/react";
-import { ArrowUp, Bot, User } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CodeXml, FilePenLine, ListChecks, User } from "lucide-react";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -35,6 +36,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
   const requested = search.get("id") || null;
   const lastRequested = useRef(requested);
 
+  const composer = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = useCallback(() => {
@@ -54,33 +56,34 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
     }
   }, []);
 
-  const { messages, input, handleInputChange, handleSubmit, isLoading, setMessages } = useChat({
-    api: "/api/ai/chat",
-    body: { modelId: selectedModel, chatId },
-    initialMessages: [],
-    onResponse: (response) => {
-      const newChatId = response.headers.get("X-Chat-Id");
-      if (newChatId && !chatId) {
-        newStream.current = newChatId;
-        setChatId(newChatId);
-        window.history.replaceState(null, "", `?id=${encodeURIComponent(newChatId)}`);
-      }
-    },
-    onFinish: () => {
-      setTimeout(scrollToBottom, 100);
-      // The final price depends on the tokens used, which only the server knows.
-      void refreshBalance();
-    },
-    onError: (error) => {
-      void refreshBalance();
-      const message = error.message;
-      if (message.includes("Insufficient credits")) {
-        toast.error(t("insufficientCredits"));
-      } else {
-        toast.error(t("somethingWentWrong"));
-      }
-    },
-  });
+  const { messages, input, setInput, handleInputChange, handleSubmit, isLoading, setMessages } =
+    useChat({
+      api: "/api/ai/chat",
+      body: { modelId: selectedModel, chatId },
+      initialMessages: [],
+      onResponse: (response) => {
+        const newChatId = response.headers.get("X-Chat-Id");
+        if (newChatId && !chatId) {
+          newStream.current = newChatId;
+          setChatId(newChatId);
+          window.history.replaceState(null, "", `?id=${encodeURIComponent(newChatId)}`);
+        }
+      },
+      onFinish: () => {
+        setTimeout(scrollToBottom, 100);
+        // The final price depends on the tokens used, which only the server knows.
+        void refreshBalance();
+      },
+      onError: (error) => {
+        void refreshBalance();
+        const message = error.message;
+        if (message.includes("Insufficient credits")) {
+          toast.error(t("insufficientCredits"));
+        } else {
+          toast.error(t("somethingWentWrong"));
+        }
+      },
+    });
 
   // Back/forward may arrive during generation. Keep this stream bound to its own chat.
   useEffect(() => {
@@ -141,7 +144,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
     getEnabledModels().find((model) => model.id === selectedModel)?.name ?? selectedModel;
   const busy = isLoading || loadingHistory || loadFailed;
   const handleNewSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    if (busy) {
+    if (busy || !input.trim()) {
       e.preventDefault();
       return;
     }
@@ -150,8 +153,8 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
   };
 
   return (
-    <div className="relative flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden md:h-dvh lg:pl-60">
-      <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3 shrink-0">
+    <div className="relative flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden md:h-[calc(100dvh-4rem)] lg:pl-60 bg-card">
+      <header className="flex flex-wrap items-center gap-3 border-b px-4 sm:px-6 py-3 shrink-0">
         <ChatHistory busy={isLoading} currentChatId={chatId} onSelectChat={handleSelectChat} />
         <h1 className="font-semibold">{t("title")}</h1>
         <span className="ml-auto text-sm text-muted-foreground">
@@ -170,14 +173,38 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
             <Button onClick={() => setAttempt((n) => n + 1)}>{common("retry")}</Button>
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center text-center py-10 min-h-[45dvh] sm:min-h-[60dvh]">
-            <span className="mb-4 rounded-2xl bg-brand/10 p-3 text-brand">
-              <Bot className="size-8" />
-            </span>
-            <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{t("howCanIHelp")}</h2>
-            <p className="text-sm text-muted-foreground mt-2">
+          <div className="flex flex-col items-center justify-center text-center py-6 min-h-[53dvh] sm:min-h-[60dvh]">
+            <Image
+              src="/brand/peak.svg"
+              alt=""
+              width={64}
+              height={64}
+              className="mb-5 dark:brightness-150"
+            />
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              {t("howCanIHelp")}
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground">
               {t("usingModel", { model: modelName })}
             </p>
+            <div className="mt-7 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
+              {[ListChecks, CodeXml, FilePenLine].map((Icon, i) => (
+                <button
+                  key={t(`prompt${i + 1}`)}
+                  type="button"
+                  disabled={!!input.trim()}
+                  onClick={() => {
+                    setInput(t(`draft${i + 1}`));
+                    composer.current?.focus();
+                  }}
+                  className="flex min-h-11 items-center gap-2 rounded-xl border bg-background px-3.5 text-sm font-medium transition-colors enabled:hover:border-brand/40 enabled:hover:bg-accent disabled:opacity-50"
+                >
+                  <Icon className="size-4 text-brand" />
+                  {t(`prompt${i + 1}`)}
+                  <ArrowUpRight className="ml-auto size-3.5 text-muted-foreground" />
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="space-y-4 max-w-2xl mx-auto">
@@ -190,15 +217,15 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
                 )}
               >
                 {message.role === "assistant" && (
-                  <div className="h-8 w-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
-                    <Bot className="h-4 w-4 text-primary-foreground" />
+                  <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
+                    <Image src="/brand/peak.svg" alt="" width={22} height={22} />
                   </div>
                 )}
 
                 <div
                   className={cn(
-                    "rounded-lg px-4 py-2 max-w-[80%] text-sm",
-                    message.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"
+                    "rounded-2xl px-4 py-3 max-w-[80%] text-sm leading-6",
+                    message.role === "user" ? "bg-brand-action text-white" : "bg-muted"
                   )}
                 >
                   <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
@@ -214,8 +241,8 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
 
             {isLoading && (
               <div className="flex gap-3">
-                <div className="h-8 w-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
-                  <Bot className="h-4 w-4 text-primary-foreground" />
+                <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
+                  <Image src="/brand/peak.svg" alt="" width={22} height={22} />
                 </div>
                 <div className="rounded-lg px-4 py-2 bg-muted">
                   <output className="flex gap-1" aria-label={t("thinking")}>
@@ -235,9 +262,10 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
       <div className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0">
         <form
           onSubmit={handleNewSubmit}
-          className="mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-input bg-background p-1.5 shadow-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
+          className="mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-input bg-card p-2 shadow-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
         >
           <Input
+            ref={composer}
             value={input}
             onChange={handleInputChange}
             aria-label={t("placeholder")}

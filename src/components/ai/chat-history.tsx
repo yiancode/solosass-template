@@ -1,10 +1,11 @@
 "use client";
 
-import { History, MessageSquare, Plus, Trash2 } from "lucide-react";
+import { History, MessageSquare, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { RemoveDialog } from "@/components/shared/remove-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -54,8 +55,7 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
     fetchChats();
   }, [fetchChats, currentChatId, busy]);
 
-  const handleDelete = async (e: React.MouseEvent, chatId: string) => {
-    e.stopPropagation();
+  const handleDelete = async (chatId: string) => {
     setLoadingDelete(chatId);
     try {
       const res = await fetch(`/api/ai/chats/${chatId}`, { method: "DELETE" });
@@ -82,11 +82,11 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
   const history = (
     <div className="flex flex-col h-full min-h-0">
       {/* New Chat button */}
-      <div className="p-2 border-b">
+      <div className="border-b p-3">
         <Button
           variant="outline"
           size="sm"
-          className="w-full gap-2"
+          className="h-10 w-full gap-2"
           disabled={busy || loadingDelete !== null}
           onClick={() => selectChat(null)}
         >
@@ -146,15 +146,13 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
                     {format.relativeTime(new Date(chat.updatedAt), new Date())}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={(e) => handleDelete(e, chat.id)}
+                <RemoveDialog
                   disabled={busy || loadingDelete !== null}
-                  className="shrink-0 rounded p-2 hover:bg-destructive/10 hover:text-destructive lg:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
-                  aria-label={t("deleteChat")}
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
+                  title={t("deleteChat")}
+                  description={t("removeConfirm", { title: chat.title })}
+                  onConfirm={() => handleDelete(chat.id)}
+                  className="lg:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+                />
               </div>
             ))}
           </div>
@@ -166,7 +164,7 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
   return (
     <>
       <aside
-        className="absolute inset-y-0 left-0 hidden w-60 border-r lg:block"
+        className="absolute inset-y-0 left-0 hidden w-60 border-r bg-muted/30 lg:block"
         aria-label={t("chatHistory")}
       >
         {history}

@@ -6,6 +6,7 @@ import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { setActiveWorkspace } from "./active-workspace";
 import { useOrganizationRequest } from "./use-organization-request";
 
@@ -18,6 +19,7 @@ export function CreateOrganizationForm() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (loading || !name.trim()) return;
     setLoading(true);
     try {
       const created = await request<{ id: string }>("POST", "/api/organizations", { name });
@@ -33,18 +35,26 @@ export function CreateOrganizationForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
-      <Input
-        required
-        maxLength={64}
-        aria-label={t("name")}
-        placeholder={t("namePlaceholder")}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-      />
-      <Button type="submit" disabled={loading || !name.trim()}>
-        {t("create")}
-      </Button>
+    <form onSubmit={handleSubmit} className="space-y-2.5">
+      <Label htmlFor="workspace-name">{t("name")}</Label>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input
+          required
+          maxLength={64}
+          id="workspace-name"
+          disabled={loading}
+          placeholder={t("namePlaceholder")}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Button
+          className="bg-brand-action text-white hover:bg-brand-action/90"
+          type="submit"
+          disabled={loading || !name.trim()}
+        >
+          {t("create")}
+        </Button>
+      </div>
     </form>
   );
 }

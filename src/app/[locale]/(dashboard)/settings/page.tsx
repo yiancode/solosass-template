@@ -5,7 +5,10 @@ import { getTranslations } from "next-intl/server";
 import { SettingsForm } from "@/components/settings/settings-form";
 import { auth } from "@/lib/auth";
 
-export const metadata: Metadata = { title: "Settings" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("settings");
+  return { title: t("title") };
+}
 
 export default async function SettingsPage() {
   const t = await getTranslations("settings");
@@ -13,11 +16,9 @@ export default async function SettingsPage() {
   if (!session) redirect("/sign-in");
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:p-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
-          {t("title")}
-        </h1>
+    <div className="workspace-page preferences space-y-6">
+      <div className="page-heading">
+        <h1>{t("title")}</h1>
         <p className="text-muted-foreground mt-1">{t("subtitle")}</p>
       </div>
       <SettingsForm

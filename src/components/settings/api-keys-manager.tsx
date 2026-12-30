@@ -1,9 +1,10 @@
 "use client";
 
-import { Copy, Key, Loader2, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, Key, Loader2, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { RemoveDialog } from "@/components/shared/remove-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,14 +35,19 @@ function CopyButton({ text }: { text: string }) {
       variant="ghost"
       size="icon"
       aria-label={t("copyKey")}
-      className="h-7 w-7 shrink-0"
+      className="size-10 shrink-0"
       onClick={async () => {
-        await navigator.clipboard.writeText(text);
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          toast.error(t("copyFailed"));
+          return;
+        }
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       }}
     >
-      <Copy className={`h-3.5 w-3.5 ${copied ? "text-green-500" : ""}`} />
+      {copied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
     </Button>
   );
 }
@@ -122,11 +128,16 @@ export function ApiKeysManager() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+        <div className="page-heading">
+          <h1>{t("title")}</h1>
+          <p>{t("subtitle")}</p>
         </div>
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <Dialog
+          open={dialogOpen}
+          onOpenChange={(v) => {
+            if (!creating) setDialogOpen(v);
+          }}
+        >
           <DialogTrigger asChild>
             <Button className="h-10">
               <Plus />
@@ -151,7 +162,7 @@ export function ApiKeysManager() {
               />
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setDialogOpen(false)}>
+              <Button disabled={creating} variant="outline" onClick={() => setDialogOpen(false)}>
                 {t("cancel")}
               </Button>
               <Button onClick={handleCreate} disabled={creating || !newKeyName.trim()}>
@@ -199,17 +210,17 @@ export function ApiKeysManager() {
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
       ) : failed ? (
-        <div role="alert" className="space-y-2 text-center">
-          <p>{common("error")}</p>
+        <div role="alert" className="empty-panel">
+          <p>{common("loadFailed")}</p>
           <Button onClick={() => void loadKeys()}>{common("retry")}</Button>
         </div>
       ) : keys.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-10 text-center">
-          <Key className="h-8 w-8 text-muted-foreground" />
+        <div className="empty-panel">
+          <Key aria-hidden="true" />
           <p className="text-sm text-muted-foreground">{t("empty")}</p>
         </div>
       ) : (
-        <div className="divide-y rounded-lg border">
+        <div className="surface divide-y">
           {keys.map((key) => (
             <div key={key.id} className="flex items-center justify-between px-4 py-3">
               <div className="min-w-0">
@@ -222,19 +233,12 @@ export function ApiKeysManager() {
                     : ` · ${t("neverUsed")}`}
                 </p>
               </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-destructive hover:text-destructive"
+              <RemoveDialog
                 disabled={deleteId !== null}
-                onClick={() => handleRevoke(key.id)}
-              >
-                {deleteId === key.id ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Trash2 className="h-4 w-4" />
-                )}
-              </Button>
+                title={t("confirmRevoke", { name: key.name })}
+                description={t("revokeDesc")}
+                onConfirm={() => handleRevoke(key.id)}
+              />
             </div>
           ))}
         </div>

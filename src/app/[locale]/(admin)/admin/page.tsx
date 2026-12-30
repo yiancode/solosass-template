@@ -1,9 +1,12 @@
 import { format, subDays } from "date-fns";
 import { and, count, desc, eq, gte, sql, sum } from "drizzle-orm";
+import { Activity, ArrowUpRight, Banknote, CreditCard, Ticket, Users, Webhook } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { Metric } from "@/components/dashboard/metric";
+import { UsageChart } from "@/components/dashboard/usage-chart";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { siteConfig } from "@/config/site.config";
@@ -12,10 +15,14 @@ import { aiUsageLog } from "@/db/schema/ai";
 import { user } from "@/db/schema/auth";
 import { creditTransaction } from "@/db/schema/credits";
 import { subscription } from "@/db/schema/subscriptions";
+import { Link } from "@/i18n/navigation";
 import { auth } from "@/lib/auth";
 import { expireProPasses } from "@/lib/payment/pro-pass";
 
-export const metadata: Metadata = { title: "Admin Overview" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("admin");
+  return { title: t("overview") };
+}
 
 export default async function AdminOverviewPage() {
   const t = await getTranslations("admin");
@@ -109,119 +116,102 @@ export default async function AdminOverviewPage() {
     requests: dailyMap.get(day)?.requests ?? 0,
     credits: dailyMap.get(day)?.credits ?? 0,
   }));
-  const maxRequests = Math.max(...chartData.map((d) => d.requests));
 
+  const tools = [
+    { href: "/admin/users", icon: Users, name: t("users"), desc: t("toolsUsers") },
+    {
+      href: "/admin/coupons",
+      icon: Ticket,
+      name: (await getTranslations("coupons"))("title"),
+      desc: t("toolsCodes"),
+    },
+    {
+      href: "/admin/webhooks",
+      icon: Webhook,
+      name: (await getTranslations("webhookLogs"))("title"),
+      desc: t("toolsLogs"),
+    },
+  ];
+  const formatter = await getFormatter();
+  const features = await getTranslations("dashboard");
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:p-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("overview")}</h1>
-        <p className="text-muted-foreground mt-1">{t("lastDays")}</p>
+    <div className="workspace-page space-y-5">
+      <div className="page-heading">
+        <h1>{t("overview")}</h1>
+        <p>{t("dateRange")}</p>
       </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 [&>[data-slot=card]]:min-w-0 [&>[data-slot=card]]:gap-3 [&_[data-slot=card-title]]:leading-snug [&_[data-slot=card-content]]:mt-auto [&_p]:[overflow-wrap:anywhere]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              {t("totalUsers")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold tabular-nums sm:text-3xl">{totalUsers}</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              {t("newLast30", { count: newUsers })}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              {t("activeSubscriptions")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold tabular-nums sm:text-3xl">{activeSubs}</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              ${monthlyRevenue.toFixed(0)} {t("mrr")}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              {t("aiRequests")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold tabular-nums sm:text-3xl">{totalRequests}</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              {t("requestsLast30", { count: monthRequests })}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              {t("estimatedRevenue")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold tabular-nums sm:text-3xl">
-              ${monthlyRevenue.toFixed(0)}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">{t("revenueDesc")}</p>
-          </CardContent>
-        </Card>
+      <dl className="ledger grid grid-cols-2 lg:grid-cols-4">
+        <Metric icon={Users} label={t("totalUsers")} value={formatter.number(totalUsers)}>
+          {t("newLast30", { count: newUsers })}
+        </Metric>
+        <Metric
+          icon={CreditCard}
+          label={t("activeSubscriptions")}
+          value={formatter.number(activeSubs)}
+        >
+          {t("allActive")}
+        </Metric>
+        <Metric
+          icon={Activity}
+          label={t("requestLifetime")}
+          value={formatter.number(totalRequests)}
+        >
+          {t("requestsLast30", { count: monthRequests })}
+        </Metric>
+        <Metric
+          icon={Banknote}
+          label={t("estimatedRevenue")}
+          value={formatter.number(monthlyRevenue, {
+            style: "currency",
+            currency: "USD",
+            currencyDisplay: "narrowSymbol",
+            maximumFractionDigits: 2,
+            minimumFractionDigits: 0,
+          })}
+        >
+          {t("revenueDesc")}
+        </Metric>
+      </dl>
+      <div className="grid gap-5 xl:grid-cols-[1.9fr_1fr]">
+        <UsageChart data={chartData} title={t("usageTrend")} />
+        <section className="surface min-w-0 p-4 sm:p-6">
+          <h2 className="mb-3 font-semibold">{t("actionsLabel")}</h2>
+          <div className="divide-y">
+            {tools.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="group flex items-center gap-3 py-3 last:pb-0"
+              >
+                <span className="rounded-xl bg-muted p-2.5 text-muted-foreground group-hover:bg-brand/10 group-hover:text-brand">
+                  <item.icon className="size-4" />
+                </span>
+                <div>
+                  <div className="text-sm font-medium group-hover:text-brand">{item.name}</div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{item.desc}</p>
+                </div>
+                <ArrowUpRight className="ml-auto size-4 shrink-0 text-muted-foreground group-hover:text-brand" />
+              </Link>
+            ))}
+          </div>
+        </section>
       </div>
-
-      {/* AI Usage Trend Chart (Pure CSS bar chart) */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{t("usageTrend")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {maxRequests === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">{t("noTrend")}</p>
-          ) : (
-            <div className="flex items-end gap-1 h-36 sm:gap-3">
-              {chartData.map((d) => (
-                <div key={d.day} className="flex min-w-0 flex-col items-center gap-1 flex-1">
-                  <span
-                    className="max-w-full truncate text-xs tabular-nums text-muted-foreground"
-                    title={String(d.requests)}
-                  >
-                    {d.requests}
-                  </span>
-                  <div
-                    className="w-full rounded-t bg-brand/80"
-                    style={{ height: `${(d.requests / maxRequests) * 100}px` }}
-                  />
-                  <span className="text-[10px] sm:text-xs text-muted-foreground">{d.day}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          <p className="mt-4 text-xs text-muted-foreground">
+          <CardTitle>{t("recentUsage")}</CardTitle>
+          <p className="text-xs text-muted-foreground">
             {t("stats", { requests: monthRequests, credits: creditsPurchased })}
           </p>
-        </CardContent>
-      </Card>
-
-      {/* Recent Usage Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{t("recentUsage")}</CardTitle>
         </CardHeader>
         <CardContent>
           {recentUsage.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("noUsage")}</p>
+            <p className="rounded-xl bg-muted/60 py-7 text-center text-sm text-muted-foreground">
+              {t("noUsage")}
+            </p>
           ) : (
             <div className="rounded-lg border overflow-x-auto">
-              <table className="w-full min-w-[34rem] text-sm">
-                <thead className="bg-muted/50">
+              <table className="w-full text-sm max-md:block">
+                <thead className="bg-muted/50 max-md:sr-only">
                   <tr>
                     <th className="text-left px-4 py-2 font-medium">{t("user")}</th>
                     <th className="text-left px-4 py-2 font-medium">{t("model")}</th>
@@ -230,18 +220,31 @@ export default async function AdminOverviewPage() {
                     <th className="text-right px-4 py-2 font-medium">{t("time")}</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-md:block">
                   {recentUsage.map((log) => (
-                    <tr key={log.id} className="border-t hover:bg-muted/20">
+                    <tr
+                      key={log.id}
+                      className="border-t hover:bg-muted/20 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto_auto] max-md:items-center max-md:gap-2 max-md:p-3 max-md:[&>td]:p-0"
+                    >
                       <td className="px-4 py-2 font-mono text-xs text-muted-foreground">
-                        {log.userId.slice(0, 8)}…
+                        <Link
+                          className="text-brand hover:underline"
+                          href={`/admin/users/${log.userId}`}
+                        >
+                          {log.userId.slice(0, 8)}…
+                        </Link>
                       </td>
-                      <td className="px-4 py-2">{log.model}</td>
+                      <td className="px-4 py-2 [overflow-wrap:anywhere] max-md:col-start-1 max-md:row-start-2 max-md:col-span-2">
+                        {log.model}
+                      </td>
                       <td className="px-4 py-2">
-                        <Badge variant="secondary">{log.feature}</Badge>
+                        <Badge variant="secondary">{features(log.feature)}</Badge>
                       </td>
-                      <td className="px-4 py-2 text-right">{log.creditsCharged}</td>
-                      <td className="px-4 py-2 text-right text-muted-foreground">
+                      <td className="px-4 py-2 text-right max-md:col-start-3 max-md:row-start-2">
+                        {log.creditsCharged}
+                        <span className="md:hidden"> {t("creditsCharged")}</span>
+                      </td>
+                      <td className="px-4 py-2 text-right text-muted-foreground max-md:text-xs">
                         {format(log.createdAt, "MM/dd HH:mm")}
                       </td>
                     </tr>

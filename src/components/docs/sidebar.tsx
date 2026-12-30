@@ -1,9 +1,11 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
+import { Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 interface SidebarDoc {
@@ -22,12 +24,13 @@ interface DocsSidebarProps {
 }
 
 export function DocsSidebar({ sections, locale }: DocsSidebarProps) {
+  const t = useTranslations("docs");
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const prefix = locale === "en" ? "" : `/${locale}`;
 
   const nav = (
-    <nav className="space-y-6">
+    <nav aria-label={t("menu")} className="space-y-6">
       {sections.map((section) => (
         <div key={section.title}>
           <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -41,11 +44,12 @@ export function DocsSidebar({ sections, locale }: DocsSidebarProps) {
                 <li key={doc.slugAsParams}>
                   <Link
                     href={href}
+                    aria-current={isActive ? "page" : undefined}
                     onClick={() => setOpen(false)}
                     className={cn(
-                      "block rounded-md px-3 py-1.5 text-sm transition-colors",
+                      "block rounded-md px-3 py-3 lg:py-2 text-sm transition-colors",
                       isActive
-                        ? "bg-primary/10 font-medium text-primary"
+                        ? "bg-brand/10 font-medium text-brand"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >
@@ -62,36 +66,19 @@ export function DocsSidebar({ sections, locale }: DocsSidebarProps) {
 
   return (
     <>
-      {/* Mobile toggle */}
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="fixed bottom-4 right-4 z-40 flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg lg:hidden"
-        aria-label="Toggle docs menu"
-      >
-        {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-      </button>
-
-      {/* Mobile overlay */}
-      {open && (
-        <button
-          type="button"
-          aria-label="Close docs menu"
-          className="fixed inset-0 z-30 bg-background/80 backdrop-blur-sm lg:hidden"
-          onClick={() => setOpen(false)}
-        />
-      )}
-
-      {/* Mobile sidebar */}
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-30 w-64 overflow-y-auto border-r bg-background p-6 pt-20 transition-transform lg:hidden",
-          open ? "translate-x-0" : "-translate-x-full"
-        )}
-      >
-        {nav}
-      </aside>
-
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 flex min-h-11 gap-2 px-4 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground shadow-sm lg:hidden">
+          <Menu className="size-4" />
+          {t("menu")}
+        </DialogTrigger>
+        <DialogContent
+          aria-describedby={undefined}
+          className="left-0 top-0 h-dvh max-h-dvh w-72 translate-x-0 translate-y-0 content-start rounded-none border-none p-6"
+        >
+          <DialogTitle>{t("menu")}</DialogTitle>
+          {nav}
+        </DialogContent>
+      </Dialog>
       {/* Desktop sidebar */}
       <aside className="hidden w-56 shrink-0 lg:block">
         <div className="sticky top-20 max-h-[calc(100vh-5rem)] overflow-y-auto pr-4">{nav}</div>

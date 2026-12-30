@@ -1,12 +1,20 @@
-import { and, desc, eq } from "drizzle-orm";
-import { Activity, ArrowRight, MessageSquare } from "lucide-react";
-import type { Metadata } from "next";
+import { format, subDays } from "date-fns";
+import { and, count, desc, eq, gte, sql, sum } from "drizzle-orm";
+import {
+  Activity,
+  ArrowRight,
+  ChartNoAxesCombined,
+  Coins,
+  ImageIcon,
+  Layers,
+  MessageSquarePlus,
+} from "lucide-react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
-import { Badge } from "@/components/ui/badge";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { Metric } from "@/components/dashboard/metric";
+import { UsageChart } from "@/components/dashboard/usage-chart";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/db";
 import { aiUsageLog } from "@/db/schema/ai";
 import { creditAccount } from "@/db/schema/credits";
@@ -15,137 +23,145 @@ import { Link } from "@/i18n/navigation";
 import { auth } from "@/lib/auth";
 import { isFeatureEnabled } from "@/lib/features";
 
-export const metadata: Metadata = { title: "Dashboard" };
-
+export async function generateMetadata() {
+  return { title: (await getTranslations("dashboard"))("title") };
+}
 export default async function DashboardPage() {
-  const t = await getTranslations("dashboard");
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/sign-in");
-
-  const [creditAcc] = await db
-    .select()
-    .from(creditAccount)
-    .where(eq(creditAccount.userId, session.user.id));
-
-  const [activeSub] = await db
-    .select()
-    .from(subscription)
-    .where(and(eq(subscription.userId, session.user.id), eq(subscription.status, "active")));
-
-  const recentUsage = await db
-    .select()
-    .from(aiUsageLog)
-    .where(eq(aiUsageLog.userId, session.user.id))
-    .orderBy(desc(aiUsageLog.createdAt))
-    .limit(5);
-
+  const userId = session.user.id;
+  const now = new Date();
+  const mine = eq(aiUsageLog.userId, userId);
+  const [t, f, [credits], [plan], recent, daily] = await Promise.all([
+    getTranslations("dashboard"),
+    getFormatter(),
+    db.select().from(creditAccount).where(eq(creditAccount.userId, userId)),
+    db
+      .select()
+      .from(subscription)
+      .where(and(eq(subscription.userId, userId), eq(subscription.status, "active"))),
+    db.select().from(aiUsageLog).where(mine).orderBy(desc(aiUsageLog.createdAt)).limit(5),
+    db
+      .select({
+        day: sql<string>`DATE(${aiUsageLog.createdAt})`,
+        requests: count(),
+        credits: sum(aiUsageLog.creditsCharged),
+      })
+      .from(aiUsageLog)
+      .where(and(mine, gte(aiUsageLog.createdAt, subDays(now, 7))))
+      .groupBy(sql`DATE(${aiUsageLog.createdAt})`),
+  ]);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = subDays(now, 6 - i);
+    const row = daily.find((d) => d.day === format(date, "yyyy-MM-dd"));
+    return {
+      day: format(date, "MM/dd"),
+      requests: row?.requests ?? 0,
+      credits: Number(row?.credits ?? 0),
+    };
+  });
+  const chat = isFeatureEnabled("aiChat"),
+    image = isFeatureEnabled("aiImage");
+  const link =
+    "inline-flex items-center gap-1 font-medium text-brand hover:underline underline-offset-4";
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:p-8 lg:py-10">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
+    <div className="workspace-page space-y-5">
+      <section className="welcome">
+        <h1
+          className="max-w-full truncate text-[1.625rem] font-semibold leading-snug tracking-tight md:max-w-[65%] lg:text-3xl"
+          title={session.user.name}
+        >
           {t("welcome", { name: session.user.name })}
         </h1>
-        <p className="text-sm text-muted-foreground mt-1.5">{t("overview")}</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 mb-5 [&>[data-slot=card]]:min-w-0 [&>[data-slot=card]]:gap-3 [&_p]:[overflow-wrap:anywhere]">
-        <Card className="col-span-2 sm:col-span-1 bg-brand/[.04] border-brand/20">
-          <CardHeader>
-            <CardTitle className="text-sm font-medium text-brand">{t("credits")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-semibold tracking-tight tabular-nums">
-              {creditAcc?.balance ?? 0}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1.5">
-              {t("earnedLifetime", { count: creditAcc?.lifetimeEarned ?? 0 })}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-medium text-muted-foreground">{t("plan")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-semibold tracking-tight tabular-nums capitalize">
-              {activeSub ? activeSub.planId : t("freePlan")}
-            </p>
-            {activeSub && (
-              <Badge variant="secondary" className="mt-1 text-xs">
-                {t("active")}
-              </Badge>
+        <p className="mt-1 text-sm text-muted-foreground">{t("overview")}</p>
+        {(chat || image) && (
+          <div className="mt-6 flex flex-wrap gap-2.5">
+            {chat && (
+              <Button asChild className="bg-brand-action text-white hover:bg-brand-action/90">
+                <Link href="/ai/chat">
+                  <MessageSquarePlus />
+                  {t("startChat")}
+                </Link>
+              </Button>
             )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              {t("creditsUsed")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-semibold tracking-tight tabular-nums">
-              {creditAcc?.lifetimeSpent ?? 0}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1.5">{t("allTime")}</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {(isFeatureEnabled("aiChat") || !activeSub) && (
-        <div className="flex flex-wrap gap-3 mb-8">
-          {isFeatureEnabled("aiChat") && (
-            <Button asChild className="h-11 bg-brand-action text-white hover:bg-brand-action/90">
-              <Link href="/ai/chat">
-                <MessageSquare />
-                {t("startChat")}
-              </Link>
-            </Button>
-          )}
-          {!activeSub && (
-            <Button variant="outline" asChild className="h-11">
-              <Link href="/pricing">
-                {t("upgrade")}
-                <ArrowRight />
-              </Link>
-            </Button>
-          )}
-        </div>
-      )}
-
-      {(recentUsage.length > 0 || isFeatureEnabled("aiChat") || isFeatureEnabled("aiImage")) && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">{t("recentUsage")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {recentUsage.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 pb-5 text-center text-sm text-muted-foreground">
-                <Activity className="size-6" />
-                <p>{t("noUsage")}</p>
+            {image && (
+              <Button variant="outline" asChild>
+                <Link href="/ai/image">
+                  <ImageIcon />
+                  {t("startImage")}
+                </Link>
+              </Button>
+            )}
+          </div>
+        )}
+      </section>
+      <dl className="ledger grid grid-cols-2 sm:grid-cols-3">
+        <Metric
+          label={t("credits")}
+          icon={Coins}
+          value={<span className="text-brand">{f.number(credits?.balance ?? 0)}</span>}
+          className="col-span-2 sm:col-span-1"
+        >
+          <Link href="/settings/billing" className={link}>
+            {t("viewBill")}
+            <ArrowRight className="size-3" />
+          </Link>
+        </Metric>
+        <Metric
+          label={t("creditsUsed")}
+          icon={ChartNoAxesCombined}
+          value={f.number(credits?.lifetimeSpent ?? 0)}
+        >
+          {t("earnedLifetime", { count: f.number(credits?.lifetimeEarned ?? 0) })}
+        </Metric>
+        <Metric
+          label={t("plan")}
+          icon={Layers}
+          value={<span className="capitalize">{plan?.planId ?? t("freePlan")}</span>}
+        >
+          <Link href={plan ? "/settings/billing" : "/pricing"} className={link}>
+            {t(plan ? "manage" : "upgrade")}
+            <ArrowRight className="size-3" />
+          </Link>
+        </Metric>
+      </dl>
+      {(chat || image || recent.length > 0) && (
+        <div className="grid gap-5 xl:grid-cols-[1.15fr_1fr]">
+          <UsageChart title={t("usageTitle")} data={days} />
+          <section className="surface flex min-w-0 flex-col p-4 sm:p-6">
+            <h2 className="font-semibold">{t("recentUsage")}</h2>
+            {recent.length === 0 ? (
+              <div className="flex min-h-44 flex-1 flex-col items-center justify-center py-5 text-center">
+                <Activity className="mb-3 size-10 rounded-xl bg-muted p-2.5 text-muted-foreground" />
+                <h3 className="text-sm font-medium">{t("recordEmpty")}</h3>
+                <p className="mt-1 max-w-64 text-xs leading-5 text-muted-foreground">
+                  {t("noUsage")}
+                </p>
               </div>
             ) : (
-              <div className="space-y-2">
-                {recentUsage.map((log) => (
-                  <div
-                    key={log.id}
-                    className="flex items-center justify-between gap-3 text-sm py-2 border-b last:border-0"
+              <ul className="mt-3 divide-y">
+                {recent.map((row) => (
+                  <li
+                    key={row.id}
+                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
                   >
-                    <div>
-                      <span className="font-medium [overflow-wrap:anywhere]">{log.model}</span>
-                      <span className="text-muted-foreground ml-2">({log.feature})</span>
+                    <div className="min-w-0">
+                      <p className="truncate font-medium" title={row.model}>
+                        {row.model}
+                      </p>
+                      <span className="text-xs text-muted-foreground">
+                        {t(row.feature)} · {format(row.createdAt, "MM/dd HH:mm")}
+                      </span>
                     </div>
-                    <div className="shrink-0 text-muted-foreground">
-                      -{log.creditsCharged} {t("creditsUnit")}
-                    </div>
-                  </div>
+                    <span className="shrink-0 tabular-nums">
+                      −{f.number(row.creditsCharged)} {t("creditsUnit")}
+                    </span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-          </CardContent>
-        </Card>
+          </section>
+        </div>
       )}
     </div>
   );

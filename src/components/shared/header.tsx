@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowRight, Languages, Menu, X } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { ArrowRight, Menu, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { siteConfig } from "@/config/site.config";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { signOut, useSession } from "@/lib/auth/client";
 import { Brand } from "./brand";
+import { LanguageToggle } from "./language-toggle";
 import { ThemeToggle } from "./theme-toggle";
 
 export function Header() {
@@ -24,7 +25,6 @@ export function Header() {
   const { data: session } = useSession();
   const router = useRouter();
   const pathname = usePathname();
-  const otherLocale = useLocale() === "zh" ? "en" : "zh";
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const header = useRef<HTMLElement>(null);
@@ -85,23 +85,23 @@ export function Header() {
         </nav>
 
         {/* Right side */}
-        <div className="flex items-center gap-0.5 sm:gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("language")}
-            title={t("language")}
-            onClick={() => {
-              setMobileOpen(false);
-              router.replace(pathname + window.location.search + window.location.hash, {
-                locale: otherLocale,
-              });
-            }}
-          >
-            <Languages aria-hidden="true" />
-          </Button>
+        <div className="flex items-center gap-0 sm:gap-1">
+          <LanguageToggle onSwitch={() => setMobileOpen(false)} />
           <ThemeToggle />
 
+          {session && (
+            <Button
+              variant="outline"
+              size="sm"
+              asChild
+              className="mx-2 hidden min-[901px]:inline-flex"
+            >
+              <Link href="/dashboard">
+                {t("dashboard")}
+                <ArrowRight />
+              </Link>
+            </Button>
+          )}
           {session ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

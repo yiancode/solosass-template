@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { siteConfig } from "@/config/site.config";
 
@@ -6,6 +8,11 @@ export async function GET(request: Request) {
   const title = searchParams.get("title") || siteConfig.name;
   const description = searchParams.get("description") || siteConfig.description;
 
+  const solo = siteConfig.name === "SoloSaaS";
+  const logo = await readFile(
+    join(process.cwd(), "public", "brand", solo ? "signature-dark.svg" : "peak.svg"),
+    "base64"
+  );
   return new ImageResponse(
     <div
       style={{
@@ -15,9 +22,7 @@ export async function GET(request: Request) {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#0a0a0a",
-        backgroundImage:
-          "radial-gradient(circle at 25% 25%, rgba(59, 130, 246, 0.15) 0%, transparent 50%), radial-gradient(circle at 75% 75%, rgba(168, 85, 247, 0.15) 0%, transparent 50%)",
+        backgroundColor: "#0d1529",
       }}
     >
       <div
@@ -61,23 +66,18 @@ export async function GET(request: Request) {
             gap: 12,
           }}
         >
-          <div
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 8,
-              background: "linear-gradient(135deg, #3b82f6, #a855f7)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: 20,
-              fontWeight: 800,
-              color: "#ffffff",
-            }}
-          >
-            S
-          </div>
-          <span style={{ fontSize: 24, fontWeight: 700, color: "#ffffff" }}>{siteConfig.name}</span>
+          {/* biome-ignore lint/performance/noImgElement: ImageResponse renders embedded assets without a browser. */}
+          <img
+            width={solo ? 222 : 40}
+            height={40}
+            alt={solo ? siteConfig.name : ""}
+            src={`data:image/svg+xml;base64,${logo}`}
+          />
+          {!solo && (
+            <span style={{ fontSize: 24, fontWeight: 700, color: "#ffffff" }}>
+              {siteConfig.name}
+            </span>
+          )}
         </div>
       </div>
     </div>,

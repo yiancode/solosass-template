@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { ChatInterface } from "@/components/ai/chat-interface";
 import { getBalance } from "@/lib/ai/credits";
 import { auth } from "@/lib/auth";
 import { isFeatureEnabled } from "@/lib/features";
 
-export const metadata: Metadata = { title: "AI Chat" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("ai");
+  return { title: t("title") };
+}
 
 interface ChatPageProps {
   searchParams: Promise<{ id?: string }>;

@@ -1,4 +1,5 @@
 import { count, desc, ilike, or } from "drizzle-orm";
+import { Search } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -11,7 +12,10 @@ import { user } from "@/db/schema/auth";
 import { Link } from "@/i18n/navigation";
 import { auth } from "@/lib/auth";
 
-export const metadata: Metadata = { title: "Admin - Users" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("admin");
+  return { title: t("users") };
+}
 
 const PAGE_SIZE = 20;
 
@@ -53,10 +57,10 @@ export default async function AdminUsersPage({
   const totalPages = Math.ceil(totalResult / PAGE_SIZE);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:p-8">
-      <div className="mb-6 flex items-center justify-between">
+    <div className="workspace-page">
+      <div className="page-heading mb-6">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t("users")}</h1>
+          <h1>{t("users")}</h1>
           <p className="text-muted-foreground mt-1">
             {t("totalUsersCount", { count: totalResult })}
           </p>
@@ -65,16 +69,19 @@ export default async function AdminUsersPage({
 
       {/* Search */}
       <search>
-        <form className="mb-5">
-          <div className="flex gap-2 max-w-md">
-            <input
-              type="search"
-              aria-label={t("searchPlaceholder")}
-              name="q"
-              defaultValue={searchQuery}
-              placeholder={t("searchPlaceholder")}
-              className="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
+        <form className="mb-4">
+          <div className="flex gap-2 max-w-lg">
+            <div className="relative flex min-w-0 flex-1 items-center">
+              <Search className="absolute left-3 size-4 text-muted-foreground" />
+              <input
+                type="search"
+                aria-label={t("searchPlaceholder")}
+                name="q"
+                defaultValue={searchQuery}
+                placeholder={t("searchPlaceholder")}
+                className="min-w-0 flex-1 rounded-md border border-input bg-background pl-10 pr-3 py-2 text-base sm:text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </div>{" "}
             <Button type="submit" className="h-auto min-h-10">
               {t("search")}
             </Button>
@@ -82,7 +89,7 @@ export default async function AdminUsersPage({
         </form>
       </search>
 
-      <div className="rounded-xl border overflow-hidden">
+      <div className="surface overflow-hidden">
         {users.length === 0 ? (
           <div className="px-4 py-12 text-center">
             <output className="block text-sm text-muted-foreground">{t("noUsers")}</output>
@@ -91,8 +98,8 @@ export default async function AdminUsersPage({
             </Button>
           </div>
         ) : (
-          <table className="w-full text-sm max-md:block">
-            <thead className="max-md:sr-only bg-muted/50">
+          <table className="w-full text-sm max-lg:block">
+            <thead className="max-lg:sr-only bg-muted/50">
               <tr>
                 <th className="text-left px-4 py-3 font-medium">{t("user")}</th>
                 <th className="text-left px-4 py-3 font-medium">{t("role")}</th>
@@ -101,16 +108,24 @@ export default async function AdminUsersPage({
                 <th className="text-right px-4 py-3 font-medium">{t("actions")}</th>
               </tr>
             </thead>
-            <tbody className="max-md:block max-md:divide-y">
+            <tbody className="max-lg:block max-lg:divide-y">
               {users.map((u) => (
                 <tr
                   key={u.id}
-                  className="border-t hover:bg-muted/20 max-md:grid max-md:grid-cols-[auto_auto_1fr_auto] max-md:items-center max-md:gap-x-2 max-md:gap-y-3 max-md:p-4 max-md:border-t-0 max-md:[&>td]:p-0"
+                  className="border-t hover:bg-muted/20 max-lg:grid max-lg:grid-cols-[auto_auto_1fr_auto] max-lg:items-center max-lg:gap-x-2 max-lg:gap-y-3 max-lg:p-4 max-lg:border-t-0 max-lg:[&>td]:p-0"
                 >
-                  <td className="min-w-0 [overflow-wrap:anywhere] max-md:col-span-3 px-4 py-3">
-                    <Link href={`/admin/users/${u.id}`} className="group">
-                      <p className="font-medium group-hover:underline">{u.name}</p>
-                      <p className="text-xs text-muted-foreground">{u.email}</p>
+                  <td className="min-w-0 [overflow-wrap:anywhere] max-lg:col-span-3 px-4 py-3">
+                    <Link href={`/admin/users/${u.id}`} className="group flex items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="grid size-9 shrink-0 place-items-center rounded-full bg-brand/10 font-medium text-brand"
+                      >
+                        {(u.name || u.email).slice(0, 1).toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-medium group-hover:underline">{u.name}</p>
+                        <p className="text-xs text-muted-foreground">{u.email}</p>
+                      </div>
                     </Link>
                   </td>
                   <td className="px-4 py-3">
@@ -122,14 +137,17 @@ export default async function AdminUsersPage({
                     {u.banned ? (
                       <Badge variant="destructive">{t("banned")}</Badge>
                     ) : (
-                      <Badge variant="outline">{t("active")}</Badge>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                        {t("active")}
+                      </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground max-md:col-span-2 max-md:text-right max-md:text-xs">
+                  <td className="px-4 py-3 text-muted-foreground max-lg:col-span-2 max-lg:text-right max-lg:text-xs">
                     <span className="sr-only">{t("joined")} </span>
                     {formatValue.dateTime(u.createdAt, { dateStyle: "medium", timeZone: "UTC" })}
                   </td>
-                  <td className="px-4 py-3 text-right max-md:col-start-4 max-md:row-start-1">
+                  <td className="px-4 py-3 text-right max-lg:col-start-4 max-lg:row-start-1">
                     <AdminUserActions
                       name={u.name || u.email}
                       userId={u.id}

@@ -1,34 +1,29 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { AuthFrame } from "@/components/auth/auth-panel";
 import { WechatQRCode } from "@/components/auth/wechat-qrcode";
-import { siteConfig } from "@/config/site.config";
+import { Link } from "@/i18n/navigation";
 
-export const metadata: Metadata = {
-  title: "WeChat Login",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("auth");
+  return { title: t("wechatLoginSubtitle") };
+}
 
 export default async function WechatLoginPage() {
   const t = await getTranslations("auth");
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
-      <div className="w-full max-w-sm space-y-6">
-        <div className="text-center">
-          <Link href="/" className="inline-block text-2xl font-bold tracking-tight">
-            {siteConfig.name}
-          </Link>
-          <p className="mt-2 text-sm text-muted-foreground">{t("wechatLoginSubtitle")}</p>
-        </div>
+    <AuthFrame>
+      <h1 className="text-2xl font-semibold tracking-tight text-center">
+        {t("wechatLoginSubtitle")}
+      </h1>
+      <WechatQRCode />
 
-        <WechatQRCode />
-
-        <p className="text-center text-sm text-muted-foreground">
-          <Link href="/sign-in" className="underline underline-offset-4 hover:text-primary">
-            {t("wechatOtherMethods")}
-          </Link>
-        </p>
-      </div>
-    </div>
+      <p className="text-center text-sm text-muted-foreground">
+        <Link href="/sign-in" className="underline underline-offset-4 hover:text-primary">
+          {t("wechatOtherMethods")}
+        </Link>
+      </p>
+    </AuthFrame>
   );
 }

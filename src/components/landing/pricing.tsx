@@ -76,17 +76,20 @@ export function Pricing({
     <section
       id="pricing"
       aria-labelledby="pricing-title"
-      className="scroll-mt-20 border-y border-slate-200/80 bg-slate-50/60 py-10 text-slate-950 sm:py-16 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-50"
+      className="scroll-mt-20 border-y bg-muted/60 py-10 sm:py-20"
     >
-      <div className="mx-auto max-w-4xl px-5 sm:px-8">
-        <div className="mb-7 text-center sm:mb-10">
-          <Heading id="pricing-title" className="text-3xl font-semibold tracking-tight md:text-4xl">
+      <div className="mx-auto max-w-[62rem] px-5 sm:px-8">
+        <div className="mb-5 text-center sm:mb-10">
+          <Heading
+            id="pricing-title"
+            className="text-3xl font-semibold tracking-tight md:text-[2.65rem] md:leading-tight"
+          >
             {t("title")}
           </Heading>
-          <p className="mx-auto mt-3 max-w-lg text-pretty leading-relaxed text-slate-600 dark:text-slate-400">
+          <p className="mx-auto mt-3 max-w-lg text-balance leading-relaxed text-slate-600 dark:text-slate-400">
             {t("subtitle")}
           </p>
-          <fieldset className="mt-5 inline-flex sm:mt-7 rounded-full bg-slate-200/70 p-1 text-sm font-medium dark:bg-white/10">
+          <fieldset className="mt-5 inline-flex sm:mt-7 rounded-full bg-slate-200/75 p-1 text-sm font-medium dark:bg-white/10">
             <legend className="sr-only">{t("billingCycle")}</legend>
             {(["monthly", "yearly"] as const).map((cycle) => (
               <button
@@ -96,9 +99,9 @@ export function Pricing({
                 disabled={!!loadingPlan}
                 onClick={() => setInterval(cycle)}
                 className={cn(
-                  "flex cursor-pointer items-center gap-2 rounded-full px-4 min-h-10 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500",
+                  "flex cursor-pointer items-center gap-2 rounded-full px-3 sm:px-4 min-h-10 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500",
                   interval === cycle
-                    ? "bg-white shadow-sm dark:bg-slate-700"
+                    ? "bg-card shadow-sm"
                     : "text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white"
                 )}
               >
@@ -113,7 +116,7 @@ export function Pricing({
           </fieldset>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2">
           {siteConfig.plans.map((plan) => {
             const isFree = plan.monthlyPrice === 0;
             const yearly = interval === "yearly" && !isFree;
@@ -129,25 +132,25 @@ export function Pricing({
               <article
                 key={plan.key}
                 className={cn(
-                  "flex flex-col rounded-2xl border bg-white p-5 sm:p-8 dark:bg-slate-950",
+                  "relative flex flex-col overflow-hidden rounded-2xl border bg-card p-5 sm:p-9",
                   plan.popular
-                    ? "border-brand shadow-lg shadow-blue-900/5"
+                    ? "border-brand/40 shadow-lg shadow-blue-900/5 before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-brand"
                     : "border-slate-200 dark:border-white/15"
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xl font-semibold">{t("planName", { name: plan.name })}</h3>
                   {plan.popular && (
-                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-brand dark:bg-blue-400/15 dark:text-blue-300">
+                    <span className="rounded-md bg-blue-50 px-3 py-1 text-xs font-semibold text-brand dark:bg-blue-400/15 dark:text-blue-300">
                       {t("mostPopular")}
                     </span>
                   )}
                 </div>
                 <div
-                  className="mt-4 sm:mt-6 text-sm text-slate-600 dark:text-slate-400"
+                  className="mt-3 sm:mt-6 text-sm text-slate-600 dark:text-slate-400"
                   aria-live="polite"
                 >
-                  <span className="me-1 text-4xl sm:text-5xl font-semibold tracking-tight text-slate-950 tabular-nums dark:text-white">
+                  <span className="me-1 text-4xl sm:text-5xl font-semibold tracking-tight text-foreground tabular-nums">
                     {price(monthlyPrice)}
                   </span>
                   {t("perMonth")}
@@ -159,7 +162,7 @@ export function Pricing({
                         : t("billedMonthly")}
                   </p>
                 </div>
-                <ul className="my-4 flex-1 space-y-2 border-t pt-4 sm:my-6 sm:space-y-3 sm:pt-6 text-sm text-slate-700 dark:text-slate-200">
+                <ul className="my-3 flex-1 space-y-1.5 border-t pt-3 sm:my-6 sm:space-y-3 sm:pt-6 text-sm text-slate-700 dark:text-slate-200">
                   {[credits, ...plan.features.map((key) => t(`features.${key}`))].map((feature) => (
                     <li key={feature} className="flex items-start gap-3">
                       <Check

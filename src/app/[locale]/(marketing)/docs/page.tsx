@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { getDocsByLocale } from "@/lib/docs";
 
 interface DocsPageProps {
@@ -14,9 +15,10 @@ export default async function DocsPage({ params }: DocsPageProps) {
     redirect(`${prefix}/docs/${allDocs[0].slugAsParams}`);
   }
 
+  const t = await getTranslations("docs");
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <p className="text-muted-foreground">No documentation available yet.</p>
+      <p className="text-muted-foreground">{t("empty")}</p>
     </div>
   );
 }

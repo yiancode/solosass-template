@@ -1,12 +1,23 @@
 "use client";
 
 import { Camera, Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { PasswordInput } from "@/components/auth/credential-form";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -34,6 +45,10 @@ export function SettingsForm({ user }: SettingsFormProps) {
   const t = useTranslations("settings");
 
   // Profile
+  const router = useRouter();
+  const common = useTranslations("common");
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [savedName, setSavedName] = useState(user.name);
   const [name, setName] = useState(user.name);
   const [savingName, setSavingName] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(user.image ?? null);
@@ -53,12 +68,15 @@ export function SettingsForm({ user }: SettingsFormProps) {
   // ── Update Name ──
   const handleUpdateName = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!name.trim() || savingName) return;
     setSavingName(true);
     try {
       const result = await authClient.updateUser({ name });
       if (result.error) {
         toast.error(result.error.message || t("updateFailed"));
       } else {
+        setSavedName(name);
+        router.refresh();
         toast.success(t("nameUpdated"));
       }
     } catch {
@@ -73,7 +91,13 @@ export function SettingsForm({ user }: SettingsFormProps) {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (file.type && !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+      e.target.value = "";
+      toast.error(t("avatarType"));
+      return;
+    }
     if (file.size > 2 * 1024 * 1024) {
+      e.target.value = "";
       toast.error(t("avatarFileTooLarge"));
       return;
     }
@@ -84,15 +108,14 @@ export function SettingsForm({ user }: SettingsFormProps) {
       formData.append("file", file);
 
       const res = await fetch("/api/user/avatar", { method: "POST", body: formData });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Upload failed");
-      }
+      if (!res.ok) throw new Error(t("avatarUploadFailed"));
       const { url } = await res.json();
+      if (typeof url !== "string" || !url) throw new Error(t("avatarUploadFailed"));
       setAvatarUrl(url);
+      router.refresh();
       toast.success(t("avatarUpdated"));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("avatarUploadFailed"));
+    } catch {
+      toast.error(t("avatarUploadFailed"));
     } finally {
       setUploadingAvatar(false);
       // Reset input so same file can be re-uploaded
@@ -104,6 +127,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (savingPassword) return;
     if (newPassword.length < 8) {
       toast.error(t("passwordTooShort"));
       return;
@@ -138,7 +162,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
   // ── Delete Account ──
   const handleDeleteAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (deleteEmail !== user.email) return;
+    if (deleting || deleteEmail !== user.email) return;
 
     setDeleting(true);
     try {
@@ -170,7 +194,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="settings-panels space-y-5">
       {/* ── Profile Card ── */}
       <Card>
         <CardHeader>
@@ -188,14 +212,16 @@ export function SettingsForm({ user }: SettingsFormProps) {
               aria-label={t("avatar")}
             >
               <Avatar className="h-16 w-16">
-                <AvatarImage src={avatarUrl || undefined} />
-                <AvatarFallback className="text-lg">{name?.charAt(0).toUpperCase()}</AvatarFallback>
+                <AvatarImage alt="" src={avatarUrl || undefined} />
+                <AvatarFallback className="bg-brand/10 text-xl font-semibold text-brand">
+                  {savedName?.charAt(0).toUpperCase()}
+                </AvatarFallback>
               </Avatar>
-              <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+              <div className="absolute -right-1 bottom-0 flex size-7 items-center justify-center rounded-full border-2 border-card bg-brand-action transition-colors group-hover:bg-primary">
                 {uploadingAvatar ? (
-                  <Loader2 className="h-5 w-5 text-white animate-spin" />
+                  <Loader2 className="size-3.5 text-white animate-spin" />
                 ) : (
-                  <Camera className="h-5 w-5 text-white" />
+                  <Camera className="size-3.5 text-white" />
                 )}
               </div>
             </button>
@@ -208,7 +234,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
               disabled={uploadingAvatar}
             />
             <div className="min-w-0 [overflow-wrap:anywhere]">
-              <p className="font-medium">{name}</p>
+              <p className="font-semibold">{savedName}</p>
               <p className="text-sm text-muted-foreground">{user.email}</p>
               <p className="text-xs text-muted-foreground mt-0.5">{t("avatarDesc")}</p>
             </div>
@@ -217,18 +243,30 @@ export function SettingsForm({ user }: SettingsFormProps) {
           <Separator />
 
           {/* Display Name */}
-          <form onSubmit={handleUpdateName} className="space-y-4">
-            <div className="space-y-2">
+          <form onSubmit={handleUpdateName} className="flex flex-wrap items-end gap-3">
+            <div className="min-w-0 grow basis-56 space-y-2">
               <Label htmlFor="name">{t("displayName")}</Label>
               <Input
                 id="name"
+                autoComplete="name"
+                disabled={savingName}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
                 maxLength={100}
               />
             </div>
-            <Button type="submit" disabled={savingName || name === user.name}>
+            {name !== savedName && (
+              <Button
+                type="button"
+                disabled={savingName}
+                variant="ghost"
+                onClick={() => setName(savedName)}
+              >
+                {t("reset")}
+              </Button>
+            )}
+            <Button type="submit" disabled={savingName || name === savedName || !name.trim()}>
               {savingName ? t("saving") : t("saveChanges")}
             </Button>
           </form>
@@ -242,10 +280,11 @@ export function SettingsForm({ user }: SettingsFormProps) {
           <CardDescription>{t("changePasswordDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleChangePassword} className="space-y-4">
-            <div className="space-y-2">
+          <form onSubmit={handleChangePassword} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="currentPassword">{t("currentPassword")}</Label>
-              <Input
+              <PasswordInput
+                disabled={savingPassword}
                 id="currentPassword"
                 type="password"
                 value={currentPassword}
@@ -256,7 +295,8 @@ export function SettingsForm({ user }: SettingsFormProps) {
             </div>
             <div className="space-y-2">
               <Label htmlFor="newPassword">{t("newPassword")}</Label>
-              <Input
+              <PasswordInput
+                disabled={savingPassword}
                 id="newPassword"
                 type="password"
                 value={newPassword}
@@ -268,7 +308,8 @@ export function SettingsForm({ user }: SettingsFormProps) {
             </div>
             <div className="space-y-2">
               <Label htmlFor="confirmPassword">{t("confirmNewPassword")}</Label>
-              <Input
+              <PasswordInput
+                disabled={savingPassword}
                 id="confirmPassword"
                 type="password"
                 value={confirmPassword}
@@ -280,6 +321,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
             </div>
             <Button
               type="submit"
+              className="justify-self-start sm:col-span-2"
               disabled={savingPassword || !currentPassword || !newPassword || !confirmPassword}
             >
               {savingPassword ? t("changingPassword") : t("changePassword")}
@@ -294,44 +336,69 @@ export function SettingsForm({ user }: SettingsFormProps) {
           <CardTitle>{t("account")}</CardTitle>
           <CardDescription>{t("accountDesc")}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap gap-3">
           <Button variant="outline" onClick={handleSignOut}>
             {t("signOut")}
           </Button>
-        </CardContent>
-      </Card>
-
-      {/* ── Danger Zone ── */}
-      <Card className="border-destructive/50">
-        <CardHeader>
-          <CardTitle className="text-destructive">{t("dangerZone")}</CardTitle>
-          <CardDescription>{t("dangerZoneDesc")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-            <p className="font-medium text-sm">{t("deleteAccount")}</p>
-            <p className="text-sm text-muted-foreground mt-1">{t("deleteAccountDesc")}</p>
-          </div>
-          <form onSubmit={handleDeleteAccount} className="space-y-3">
-            <div className="space-y-2">
-              <Label htmlFor="deleteEmail">{t("deleteAccountConfirm")}</Label>
-              <Input
-                id="deleteEmail"
-                type="email"
-                value={deleteEmail}
-                onChange={(e) => setDeleteEmail(e.target.value)}
-                placeholder={user.email}
-                required
-              />
-            </div>
-            <Button
-              type="submit"
-              variant="destructive"
-              disabled={deleting || deleteEmail !== user.email}
-            >
-              {deleting ? t("deleting") : t("deleteAccountButton")}
-            </Button>
-          </form>
+          <Dialog
+            open={deleteOpen}
+            onOpenChange={(open) => {
+              if (!deleting) {
+                setDeleteOpen(open);
+                setDeleteEmail("");
+              }
+            }}
+          >
+            <DialogTrigger asChild>
+              <Button
+                variant="ghost"
+                className="text-destructive hover:bg-destructive/5 hover:text-destructive"
+              >
+                {t("deleteAccount")}
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{t("deleteAccount")}</DialogTitle>
+                <DialogDescription>{t("deleteAccountDesc")}</DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleDeleteAccount} className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="deleteEmail">{t("deleteAccountConfirm")}</Label>
+                  <Input
+                    id="deleteEmail"
+                    type="email"
+                    value={deleteEmail}
+                    disabled={deleting}
+                    onChange={(e) => setDeleteEmail(e.target.value)}
+                    placeholder={user.email}
+                    required
+                    autoComplete="off"
+                  />
+                </div>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={deleting}
+                    onClick={() => {
+                      setDeleteEmail("");
+                      setDeleteOpen(false);
+                    }}
+                  >
+                    {common("cancel")}
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="destructive"
+                    disabled={deleting || deleteEmail !== user.email}
+                  >
+                    {t(deleting ? "deleting" : "deleteAccountButton")}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
         </CardContent>
       </Card>
     </div>

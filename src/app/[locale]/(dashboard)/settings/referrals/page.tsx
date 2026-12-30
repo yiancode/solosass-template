@@ -25,7 +25,11 @@ export default async function ReferralsPage() {
     getReferralOverview(session.user.id),
   ]);
   const money = (cents: number) =>
-    format.number(cents / 100, { style: "currency", currency: "USD" });
+    format.number(cents / 100, {
+      style: "currency",
+      currency: "USD",
+      currencyDisplay: "narrowSymbol",
+    });
 
   const stats = [
     { label: t("clicks"), value: format.number(overview.clicks) },
@@ -36,11 +40,9 @@ export default async function ReferralsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:p-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
-          {t("title")}
-        </h1>
+    <div className="workspace-page preferences space-y-6">
+      <div className="page-heading">
+        <h1>{t("title")}</h1>
         <p className="mt-1 text-muted-foreground">
           {t("subtitle", {
             referrer: siteConfig.referrals.referrerCredits,
@@ -60,11 +62,11 @@ export default async function ReferralsPage() {
         </CardContent>
       </Card>
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5 [&_dd]:[overflow-wrap:anywhere]">
+      <dl className="ledger grid grid-cols-2 lg:grid-cols-5 [&_dd]:[overflow-wrap:anywhere]">
         {stats.map((stat) => (
-          <div key={stat.label} className="rounded-lg border p-4">
+          <div key={stat.label} className="p-4 max-lg:last:col-span-2 lg:p-5">
             <dt className="text-xs text-muted-foreground">{stat.label}</dt>
-            <dd className="mt-1 text-xl font-bold">{stat.value}</dd>
+            <dd className="mt-1 text-2xl font-semibold tabular-nums">{stat.value}</dd>
           </div>
         ))}
       </dl>
@@ -75,7 +77,9 @@ export default async function ReferralsPage() {
         </CardHeader>
         <CardContent>
           {overview.recent.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("empty")}</p>
+            <p className="rounded-xl bg-muted/50 p-6 text-center text-sm text-muted-foreground">
+              {t("empty")}
+            </p>
           ) : (
             <ul className="divide-y">
               {overview.recent.map((event) => (
