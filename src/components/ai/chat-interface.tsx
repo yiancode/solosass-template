@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { siteConfig } from "@/config/site.config";
 import { estimateMessageCredits } from "@/lib/ai/metering";
-import { isModelEnabled } from "@/lib/ai/models";
+import { getEnabledModels, isModelEnabled } from "@/lib/ai/models";
 import { cn } from "@/lib/utils";
 import { ChatHistory } from "./chat-history";
 import { ModelSelector } from "./model-selector";
@@ -38,7 +38,11 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    messagesEndRef.current?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
   }, []);
 
   const refreshBalance = useCallback(async () => {
@@ -133,6 +137,8 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
     setChatId(id);
   };
 
+  const modelName =
+    getEnabledModels().find((model) => model.id === selectedModel)?.name ?? selectedModel;
   const busy = isLoading || loadingHistory || loadFailed;
   const handleNewSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     if (busy) {
@@ -155,7 +161,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
       </header>
 
       {/* Messages */}
-      <ScrollArea className="flex-1 p-4">
+      <ScrollArea className="min-h-0 flex-1 p-4">
         {loadingHistory ? (
           <output>{common("loading")}</output>
         ) : loadFailed ? (
@@ -164,12 +170,13 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
             <Button onClick={() => setAttempt((n) => n + 1)}>{common("retry")}</Button>
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-center py-20">
-            <Bot className="h-12 w-12 text-muted-foreground mb-4" />
-            <h2 className="text-xl font-semibold">{t("howCanIHelp")}</h2>
-            <p className="text-muted-foreground mt-2">
-              {t("usingModel", { model: selectedModel })} &middot;{" "}
-              {t("estimatePerMessage", { count: estimateMessageCredits(selectedModel) })}
+          <div className="flex flex-col items-center justify-center text-center py-10 min-h-[45dvh] sm:min-h-[60dvh]">
+            <span className="mb-4 rounded-2xl bg-brand/10 p-3 text-brand">
+              <Bot className="size-8" />
+            </span>
+            <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{t("howCanIHelp")}</h2>
+            <p className="text-sm text-muted-foreground mt-2">
+              {t("usingModel", { model: modelName })}
             </p>
           </div>
         ) : (
@@ -211,11 +218,11 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
                   <Bot className="h-4 w-4 text-primary-foreground" />
                 </div>
                 <div className="rounded-lg px-4 py-2 bg-muted">
-                  <span className="flex gap-1">
+                  <output className="flex gap-1" aria-label={t("thinking")}>
                     <span className="animate-bounce">·</span>
                     <span className="animate-bounce [animation-delay:150ms]">·</span>
                     <span className="animate-bounce [animation-delay:300ms]">·</span>
-                  </span>
+                  </output>
                 </div>
               </div>
             )}
@@ -225,16 +232,26 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
       </ScrollArea>
 
       {/* Input */}
-      <div className="border-t p-4 shrink-0">
-        <form onSubmit={handleNewSubmit} className="flex gap-2 max-w-2xl mx-auto">
+      <div className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0">
+        <form
+          onSubmit={handleNewSubmit}
+          className="mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-input bg-background p-1.5 shadow-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
+        >
           <Input
             value={input}
             onChange={handleInputChange}
+            aria-label={t("placeholder")}
             placeholder={t("placeholder")}
             disabled={busy}
-            className="flex-1"
+            className="flex-1 h-10 border-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
-          <Button type="submit" size="icon" disabled={busy || !input.trim()}>
+          <Button
+            type="submit"
+            aria-label={t("send")}
+            className="size-10 rounded-xl bg-brand-action text-white hover:bg-brand-action/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+            size="icon"
+            disabled={busy || !input.trim()}
+          >
             <ArrowUp className="h-4 w-4" />
           </Button>
         </form>

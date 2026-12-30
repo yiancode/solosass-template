@@ -2,7 +2,6 @@ import { format } from "date-fns";
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +11,7 @@ import { db } from "@/db";
 import { user } from "@/db/schema/auth";
 import { creditAccount, creditTransaction } from "@/db/schema/credits";
 import { subscription } from "@/db/schema/subscriptions";
+import { Link } from "@/i18n/navigation";
 import { auth } from "@/lib/auth";
 import { expireProPasses } from "@/lib/payment/pro-pass";
 
@@ -59,7 +59,7 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
   };
 
   return (
-    <div className="p-6 max-w-4xl space-y-6">
+    <div className="mx-auto px-4 py-6 sm:p-6 max-w-4xl space-y-6 [overflow-wrap:anywhere]">
       {/* Back button */}
       <Button variant="ghost" size="sm" asChild>
         <Link href="/admin/users">{t("backToUsers")}</Link>
@@ -87,7 +87,7 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
         </CardHeader>
         <CardContent>
           {creditAcc ? (
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-lg border p-4 text-center">
                 <p className="text-2xl font-bold">{creditAcc.balance.toLocaleString()}</p>
                 <p className="text-xs text-muted-foreground mt-1">{t("balance")}</p>
@@ -167,8 +167,8 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
           {transactions.length === 0 ? (
             <p className="text-muted-foreground text-sm">{t("noTransactions")}</p>
           ) : (
-            <div className="rounded-lg border overflow-hidden">
-              <table className="w-full text-sm">
+            <div className="rounded-lg border overflow-x-auto">
+              <table className="w-full min-w-[34rem] text-sm">
                 <thead className="bg-muted/50">
                   <tr>
                     <th className="text-left px-4 py-2 font-medium">{t("transactionType")}</th>

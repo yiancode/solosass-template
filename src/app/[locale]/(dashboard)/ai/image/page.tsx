@@ -16,7 +16,7 @@ export default async function ImagePage() {
   const balance = await getBalance(session.user.id);
 
   return (
-    <div className="flex flex-col h-screen">
+    <div className="flex flex-col min-h-[calc(100dvh-3.5rem)] md:min-h-dvh">
       <ImageGenerator initialBalance={balance} />
     </div>
   );

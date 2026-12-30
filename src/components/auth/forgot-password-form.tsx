@@ -56,7 +56,7 @@ export function ForgotPasswordForm() {
           autoComplete="email"
         />
       </div>
-      <Button type="submit" className="w-full" disabled={loading}>
+      <Button type="submit" className="h-11 w-full" disabled={loading}>
         {loading && (
           <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
         )}

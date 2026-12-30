@@ -1,5 +1,6 @@
 {
   "common": {
+    "close": "Close",
     "loading": "Loading...",
     "error": "Something went wrong",
     "retry": "Try again",
@@ -15,6 +16,7 @@
     "manage": "Manage"
   },
   "nav": {
+    "account": "Account menu",
     "features": "Features",
     "pricing": "Pricing",
     "blog": "Blog",
@@ -50,6 +52,8 @@
     "docs": "Explore the docs",
     "features": {
       "auth": {
+        "hidePassword": "Hide password",
+        "showPassword": "Show password",
         "title": "User accounts",
         "description": "Accept sign-ins with GitHub, Google, LinuxDo, WeChat QR codes or email."
       },
@@ -118,16 +122,16 @@
     "sendResetLink": "Send Reset Link",
     "checkEmail": "Check your email",
     "checkEmailDesc": "If an account exists, you'll receive a password reset link.",
-    "signInFailed": "Sign in failed. Please try again.",
+    "signInFailed": "Could not sign in. Check your email and password and try again.",
     "signUpFailed": "Sign up failed. Please try again.",
-    "accountCreated": "Account created! Please check your email to verify.",
+    "accountCreated": "Account created.",
     "checkEmailVerify": "Check your email to verify your account.",
     "authFailed": "Authentication failed. Please try again.",
     "namePlaceholder": "Your name",
     "emailPlaceholder": "you@example.com",
     "passwordPlaceholder": "At least 8 characters",
     "signInContinue": "Sign in to continue",
-    "createAccountSubtitle": "Create your account to get started",
+    "createAccountSubtitle": "Create an account",
     "wechatLoginSubtitle": "Scan with WeChat to sign in",
     "wechatOtherMethods": "Other login methods",
     "wechatLoadFailed": "Failed to load QR code",
@@ -140,6 +144,8 @@
     "wechatQrAlt": "WeChat login QR code"
   },
   "dashboard": {
+    "active": "Active",
+    "noUsage": "Your AI requests and their credit costs will appear here.",
     "title": "Dashboard",
     "welcome": "Welcome back, {name}",
     "overview": "Here's your account overview",
@@ -156,6 +162,8 @@
     "recentUsage": "Recent AI Usage"
   },
   "billing": {
+    "welcome": "Welcome credits",
+    "active": "Active",
     "title": "Billing",
     "subtitle": "Manage your subscription and credits",
     "subscription": "Subscription",
@@ -185,6 +193,9 @@
     "portalError": "Failed to open billing portal, please try again."
   },
   "ai": {
+    "historyError": "Could not load conversations",
+    "noChats": "No conversations yet",
+    "send": "Send message",
     "title": "AI Chat",
     "newChat": "New Chat",
     "placeholder": "Type a message...",
@@ -198,9 +209,11 @@
     "howCanIHelp": "How can I help you today?",
     "usingModel": "Using {model}",
     "estimateShort": "~{count} cr",
-    "estimatePerMessage": "~{count, plural, one {# credit} other {# credits}} per message, depending on length"
+    "estimatePerMessage": "About {count} credits per message, based on length"
   },
   "image": {
+    "rateLimited": "Too many requests. Try again later.",
+    "generationFailed": "Image generation failed. Your prompt is still here. Try again.",
     "title": "AI Image Generation",
     "prompt": "Prompt",
     "promptPlaceholder": "A futuristic city at sunset, cyberpunk style, ultra detailed...",
@@ -294,6 +307,16 @@
     "deleteAccountSubscriptionFailed": "We could not cancel your subscription. Cancel it from Billing, then try again."
   },
   "admin": {
+    "noTrend": "No AI requests in the past 7 days",
+    "stats": "Last 30 days · {requests} requests · {credits} credits purchased",
+    "requestsLast30": "{count} in 30 days",
+    "newLast30": "{count} new in 30 days",
+    "estimatedRevenue": "Estimated monthly revenue",
+    "userActions": "Manage {name}",
+    "adminRole": "Admin",
+    "noUsage": "No AI usage yet",
+    "clearSearch": "View all users",
+    "noUsers": "No matching users",
     "title": "Admin Console",
     "overview": "Overview",
     "users": "Users",
@@ -366,6 +389,7 @@
     "mrr": "MRR"
   },
   "sidebar": {
+    "navigation": "Workspace navigation",
     "dashboard": "Dashboard",
     "aiChat": "AI Chat",
     "aiImage": "AI Image",
@@ -464,6 +488,9 @@
     "createFailed": "Failed to create key"
   },
   "notifications": {
+    "markFailed": "Could not mark as read. Try again.",
+    "loadFailed": "Could not load notifications",
+    "unread": "Notifications, {count} unread",
     "title": "Notifications",
     "empty": "No notifications yet.",
     "markAllRead": "Mark all read"

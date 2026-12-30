@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+import { Link } from "@/i18n/navigation";
 import { isEmailVerificationEnabled } from "@/lib/auth/providers";
 
 export const dynamic = "force-dynamic";

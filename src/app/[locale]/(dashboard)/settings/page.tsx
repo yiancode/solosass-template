@@ -13,9 +13,11 @@ export default async function SettingsPage() {
   if (!session) redirect("/sign-in");
 
   return (
-    <div className="p-6 max-w-2xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:p-8">
       <div>
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+          {t("title")}
+        </h1>
         <p className="text-muted-foreground mt-1">{t("subtitle")}</p>
       </div>
       <SettingsForm

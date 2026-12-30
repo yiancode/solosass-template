@@ -14,14 +14,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const { organizations, active } = await getWorkspaces(session.user.id);
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
+    <div className="flex min-h-dvh flex-col md:flex-row">
       <DashboardSidebar
         userEmail={session.user.email}
         isAdmin={session.user.role === "admin"}
         workspaces={organizations.map(({ id, name }) => ({ id, name }))}
         activeWorkspaceId={active?.id ?? null}
       />
-      <main className="flex-1 overflow-auto">{children}</main>
+      <main className="min-w-0 flex-1 overflow-auto">{children}</main>
     </div>
   );
 }

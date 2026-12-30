@@ -1,5 +1,6 @@
 {
   "common": {
+    "close": "关闭",
     "loading": "加载中...",
     "error": "出错了",
     "retry": "重试",
@@ -15,6 +16,7 @@
     "manage": "管理"
   },
   "nav": {
+    "account": "账号菜单",
     "features": "功能",
     "pricing": "价格",
     "blog": "博客",
@@ -50,6 +52,8 @@
     "docs": "查看开发文档",
     "features": {
       "auth": {
+        "hidePassword": "隐藏密码",
+        "showPassword": "显示密码",
         "title": "用户登录",
         "description": "支持 GitHub、Google、LinuxDo、微信扫码和邮箱密码登录。"
       },
@@ -118,16 +122,16 @@
     "sendResetLink": "发送重置链接",
     "checkEmail": "请查看邮箱",
     "checkEmailDesc": "如果账号存在，您将收到密码重置链接。",
-    "signInFailed": "登录失败，请重试。",
+    "signInFailed": "登录失败。请检查邮箱和密码后重试。",
     "signUpFailed": "注册失败，请重试。",
-    "accountCreated": "账号创建成功！请查看邮箱验证。",
+    "accountCreated": "账号已创建。",
     "checkEmailVerify": "请查看邮箱以验证你的账号。",
     "authFailed": "认证失败，请重试。",
     "namePlaceholder": "你的姓名",
     "emailPlaceholder": "you@example.com",
     "passwordPlaceholder": "至少 8 个字符",
     "signInContinue": "登录后继续",
-    "createAccountSubtitle": "创建账号，开始使用",
+    "createAccountSubtitle": "创建账号",
     "wechatLoginSubtitle": "使用微信扫码登录",
     "wechatOtherMethods": "其他登录方式",
     "wechatLoadFailed": "二维码加载失败",
@@ -140,6 +144,8 @@
     "wechatQrAlt": "微信登录二维码"
   },
   "dashboard": {
+    "active": "使用中",
+    "noUsage": "开始使用 AI 后，你可以在这里查看每次消耗的积分。",
     "title": "控制台",
     "welcome": "欢迎回来，{name}",
     "overview": "你的账号概览",
@@ -156,6 +162,8 @@
     "recentUsage": "近期 AI 使用记录"
   },
   "billing": {
+    "welcome": "注册赠送",
+    "active": "使用中",
     "title": "账单",
     "subtitle": "管理你的订阅和积分",
     "subscription": "订阅",
@@ -185,6 +193,9 @@
     "portalError": "无法打开账单管理页，请重试。"
   },
   "ai": {
+    "historyError": "无法加载对话历史",
+    "noChats": "还没有对话",
+    "send": "发送消息",
     "title": "AI 对话",
     "newChat": "新建对话",
     "placeholder": "输入消息...",
@@ -198,9 +209,11 @@
     "howCanIHelp": "今天我能帮你什么？",
     "usingModel": "使用 {model}",
     "estimateShort": "约 {count} 积分",
-    "estimatePerMessage": "每条消息约 {count} 积分,按长度计费"
+    "estimatePerMessage": "每条消息约 {count} 积分，按长度计费"
   },
   "image": {
+    "rateLimited": "请求过于频繁，请稍后重试。",
+    "generationFailed": "图片生成失败。已保留提示词，请重试。",
     "title": "AI 图片生成",
     "prompt": "提示词",
     "promptPlaceholder": "赛博朋克风格的未来城市，夕阳下，超精细...",
@@ -294,6 +307,16 @@
     "deleteAccountSubscriptionFailed": "无法取消你的订阅。请先在「账单」页面取消订阅，然后重试。"
   },
   "admin": {
+    "noTrend": "近 7 天暂无 AI 请求",
+    "stats": "最近 30 天 · {requests} 次请求 · 购买 {credits} 积分",
+    "requestsLast30": "近 30 天 {count} 次",
+    "newLast30": "近 30 天新增 {count}",
+    "estimatedRevenue": "预估月收入",
+    "userActions": "管理用户 {name}",
+    "adminRole": "管理员",
+    "noUsage": "暂无 AI 使用记录",
+    "clearSearch": "查看全部用户",
+    "noUsers": "没有找到匹配的用户",
     "title": "管理后台",
     "overview": "概览",
     "users": "用户",
@@ -366,6 +389,7 @@
     "mrr": "月经常性收入"
   },
   "sidebar": {
+    "navigation": "工作区导航",
     "dashboard": "控制台",
     "aiChat": "AI 对话",
     "aiImage": "AI 绘图",
@@ -464,6 +488,9 @@
     "createFailed": "创建失败"
   },
   "notifications": {
+    "markFailed": "未能标记为已读，请重试。",
+    "loadFailed": "暂时无法加载通知",
+    "unread": "通知，{count} 条未读",
     "title": "通知",
     "empty": "暂无通知。",
     "markAllRead": "全部标记已读"

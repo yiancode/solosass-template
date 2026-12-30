@@ -2,14 +2,13 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useRouter as useLocaleRouter } from "@/i18n/navigation";
+import { Link, useRouter as useLocaleRouter } from "@/i18n/navigation";
 import { signUp } from "@/lib/auth/client";
 import { getPostSignUpDestination } from "@/lib/auth/post-sign-up";
-import { CredentialForm } from "./credential-form";
+import { CredentialForm, PasswordInput } from "./credential-form";
 
 export function SignUpForm({
   emailVerificationEnabled = false,
@@ -18,14 +17,18 @@ export function SignUpForm({
 }) {
   const t = useTranslations("auth");
   const router = useLocaleRouter();
+  const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [checkEmail, setCheckEmail] = useState(false);
+  const [created, setCreated] = useState(false);
+  const destination = getPostSignUpDestination(emailVerificationEnabled);
+  const nav = useTranslations("nav");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(false);
     setLoading(true);
 
     try {
@@ -37,34 +40,39 @@ export function SignUpForm({
       });
 
       if (result.error) {
-        toast.error(t("signUpFailed"));
+        setError(true);
       } else {
-        const destination = getPostSignUpDestination(emailVerificationEnabled);
-        if (!destination) {
-          setCheckEmail(true);
-          return;
-        }
-        toast.success(t("accountCreated"));
+        setCreated(true);
+        if (!destination) return;
         router.push(destination);
         router.refresh();
       }
     } catch {
-      toast.error(t("signUpFailed"));
+      setError(true);
     } finally {
       setLoading(false);
     }
   };
 
-  if (checkEmail) {
+  if (created) {
     return (
       <output className="block rounded-md border p-4 text-center text-sm">
-        {t("checkEmailVerify")}
+        {destination ? t("accountCreated") : t("checkEmailVerify")}
+        {destination && (
+          <Link className="ml-2 text-brand underline underline-offset-4" href={destination}>
+            {nav("dashboard")}
+          </Link>
+        )}
       </output>
     );
   }
 
   return (
-    <CredentialForm onSubmit={handleSubmit} busy={loading}>
+    <CredentialForm
+      onSubmit={handleSubmit}
+      busy={loading}
+      error={error ? t("signUpFailed") : undefined}
+    >
       <div className="space-y-2">
         <Label htmlFor="name">{t("name")}</Label>
         <Input
@@ -72,7 +80,10 @@ export function SignUpForm({
           type="text"
           placeholder={t("namePlaceholder")}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setError(false);
+            setName(e.target.value);
+          }}
           required
           autoComplete="name"
         />
@@ -85,7 +96,10 @@ export function SignUpForm({
           type="email"
           placeholder={t("emailPlaceholder")}
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setError(false);
+            setEmail(e.target.value);
+          }}
           required
           autoComplete="email"
         />
@@ -93,19 +107,25 @@ export function SignUpForm({
 
       <div className="space-y-2">
         <Label htmlFor="password">{t("password")}</Label>
-        <Input
+        <PasswordInput
           id="password"
-          type="password"
           placeholder={t("passwordPlaceholder")}
           minLength={8}
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setError(false);
+            setPassword(e.target.value);
+          }}
           required
           autoComplete="new-password"
         />
       </div>
 
-      <Button type="submit" className="w-full" disabled={loading}>
+      <Button
+        type="submit"
+        className="h-11 w-full bg-brand-action text-white hover:bg-brand-action/90"
+        disabled={loading}
+      >
         {loading && (
           <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
         )}

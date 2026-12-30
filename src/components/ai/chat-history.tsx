@@ -1,9 +1,8 @@
 "use client";
 
-import { formatDistanceToNow } from "date-fns";
 import { History, MessageSquare, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -26,6 +25,9 @@ interface ChatHistoryProps {
 
 export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryProps) {
   const t = useTranslations("ai");
+  const format = useFormatter();
+  const common = useTranslations("common");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [chats, setChats] = useState<Chat[]>([]);
@@ -36,11 +38,14 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
     const request = ++version.current;
     try {
       const res = await fetch("/api/ai/chats");
-      if (!res.ok) return;
+      if (!res.ok) throw new Error();
       const data = await res.json();
-      if (request === version.current) setChats(data.chats || []);
+      if (!Array.isArray(data.chats)) throw new Error();
+      if (request !== version.current) return;
+      setChats(data.chats);
+      setStatus("ready");
     } catch {
-      // silently fail
+      if (request === version.current) setStatus("error");
     }
   }, []);
 
@@ -92,11 +97,32 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
 
       {/* History list */}
       <ScrollArea className="flex-1">
-        {chats.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-            <MessageSquare className="h-8 w-8 text-muted-foreground mb-2" />
-            <p className="text-xs text-muted-foreground">{t("chatHistory")}</p>
+        {status === "error" && (
+          <div role="alert" className="space-y-2 p-4 text-center text-sm">
+            <p>{t("historyError")}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setStatus("loading");
+                void fetchChats();
+              }}
+            >
+              {common("retry")}
+            </Button>
           </div>
+        )}
+        {chats.length === 0 ? (
+          status === "loading" ? (
+            <output className="block p-4 text-center text-sm">{common("loading")}</output>
+          ) : (
+            status === "ready" && (
+              <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
+                <MessageSquare className="h-8 w-8 text-muted-foreground mb-2" />
+                <p className="text-xs text-muted-foreground">{t("noChats")}</p>
+              </div>
+            )
+          )
         ) : (
           <div className="p-2 space-y-1">
             {chats.map((chat) => (
@@ -117,14 +143,14 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
                     {chat.title}
                   </span>
                   <span className="text-xs text-muted-foreground mt-0.5 block">
-                    {formatDistanceToNow(new Date(chat.updatedAt), { addSuffix: true })}
+                    {format.relativeTime(new Date(chat.updatedAt), new Date())}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={(e) => handleDelete(e, chat.id)}
                   disabled={busy || loadingDelete !== null}
-                  className="shrink-0 rounded p-1 hover:bg-destructive/10 hover:text-destructive lg:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                  className="shrink-0 rounded p-2 hover:bg-destructive/10 hover:text-destructive lg:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                   aria-label={t("deleteChat")}
                 >
                   <Trash2 className="h-3 w-3" />

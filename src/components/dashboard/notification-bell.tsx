@@ -1,8 +1,9 @@
 "use client";
 
-import { Bell, CheckCheck, Loader2 } from "lucide-react";
+import { Bell, CheckCheck, CircleAlert, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -29,53 +30,68 @@ function typeIcon(type: string) {
 
 export function NotificationBell() {
   const t = useTranslations("notifications");
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [open, setOpen] = useState(false);
-  const [_loading, _setLoading] = useState(false);
-  const [markingAll, setMarkingAll] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const common = useTranslations("common");
+  const [notifications, setNotifications] = useState<Notification[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [marking, setMarking] = useState<string | null>(null);
+  const version = useRef(0);
+  const unreadCount = notifications?.filter((item) => !item.isRead).length ?? 0;
 
   const fetchNotifications = useCallback(async () => {
+    const request = ++version.current;
     try {
-      const res = await fetch("/api/notifications");
+      const res = await fetch("/api/notifications", { cache: "no-store" });
+      if (!res.ok) throw new Error();
       const data = await res.json();
-      setNotifications(data.notifications ?? []);
-      setUnreadCount(data.unreadCount ?? 0);
-    } catch {}
+      if (!Array.isArray(data.notifications)) throw new Error();
+      if (request !== version.current) return;
+      setNotifications(data.notifications);
+      setFailed(false);
+    } catch {
+      if (request === version.current) setFailed(true);
+    }
   }, []);
 
   useEffect(() => {
-    fetchNotifications();
-    // Poll every 30s
-    intervalRef.current = setInterval(fetchNotifications, 30_000);
+    if (marking) return;
+    void fetchNotifications();
+    const timer = setInterval(() => {
+      if (!document.hidden) void fetchNotifications();
+    }, 30_000);
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+      version.current++;
+      clearInterval(timer);
     };
-  }, [fetchNotifications]);
+  }, [fetchNotifications, marking]);
 
-  async function markAllRead() {
-    setMarkingAll(true);
+  async function markRead(id?: string) {
+    if (marking) return;
+    setMarking(id ?? "all");
+    version.current++;
     try {
-      await fetch("/api/notifications", { method: "PATCH" });
-      setNotifications((n) => n.map((item) => ({ ...item, isRead: true })));
-      setUnreadCount(0);
+      const url = id ? `/api/notifications/${encodeURIComponent(id)}` : "/api/notifications";
+      const res = await fetch(url, { method: "PATCH" });
+      if (!res.ok || (await res.json()).success !== true) throw new Error();
+      setNotifications(
+        (items) =>
+          items?.map((item) => (!id || item.id === id ? { ...item, isRead: true } : item)) ?? null
+      );
     } catch {
+      toast.error(t("markFailed"));
     } finally {
-      setMarkingAll(false);
+      setMarking(null);
     }
   }
 
-  async function markOneRead(id: string) {
-    await fetch(`/api/notifications/${id}`, { method: "PATCH" });
-    setNotifications((n) => n.map((item) => (item.id === id ? { ...item, isRead: true } : item)));
-    setUnreadCount((c) => Math.max(0, c - 1));
-  }
-
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative h-9 w-9">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={unreadCount ? t("unread", { count: unreadCount }) : t("title")}
+          className="relative size-10"
+        >
           <Bell className="h-4 w-4" />
           {unreadCount > 0 && (
             <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
@@ -84,18 +100,23 @@ export function NotificationBell() {
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      <PopoverContent
+        align="end"
+        aria-label={t("title")}
+        collisionPadding={8}
+        className="w-80 max-w-[calc(100vw-1rem)] p-0"
+      >
         <div className="flex items-center justify-between border-b px-4 py-3">
           <h3 className="font-semibold text-sm">{t("title")}</h3>
           {unreadCount > 0 && (
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 text-xs gap-1"
-              onClick={markAllRead}
-              disabled={markingAll}
+              className="h-9 text-xs gap-1"
+              onClick={() => void markRead()}
+              disabled={!!marking}
             >
-              {markingAll ? (
+              {marking === "all" ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
               ) : (
                 <CheckCheck className="h-3 w-3" />
@@ -104,31 +125,69 @@ export function NotificationBell() {
             </Button>
           )}
         </div>
-        <ScrollArea className="h-80">
-          {notifications.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-              <Bell className="h-8 w-8 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">{t("empty")}</p>
+        <ScrollArea
+          className={cn(
+            "max-h-[calc(var(--radix-popover-content-available-height)-4rem)]",
+            notifications?.length ? "h-80" : "h-40"
+          )}
+        >
+          {failed && (
+            <div
+              role="alert"
+              className="flex flex-col items-center gap-2 px-4 py-6 text-center text-sm"
+            >
+              <CircleAlert className="size-5 text-muted-foreground" aria-hidden="true" />
+              {t("loadFailed")}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!!marking}
+                onClick={() => {
+                  setFailed(false);
+                  void fetchNotifications();
+                }}
+              >
+                {common("retry")}
+              </Button>
             </div>
+          )}
+          {!notifications ? (
+            !failed && (
+              <output className="block py-12 text-center text-sm text-muted-foreground">
+                {common("loading")}
+              </output>
+            )
+          ) : !notifications.length ? (
+            !failed && (
+              <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+                <Bell className="h-8 w-8 text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">{t("empty")}</p>
+              </div>
+            )
           ) : (
             <div className="divide-y">
               {notifications.map((n) => (
                 <button
                   key={n.id}
                   type="button"
-                  onClick={() => !n.isRead && markOneRead(n.id)}
+                  disabled={n.isRead || !!marking}
+                  onClick={() => void markRead(n.id)}
                   className={cn(
-                    "flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50",
+                    "flex w-full gap-3 px-4 py-3 text-left transition-colors enabled:hover:bg-muted/50",
                     !n.isRead && "bg-blue-50/50 dark:bg-blue-950/20"
                   )}
                 >
-                  <span className="text-lg leading-none">{typeIcon(n.type)}</span>
+                  <span aria-hidden="true" className="text-lg leading-none">
+                    {typeIcon(n.type)}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-medium truncate">{n.title}</p>
                       {!n.isRead && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-500" />}
                     </div>
-                    <p className="text-xs text-muted-foreground line-clamp-2">{n.body}</p>
+                    <p className="text-xs text-muted-foreground line-clamp-2 [overflow-wrap:anywhere]">
+                      {n.body}
+                    </p>
                     <p className="text-xs text-muted-foreground mt-1">
                       {new Date(n.createdAt).toLocaleString()}
                     </p>

@@ -36,9 +36,11 @@ export default async function ReferralsPage() {
   ];
 
   return (
-    <div className="max-w-3xl space-y-6 p-6">
+    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:p-8">
       <div>
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+          {t("title")}
+        </h1>
         <p className="mt-1 text-muted-foreground">
           {t("subtitle", {
             referrer: siteConfig.referrals.referrerCredits,
@@ -58,7 +60,7 @@ export default async function ReferralsPage() {
         </CardContent>
       </Card>
 
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5 [&_dd]:[overflow-wrap:anywhere]">
         {stats.map((stat) => (
           <div key={stat.label} className="rounded-lg border p-4">
             <dt className="text-xs text-muted-foreground">{stat.label}</dt>

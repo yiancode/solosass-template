@@ -13,7 +13,7 @@ export default async function ApiKeysPage() {
   if (!session) redirect("/sign-in");
 
   return (
-    <div className="p-6 max-w-2xl">
+    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:p-8">
       <ApiKeysManager />
     </div>
   );

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+import { Link } from "@/i18n/navigation";
 
 export const metadata: Metadata = { title: "Reset Password" };
 

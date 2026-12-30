@@ -1,14 +1,14 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRouter } from "@/i18n/navigation";
 import { authClient } from "@/lib/auth/client";
-import { CredentialForm } from "./credential-form";
+import { CredentialForm, PasswordInput } from "./credential-form";
 
 export function ResetPasswordForm() {
   const t = useTranslations("resetPassword");
@@ -58,9 +58,8 @@ export function ResetPasswordForm() {
     <CredentialForm onSubmit={handleSubmit} busy={loading}>
       <div className="space-y-2">
         <Label htmlFor="password">{t("newPassword")}</Label>
-        <Input
+        <PasswordInput
           id="password"
-          type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
@@ -70,9 +69,8 @@ export function ResetPasswordForm() {
       </div>
       <div className="space-y-2">
         <Label htmlFor="confirm">{t("confirmPassword")}</Label>
-        <Input
+        <PasswordInput
           id="confirm"
-          type="password"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           required
@@ -80,7 +78,7 @@ export function ResetPasswordForm() {
           autoComplete="new-password"
         />
       </div>
-      <Button type="submit" className="w-full" disabled={loading}>
+      <Button type="submit" className="h-11 w-full" disabled={loading}>
         {loading && (
           <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
         )}

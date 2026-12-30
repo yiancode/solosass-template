@@ -17,11 +17,12 @@ import { authClient } from "@/lib/auth/client";
 
 interface AdminUserActionsProps {
   userId: string;
+  name: string;
   role: string;
   banned: boolean;
 }
 
-export function AdminUserActions({ userId, role, banned }: AdminUserActionsProps) {
+export function AdminUserActions({ userId, name, role, banned }: AdminUserActionsProps) {
   const t = useTranslations("admin");
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -82,7 +83,12 @@ export function AdminUserActions({ userId, role, banned }: AdminUserActionsProps
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" disabled={loading}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t("userActions", { name })}
+          disabled={loading}
+        >
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>

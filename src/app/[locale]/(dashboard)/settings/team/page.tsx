@@ -21,9 +21,11 @@ export default async function TeamPage() {
   const { organizations, active } = await getWorkspaces(session.user.id);
 
   return (
-    <div className="max-w-3xl space-y-6 p-6">
+    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:p-8">
       <div>
-        <h1 className="text-2xl font-bold">{active?.name ?? t("title")}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+          {active?.name ?? t("title")}
+        </h1>
         <p className="mt-1 text-muted-foreground">
           {active || organizations.length === 0 ? t("subtitle") : t("selectHint")}
         </p>

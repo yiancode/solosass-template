@@ -58,9 +58,9 @@ export default async function BillingPage() {
     .limit(10);
 
   return (
-    <div className="p-6 max-w-3xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:p-8">
       <div>
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
         <p className="text-muted-foreground mt-1">{t("subtitle")}</p>
       </div>
 
@@ -68,25 +68,25 @@ export default async function BillingPage() {
       <Card>
         <CardHeader>
           <CardTitle>{t("currentPlan")}</CardTitle>
-          <CardDescription>
-            {activeSub
-              ? t(activeSub.cancelAtPeriodEnd ? "endsOn" : "renewsOn", {
-                  date: activeSub.currentPeriodEnd
-                    ? format(activeSub.currentPeriodEnd, "MMM d, yyyy")
-                    : "N/A",
-                })
-              : t("freePlan")}
-          </CardDescription>
+          {activeSub && (
+            <CardDescription>
+              {t(activeSub.cancelAtPeriodEnd ? "endsOn" : "renewsOn", {
+                date: activeSub.currentPeriodEnd
+                  ? format(activeSub.currentPeriodEnd, "MMM d, yyyy")
+                  : "N/A",
+              })}
+            </CardDescription>
+          )}
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="font-semibold capitalize">
                 {activeSub ? t("planLabel", { plan: activeSub.planId }) : t("freePlanLabel")}
               </p>
               {activeSub && (
                 <Badge variant={activeSub.status === "active" ? "default" : "secondary"}>
-                  {activeSub.status}
+                  {t("active")}
                 </Badge>
               )}
             </div>
@@ -108,17 +108,28 @@ export default async function BillingPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 lg:grid-cols-3">
             {siteConfig.creditPacks.map((pack) => (
-              <div key={pack.key} className="rounded-lg border p-4">
-                <p className="font-semibold">
-                  {pack.credits.toLocaleString()} {t("credits")}
+              <div
+                key={pack.key}
+                className="flex flex-wrap items-center gap-3 rounded-lg border p-3 lg:block lg:p-4"
+              >
+                <div className="mr-auto">
+                  <p className="font-semibold tabular-nums">
+                    {pack.credits.toLocaleString()} {t("credits")}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {t("expiresIn", { days: pack.expiryDays })}
+                  </p>
+                </div>
+                <p className="text-lg font-semibold tabular-nums lg:mt-3 lg:text-2xl">
+                  ${pack.price}
                 </p>
-                <p className="text-2xl font-bold mt-1">${pack.price}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {t("expiresIn", { days: pack.expiryDays })}
-                </p>
-                <BillingActions packKey={pack.key} type="credits" className="w-full mt-3" />
+                <BillingActions
+                  packKey={pack.key}
+                  type="credits"
+                  className="h-10 lg:w-full lg:mt-3"
+                />
               </div>
             ))}
           </div>
@@ -133,27 +144,32 @@ export default async function BillingPage() {
             <CardDescription>{t("upgradeSubtitle")}</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid gap-3">
               {siteConfig.plans
                 .filter((p) => p.monthlyPrice > 0)
                 .map((plan) => (
-                  <div key={plan.key} className="rounded-lg border p-4">
-                    <p className="font-semibold">{plan.name}</p>
-                    <p className="text-2xl font-bold mt-1">
-                      ${plan.monthlyPrice}
-                      <span className="text-sm font-normal text-muted-foreground">
-                        {t("perMonth")}
-                      </span>
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {t("creditsPerMonth", { count: plan.credits })}
-                    </p>
+                  <div
+                    key={plan.key}
+                    className="flex items-center gap-4 flex-wrap rounded-lg border p-4"
+                  >
+                    <div className="mr-auto">
+                      <p className="font-semibold">{plan.name}</p>
+                      <p className="text-2xl font-bold mt-1">
+                        ${plan.monthlyPrice}
+                        <span className="text-sm font-normal text-muted-foreground">
+                          {t("perMonth")}
+                        </span>
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {t("creditsPerMonth", { count: plan.credits })}
+                      </p>
+                    </div>
                     <BillingActions
                       planKey={plan.key}
                       type="subscription"
                       interval="monthly"
                       organizationId={billableWorkspace?.id}
-                      className="w-full mt-3"
+                      className="h-10"
                     />
                   </div>
                 ))}
@@ -173,11 +189,13 @@ export default async function BillingPage() {
               {recentTransactions.map((tx) => (
                 <div
                   key={tx.id}
-                  className="flex items-center justify-between text-sm py-2 border-b last:border-0"
+                  className="flex items-center justify-between gap-3 [overflow-wrap:anywhere] text-sm py-2 border-b last:border-0"
                 >
                   <div>
-                    <span className="capitalize">{tx.type.replace(/_/g, " ")}</span>
-                    {tx.description && (
+                    <span className="capitalize">
+                      {tx.type === "register_gift" ? t("welcome") : tx.type.replace(/_/g, " ")}
+                    </span>
+                    {tx.description && tx.type !== "register_gift" && (
                       <p className="text-xs text-muted-foreground">{tx.description}</p>
                     )}
                   </div>

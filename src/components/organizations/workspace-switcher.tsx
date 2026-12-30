@@ -1,7 +1,6 @@
 "use client";
 
 import { Building2, Check, ChevronsUpDown, Plus, User } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useRouter } from "@/i18n/navigation";
 import { setActiveWorkspace } from "./active-workspace";
 
 export interface WorkspaceOption {
@@ -40,7 +40,7 @@ export function WorkspaceSwitcher({
         <Button
           variant="outline"
           size="sm"
-          className="w-full justify-between"
+          className="h-10 w-full justify-between"
           aria-label={t("switchWorkspace")}
         >
           <span className="flex min-w-0 items-center gap-2">

@@ -36,6 +36,7 @@ export default async function PricingPage() {
         ]}
       />
       <Pricing
+        standalone
         showProPass={Boolean(
           siteConfig.plans.find((p) => p.key === "pro")?.creemProPassProductIds?.monthly ||
             siteConfig.plans.find((p) => p.key === "pro")?.creemProPassProductIds?.yearly

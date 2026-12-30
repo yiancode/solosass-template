@@ -182,7 +182,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
           <div className="flex items-center gap-4">
             <button
               type="button"
-              className="relative group rounded-full"
+              className="relative group shrink-0 rounded-full"
               onClick={() => avatarInputRef.current?.click()}
               disabled={uploadingAvatar}
               aria-label={t("avatar")}
@@ -191,7 +191,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
                 <AvatarImage src={avatarUrl || undefined} />
                 <AvatarFallback className="text-lg">{name?.charAt(0).toUpperCase()}</AvatarFallback>
               </Avatar>
-              <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
                 {uploadingAvatar ? (
                   <Loader2 className="h-5 w-5 text-white animate-spin" />
                 ) : (
@@ -207,7 +207,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
               onChange={handleAvatarChange}
               disabled={uploadingAvatar}
             />
-            <div>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <p className="font-medium">{name}</p>
               <p className="text-sm text-muted-foreground">{user.email}</p>
               <p className="text-xs text-muted-foreground mt-0.5">{t("avatarDesc")}</p>

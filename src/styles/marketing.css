@@ -4,7 +4,7 @@
   --ink: #081734;
   --soft-ink: #4a5870;
   --rule: #e2e7ef;
-  --blue: #184fea;
+  --blue: var(--brand);
   --wash: #f5f8ff;
   --art: url("/landing/summit.webp");
   --topbar: 76px;
@@ -15,7 +15,6 @@
   --ink: #f1f5ff;
   --soft-ink: #b1c0d9;
   --rule: #263550;
-  --blue: #88b6ff;
   --wash: #101e36;
   --art: url("/landing/night.webp");
 }
@@ -66,7 +65,11 @@
   font-size: 15px;
 }
 
-.site-nav nav a:hover, .site-header nav a:focus-visible { color: var(--blue); }
+.site-nav nav a:hover, .site-header nav a:focus-visible, .site-header nav a[aria-current] { color: var(--blue); }
+.site-header nav a[aria-current] { font-weight: 650; }
+@media (max-width: 900px) {
+  .site-nav button { min-height: 40px; min-width: 40px; }
+}
 
 .site-header .nav-signup {
   border-radius: 9px;
@@ -172,7 +175,7 @@
   gap: 11px;
   min-height: 50px;
   padding: 0 23px;
-  background: #194fe8;
+  background: var(--brand-action);
   color: white;
   font-weight: 600;
   font-size: 15px;

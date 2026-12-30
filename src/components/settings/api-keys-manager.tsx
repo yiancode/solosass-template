@@ -121,15 +121,15 @@ export function ApiKeysManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{t("title")}</h2>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
           <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
-            <Button size="sm">
-              <Plus className="h-4 w-4 mr-2" />
+            <Button className="h-10">
+              <Plus />
               {t("create")}
             </Button>
           </DialogTrigger>
@@ -147,7 +147,7 @@ export function ApiKeysManager() {
                 placeholder={t("keyNamePlaceholder")}
                 value={newKeyName}
                 onChange={(e) => setNewKeyName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleCreate()}
+                onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && handleCreate()}
               />
             </div>
             <DialogFooter>

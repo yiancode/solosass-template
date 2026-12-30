@@ -27,6 +27,7 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
   const t = useTranslations("image");
   const [prompt, setPrompt] = useState("");
   const [size, setSize] = useState<ImageSize>("1024x1024");
+  const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [balance, setBalance] = useState(initialBalance);
@@ -37,6 +38,7 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
       toast.error(t("needCredits", { count: IMAGE_CREDITS, balance }));
       return;
     }
+    setError(undefined);
     setLoading(true);
     setImageUrl(null);
     try {
@@ -46,15 +48,19 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
         body: JSON.stringify({ prompt, size }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || t("generating"));
+      if (!res.ok || typeof data.url !== "string" || !data.url) {
+        setError(
+          res.status === 402
+            ? t("needCredits", { count: IMAGE_CREDITS, balance: data.balance ?? balance })
+            : t(res.status === 429 ? "rateLimited" : "generationFailed")
+        );
         return;
       }
       setImageUrl(data.url);
       setBalance((b) => b - IMAGE_CREDITS);
       toast.success(t("imageGenerated"));
     } catch {
-      toast.error(t("generating"));
+      setError(t("generationFailed"));
     } finally {
       setLoading(false);
     }
@@ -69,7 +75,7 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
   };
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col flex-1">
       {/* Header */}
       <div className="flex items-center justify-between border-b px-4 py-3">
         <h1 className="font-semibold">{t("title")}</h1>
@@ -78,27 +84,30 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
         </span>
       </div>
 
-      <div className="flex flex-col md:flex-row flex-1 gap-6 p-6 max-w-5xl mx-auto w-full">
+      <div className="flex flex-col lg:flex-row flex-1 gap-5 p-4 sm:p-6 max-w-5xl mx-auto w-full">
         {/* Controls */}
-        <div className="md:w-72 space-y-4 flex-shrink-0">
+        <div className="lg:w-72 space-y-4 flex-shrink-0">
           <form onSubmit={handleGenerate} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="prompt">{t("prompt")}</Label>
               <textarea
                 id="prompt"
                 value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
+                onChange={(e) => {
+                  setPrompt(e.target.value);
+                  setError(undefined);
+                }}
                 placeholder={t("promptPlaceholder")}
                 required
-                rows={6}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 resize-none"
+                rows={5}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 resize-none"
               />
             </div>
 
             <div className="space-y-2">
-              <Label>{t("size")}</Label>
+              <Label htmlFor="image-size">{t("size")}</Label>
               <Select value={size} onValueChange={(v) => setSize(v as ImageSize)}>
-                <SelectTrigger>
+                <SelectTrigger id="image-size" className="data-[size=default]:h-11">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -109,7 +118,16 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
               </Select>
             </div>
 
-            <Button type="submit" className="w-full" disabled={loading || !prompt.trim()}>
+            {error && (
+              <p role="alert" className="text-sm text-red-800 dark:text-red-200">
+                {error}
+              </p>
+            )}
+            <Button
+              type="submit"
+              className="h-11 w-full bg-brand-action text-white hover:bg-brand-action/90"
+              disabled={loading || !prompt.trim()}
+            >
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -134,9 +152,9 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
         </div>
 
         {/* Result */}
-        <div className="flex-1 flex items-center justify-center rounded-lg border bg-muted/20 min-h-64">
+        <div className="flex-1 flex items-center justify-center rounded-lg border bg-muted/20 min-h-52 lg:min-h-64">
           {loading ? (
-            <div className="text-center text-muted-foreground space-y-3">
+            <div aria-live="polite" className="text-center text-muted-foreground space-y-3">
               <Loader2 className="h-8 w-8 animate-spin mx-auto" />
               <p className="text-sm">{t("generatingDesc")}</p>
               <p className="text-xs">{t("generatingTime")}</p>
@@ -148,12 +166,12 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
                 alt={prompt}
                 width={size === "1536x1024" ? 1536 : 1024}
                 height={size === "1024x1536" ? 1536 : 1024}
-                className="max-w-full max-h-full object-contain rounded"
+                className="max-w-full max-h-[min(72dvh,48rem)] object-contain rounded"
                 unoptimized
               />
             </div>
           ) : (
-            <div className="text-center text-muted-foreground space-y-2 p-8">
+            <div className="text-center text-muted-foreground space-y-2 p-5">
               <ImageIcon className="h-12 w-12 mx-auto opacity-20" />
               <p className="text-sm">{t("emptyState")}</p>
             </div>

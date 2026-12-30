@@ -1,5 +1,5 @@
 import { format, subDays } from "date-fns";
-import { count, desc, eq, gte, sql, sum } from "drizzle-orm";
+import { and, count, desc, eq, gte, sql, sum } from "drizzle-orm";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -40,7 +40,7 @@ export default async function AdminOverviewPage() {
     totalRequests,
     monthRequests,
     recentUsage,
-    creditsThisMonth,
+    creditsPurchased,
     dailyUsage,
   ] = await Promise.all([
     db
@@ -67,12 +67,12 @@ export default async function AdminOverviewPage() {
       .where(gte(aiUsageLog.createdAt, thirtyDaysAgo))
       .then((r) => r[0].count),
     db.select().from(aiUsageLog).orderBy(desc(aiUsageLog.createdAt)).limit(15),
-    // Credits purchased this month
+    // Purchased credits over the same rolling window as requests.
     db
       .select({ total: sum(creditTransaction.amount) })
       .from(creditTransaction)
       .where(
-        sql`${creditTransaction.type} = 'purchase' AND ${creditTransaction.createdAt} >= ${thirtyDaysAgo}`
+        and(eq(creditTransaction.type, "purchase"), gte(creditTransaction.createdAt, thirtyDaysAgo))
       )
       .then((r) => Number(r[0].total ?? 0)),
     // Daily AI usage last 7 days
@@ -109,39 +109,39 @@ export default async function AdminOverviewPage() {
     requests: dailyMap.get(day)?.requests ?? 0,
     credits: dailyMap.get(day)?.credits ?? 0,
   }));
-  const maxRequests = Math.max(...chartData.map((d) => d.requests), 1);
+  const maxRequests = Math.max(...chartData.map((d) => d.requests));
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:p-8">
       <div>
-        <h2 className="text-xl font-bold">{t("overview")}</h2>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("overview")}</h1>
         <p className="text-muted-foreground mt-1">{t("lastDays")}</p>
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 [&>[data-slot=card]]:min-w-0 [&>[data-slot=card]]:gap-3 [&_[data-slot=card-title]]:leading-snug [&_[data-slot=card-content]]:mt-auto [&_p]:[overflow-wrap:anywhere]">
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader>
             <CardTitle className="text-sm font-medium text-muted-foreground">
               {t("totalUsers")}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold">{totalUsers}</p>
+            <p className="text-2xl font-semibold tabular-nums sm:text-3xl">{totalUsers}</p>
             <p className="text-xs text-muted-foreground mt-1">
-              +{newUsers} {t("thisMonth")}
+              {t("newLast30", { count: newUsers })}
             </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader>
             <CardTitle className="text-sm font-medium text-muted-foreground">
               {t("activeSubscriptions")}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold">{activeSubs}</p>
+            <p className="text-2xl font-semibold tabular-nums sm:text-3xl">{activeSubs}</p>
             <p className="text-xs text-muted-foreground mt-1">
               ${monthlyRevenue.toFixed(0)} {t("mrr")}
             </p>
@@ -149,27 +149,29 @@ export default async function AdminOverviewPage() {
         </Card>
 
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader>
             <CardTitle className="text-sm font-medium text-muted-foreground">
               {t("aiRequests")}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold">{totalRequests}</p>
+            <p className="text-2xl font-semibold tabular-nums sm:text-3xl">{totalRequests}</p>
             <p className="text-xs text-muted-foreground mt-1">
-              {monthRequests} {t("thisMonth")}
+              {t("requestsLast30", { count: monthRequests })}
             </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader>
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              {t("revenue")}
+              {t("estimatedRevenue")}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold">${monthlyRevenue.toFixed(0)}</p>
+            <p className="text-2xl font-semibold tabular-nums sm:text-3xl">
+              ${monthlyRevenue.toFixed(0)}
+            </p>
             <p className="text-xs text-muted-foreground mt-1">{t("revenueDesc")}</p>
           </CardContent>
         </Card>
@@ -181,26 +183,30 @@ export default async function AdminOverviewPage() {
           <CardTitle className="text-base">{t("usageTrend")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex items-end gap-2 h-32">
-            {chartData.map((d) => (
-              <div key={d.day} className="flex flex-col items-center gap-1 flex-1">
-                <span className="text-xs text-muted-foreground">{d.requests}</span>
-                <div
-                  className="w-full rounded-t bg-primary/80 transition-all min-h-[2px]"
-                  style={{ height: `${(d.requests / maxRequests) * 100}px` }}
-                />
-                <span className="text-xs text-muted-foreground">{d.day}</span>
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex gap-4 text-xs text-muted-foreground">
-            <span>
-              {t("requests")}: {monthRequests} {t("thisMonth")}
-            </span>
-            <span>
-              {t("creditsConsumed")}: {creditsThisMonth.toLocaleString()} {t("thisMonth")}
-            </span>
-          </div>
+          {maxRequests === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">{t("noTrend")}</p>
+          ) : (
+            <div className="flex items-end gap-1 h-36 sm:gap-3">
+              {chartData.map((d) => (
+                <div key={d.day} className="flex min-w-0 flex-col items-center gap-1 flex-1">
+                  <span
+                    className="max-w-full truncate text-xs tabular-nums text-muted-foreground"
+                    title={String(d.requests)}
+                  >
+                    {d.requests}
+                  </span>
+                  <div
+                    className="w-full rounded-t bg-brand/80"
+                    style={{ height: `${(d.requests / maxRequests) * 100}px` }}
+                  />
+                  <span className="text-[10px] sm:text-xs text-muted-foreground">{d.day}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="mt-4 text-xs text-muted-foreground">
+            {t("stats", { requests: monthRequests, credits: creditsPurchased })}
+          </p>
         </CardContent>
       </Card>
 
@@ -210,36 +216,40 @@ export default async function AdminOverviewPage() {
           <CardTitle className="text-base">{t("recentUsage")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="rounded-lg border overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50">
-                <tr>
-                  <th className="text-left px-4 py-2 font-medium">{t("user")}</th>
-                  <th className="text-left px-4 py-2 font-medium">{t("model")}</th>
-                  <th className="text-left px-4 py-2 font-medium">{t("feature")}</th>
-                  <th className="text-right px-4 py-2 font-medium">{t("creditsCharged")}</th>
-                  <th className="text-right px-4 py-2 font-medium">{t("time")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentUsage.map((log) => (
-                  <tr key={log.id} className="border-t hover:bg-muted/20">
-                    <td className="px-4 py-2 font-mono text-xs text-muted-foreground">
-                      {log.userId.slice(0, 8)}…
-                    </td>
-                    <td className="px-4 py-2">{log.model}</td>
-                    <td className="px-4 py-2">
-                      <Badge variant="secondary">{log.feature}</Badge>
-                    </td>
-                    <td className="px-4 py-2 text-right">{log.creditsCharged}</td>
-                    <td className="px-4 py-2 text-right text-muted-foreground">
-                      {format(log.createdAt, "MM/dd HH:mm")}
-                    </td>
+          {recentUsage.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("noUsage")}</p>
+          ) : (
+            <div className="rounded-lg border overflow-x-auto">
+              <table className="w-full min-w-[34rem] text-sm">
+                <thead className="bg-muted/50">
+                  <tr>
+                    <th className="text-left px-4 py-2 font-medium">{t("user")}</th>
+                    <th className="text-left px-4 py-2 font-medium">{t("model")}</th>
+                    <th className="text-left px-4 py-2 font-medium">{t("feature")}</th>
+                    <th className="text-right px-4 py-2 font-medium">{t("creditsCharged")}</th>
+                    <th className="text-right px-4 py-2 font-medium">{t("time")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {recentUsage.map((log) => (
+                    <tr key={log.id} className="border-t hover:bg-muted/20">
+                      <td className="px-4 py-2 font-mono text-xs text-muted-foreground">
+                        {log.userId.slice(0, 8)}…
+                      </td>
+                      <td className="px-4 py-2">{log.model}</td>
+                      <td className="px-4 py-2">
+                        <Badge variant="secondary">{log.feature}</Badge>
+                      </td>
+                      <td className="px-4 py-2 text-right">{log.creditsCharged}</td>
+                      <td className="px-4 py-2 text-right text-muted-foreground">
+                        {format(log.createdAt, "MM/dd HH:mm")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

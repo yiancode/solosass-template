@@ -18,8 +18,16 @@ const maxSavings = Math.max(
   })
 );
 
-export function Pricing({ showProPass = false }: { showProPass?: boolean }) {
+export function Pricing({
+  showProPass = false,
+  standalone = false,
+}: {
+  showProPass?: boolean;
+  standalone?: boolean;
+}) {
+  const Heading = standalone ? "h1" : "h2";
   const t = useTranslations("pricing");
+  const billing = useTranslations("billing");
   const tCommon = useTranslations("common");
   const locale = useLocale();
   const format = useFormatter();
@@ -58,7 +66,7 @@ export function Pricing({ showProPass = false }: { showProPass?: boolean }) {
       if (!url || typeof url !== "string") throw new Error("Missing checkout URL");
       window.location.href = url;
     } catch {
-      toast.error(tCommon("error"));
+      toast.error(billing("checkoutError"));
     } finally {
       setLoadingPlan(null);
     }
@@ -68,17 +76,17 @@ export function Pricing({ showProPass = false }: { showProPass?: boolean }) {
     <section
       id="pricing"
       aria-labelledby="pricing-title"
-      className="scroll-mt-20 border-y border-slate-200/80 bg-slate-50/60 py-16 text-slate-950 sm:py-24 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-50"
+      className="scroll-mt-20 border-y border-slate-200/80 bg-slate-50/60 py-10 text-slate-950 sm:py-16 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-50"
     >
       <div className="mx-auto max-w-4xl px-5 sm:px-8">
-        <div className="mb-10 text-center">
-          <h2 id="pricing-title" className="text-3xl font-semibold tracking-tight md:text-4xl">
+        <div className="mb-7 text-center sm:mb-10">
+          <Heading id="pricing-title" className="text-3xl font-semibold tracking-tight md:text-4xl">
             {t("title")}
-          </h2>
-          <p className="mx-auto mt-4 max-w-lg text-pretty leading-relaxed text-slate-600 dark:text-slate-400">
+          </Heading>
+          <p className="mx-auto mt-3 max-w-lg text-pretty leading-relaxed text-slate-600 dark:text-slate-400">
             {t("subtitle")}
           </p>
-          <fieldset className="mt-7 inline-flex rounded-full bg-slate-200/70 p-1 text-sm font-medium dark:bg-white/10">
+          <fieldset className="mt-5 inline-flex sm:mt-7 rounded-full bg-slate-200/70 p-1 text-sm font-medium dark:bg-white/10">
             <legend className="sr-only">{t("billingCycle")}</legend>
             {(["monthly", "yearly"] as const).map((cycle) => (
               <button
@@ -88,7 +96,7 @@ export function Pricing({ showProPass = false }: { showProPass?: boolean }) {
                 disabled={!!loadingPlan}
                 onClick={() => setInterval(cycle)}
                 className={cn(
-                  "flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500",
+                  "flex cursor-pointer items-center gap-2 rounded-full px-4 min-h-10 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500",
                   interval === cycle
                     ? "bg-white shadow-sm dark:bg-slate-700"
                     : "text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white"
@@ -105,7 +113,7 @@ export function Pricing({ showProPass = false }: { showProPass?: boolean }) {
           </fieldset>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           {siteConfig.plans.map((plan) => {
             const isFree = plan.monthlyPrice === 0;
             const yearly = interval === "yearly" && !isFree;
@@ -121,22 +129,25 @@ export function Pricing({ showProPass = false }: { showProPass?: boolean }) {
               <article
                 key={plan.key}
                 className={cn(
-                  "flex flex-col rounded-2xl border bg-white p-6 sm:p-8 dark:bg-slate-950",
+                  "flex flex-col rounded-2xl border bg-white p-5 sm:p-8 dark:bg-slate-950",
                   plan.popular
-                    ? "border-[#2456e8] shadow-lg shadow-blue-900/5 dark:border-blue-400"
+                    ? "border-brand shadow-lg shadow-blue-900/5"
                     : "border-slate-200 dark:border-white/15"
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xl font-semibold">{t("planName", { name: plan.name })}</h3>
                   {plan.popular && (
-                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#2456e8] dark:bg-blue-400/15 dark:text-blue-300">
+                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-brand dark:bg-blue-400/15 dark:text-blue-300">
                       {t("mostPopular")}
                     </span>
                   )}
                 </div>
-                <div className="mt-6 text-sm text-slate-600 dark:text-slate-400" aria-live="polite">
-                  <span className="me-1 text-5xl font-semibold tracking-tight text-slate-950 tabular-nums dark:text-white">
+                <div
+                  className="mt-4 sm:mt-6 text-sm text-slate-600 dark:text-slate-400"
+                  aria-live="polite"
+                >
+                  <span className="me-1 text-4xl sm:text-5xl font-semibold tracking-tight text-slate-950 tabular-nums dark:text-white">
                     {price(monthlyPrice)}
                   </span>
                   {t("perMonth")}
@@ -148,12 +159,12 @@ export function Pricing({ showProPass = false }: { showProPass?: boolean }) {
                         : t("billedMonthly")}
                   </p>
                 </div>
-                <ul className="my-6 flex-1 space-y-3 border-t pt-6 text-sm text-slate-700 dark:text-slate-200">
+                <ul className="my-4 flex-1 space-y-2 border-t pt-4 sm:my-6 sm:space-y-3 sm:pt-6 text-sm text-slate-700 dark:text-slate-200">
                   {[credits, ...plan.features.map((key) => t(`features.${key}`))].map((feature) => (
                     <li key={feature} className="flex items-start gap-3">
                       <Check
                         aria-hidden="true"
-                        className="mt-0.5 size-4 shrink-0 text-[#2456e8] dark:text-blue-400"
+                        className="mt-0.5 size-4 shrink-0 text-brand dark:text-blue-400"
                       />
                       {feature}
                     </li>
@@ -162,7 +173,7 @@ export function Pricing({ showProPass = false }: { showProPass?: boolean }) {
                 <Button
                   className={cn(
                     "h-11 w-full rounded-lg font-semibold",
-                    plan.popular && "bg-[#2456e8] text-white hover:bg-blue-700"
+                    plan.popular && "bg-brand-action text-white hover:bg-blue-700"
                   )}
                   variant={plan.popular ? "default" : "outline"}
                   disabled={isPending || !!loadingPlan}

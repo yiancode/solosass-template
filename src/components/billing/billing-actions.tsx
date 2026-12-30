@@ -38,7 +38,6 @@ export function BillingActions({
   provider,
 }: BillingActionsProps) {
   const t = useTranslations("billing");
-  const tCommon = useTranslations("common");
   const locale = useLocale();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -56,7 +55,7 @@ export function BillingActions({
       const { url } = await res.json();
       router.push(url);
     } catch {
-      toast.error(tCommon("error"));
+      toast.error(t("portalError"));
     } finally {
       setLoading(false);
     }
@@ -89,7 +88,7 @@ export function BillingActions({
       const { url } = await res.json();
       router.push(url);
     } catch {
-      toast.error(tCommon("error"));
+      toast.error(t("checkoutError"));
     } finally {
       setLoading(false);
     }

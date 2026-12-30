@@ -2,7 +2,7 @@
 
 import { ArrowRight, Languages, Menu, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,11 +20,39 @@ import { ThemeToggle } from "./theme-toggle";
 
 export function Header() {
   const t = useTranslations("nav");
+  const sidebar = useTranslations("sidebar");
   const { data: session } = useSession();
   const router = useRouter();
   const pathname = usePathname();
   const otherLocale = useLocale() === "zh" ? "en" : "zh";
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const header = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const closeOutside = (event: Event) => {
+      if (!header.current?.contains(event.target as Node)) setMobileOpen(false);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      setMobileOpen(false);
+      trigger.current?.focus();
+    };
+    const desktop = window.matchMedia("(min-width: 901px)");
+    const close = () => setMobileOpen(false);
+    desktop.addEventListener("change", close);
+    document.addEventListener("keydown", handleEscape);
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    return () => {
+      desktop.removeEventListener("change", close);
+      document.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+    };
+  }, [mobileOpen]);
 
   const handleSignOut = async () => {
     await signOut({ fetchOptions: { onSuccess: () => router.push("/") } });
@@ -38,12 +66,19 @@ export function Header() {
   ];
 
   return (
-    <header className="site-header">
+    <header ref={header} className="site-header">
       <div className="site-width site-nav">
         <Brand />
         <nav className="hidden items-center min-[901px]:flex">
           {navLinks.map((link) => (
-            <Link key={link.href} href={link.href} className="transition-colors">
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={
+                pathname === link.href || pathname.startsWith(`${link.href}/`) ? "page" : undefined
+              }
+              className="transition-colors"
+            >
               {link.label}
             </Link>
           ))}
@@ -70,7 +105,11 @@ export function Header() {
           {session ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+                <Button
+                  variant="ghost"
+                  aria-label={t("account")}
+                  className="relative h-8 w-8 rounded-full"
+                >
                   <Avatar className="h-8 w-8">
                     <AvatarImage src={session.user.image || ""} alt={session.user.name} />
                     <AvatarFallback>{session.user.name?.charAt(0).toUpperCase()}</AvatarFallback>
@@ -79,7 +118,7 @@ export function Header() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <div className="flex items-center justify-start gap-2 p-2">
-                  <div className="flex flex-col space-y-1 leading-none">
+                  <div className="flex min-w-0 max-w-56 flex-col space-y-1 leading-none [overflow-wrap:anywhere]">
                     <p className="font-medium text-sm">{session.user.name}</p>
                     <p className="text-xs text-muted-foreground">{session.user.email}</p>
                   </div>
@@ -89,7 +128,10 @@ export function Header() {
                   <Link href="/dashboard">{t("dashboard")}</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/settings/billing">{t("settings")}</Link>
+                  <Link href="/settings/billing">{sidebar("billing")}</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/settings">{t("settings")}</Link>
                 </DropdownMenuItem>
                 {session.user.role === "admin" && (
                   <DropdownMenuItem asChild>
@@ -120,6 +162,7 @@ export function Header() {
           <Button
             variant="ghost"
             size="icon"
+            ref={trigger}
             aria-label={t("menu")}
             aria-expanded={mobileOpen}
             aria-controls={mobileOpen ? "mobile-nav" : undefined}
@@ -133,13 +176,18 @@ export function Header() {
 
       {/* Mobile Nav */}
       {mobileOpen && (
-        <div className="min-[901px]:hidden border-t bg-background">
+        <div className="absolute inset-x-0 top-full max-h-[calc(100dvh-var(--topbar))] overflow-auto overscroll-contain border-y bg-[var(--paper)] shadow-lg min-[901px]:hidden">
           <nav id="mobile-nav" className="site-width flex flex-col gap-1 py-3">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="py-2 text-sm text-muted-foreground hover:text-foreground"
+                aria-current={
+                  pathname === link.href || pathname.startsWith(`${link.href}/`)
+                    ? "page"
+                    : undefined
+                }
+                className="flex min-h-11 items-center rounded-md px-2 text-sm font-medium text-[var(--soft-ink)] hover:bg-[var(--wash)]"
                 onClick={() => setMobileOpen(false)}
               >
                 {link.label}
@@ -147,10 +195,21 @@ export function Header() {
             ))}
             {!session && (
               <div className="flex gap-2 pt-2 border-t mt-2">
-                <Button variant="outline" size="sm" asChild className="flex-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  asChild
+                  className="h-11 flex-1"
+                  onClick={() => setMobileOpen(false)}
+                >
                   <Link href="/sign-in">{t("signIn")}</Link>
                 </Button>
-                <Button size="sm" asChild className="flex-1">
+                <Button
+                  size="sm"
+                  asChild
+                  className="h-11 flex-1"
+                  onClick={() => setMobileOpen(false)}
+                >
                   <Link href={siteConfig.landing.hero.ctaPrimary.href}>{t("signUp")}</Link>
                 </Button>
               </div>
