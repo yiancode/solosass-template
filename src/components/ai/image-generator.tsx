@@ -7,16 +7,15 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { siteConfig } from "@/config/site.config";
-import type { ImageSize } from "@/lib/ai/image-sizes";
+import { IMAGE_SIZES, type ImageSize } from "@/lib/ai/image-sizes";
+import { cn } from "@/lib/utils";
 
+const dimensions = {
+  "1024x1024": { label: "squareName", shape: "size-5" },
+  "1536x1024": { label: "wideName", shape: "h-4 w-6" },
+  "1024x1536": { label: "tallName", shape: "h-6 w-4" },
+} as const;
 const IMAGE_CREDITS = siteConfig.ai.image.credits;
 
 interface ImageGeneratorProps {
@@ -30,7 +29,10 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
   const [size, setSize] = useState<ImageSize>("1024x1024");
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [result, setResult] = useState<{ url: string; prompt: string; size: ImageSize } | null>(
+    null
+  );
+  const imageUrl = result?.url;
   const [balance, setBalance] = useState(initialBalance);
 
   const handleGenerate = async (e: React.FormEvent) => {
@@ -42,7 +44,7 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
     }
     setError(undefined);
     setLoading(true);
-    setImageUrl(null);
+
     try {
       const res = await fetch("/api/ai/image", {
         method: "POST",
@@ -58,7 +60,7 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
         );
         return;
       }
-      setImageUrl(data.url);
+      setResult({ url: data.url, prompt, size });
       setBalance((b) => b - IMAGE_CREDITS);
       toast.success(t("imageGenerated"));
     } catch {
@@ -81,7 +83,7 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
       {/* Header */}
       <div className="page-heading flex flex-wrap items-center gap-3 justify-between">
         <h1 className="font-semibold">{t("title")}</h1>
-        <span className="text-sm text-muted-foreground">
+        <span className="rounded-lg bg-brand/5 px-3 py-1.5 text-sm font-medium text-brand tabular-nums">
           {balance} {t("credits")}
         </span>
       </div>
@@ -117,31 +119,56 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
                 }}
                 placeholder={t("promptPlaceholder")}
                 required
+                maxLength={4000}
+                aria-describedby="prompt-length"
                 rows={5}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 resize-y min-h-32 leading-relaxed"
+                className="block w-full rounded-xl border border-input bg-background px-3 py-2 text-base sm:text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 resize-y min-h-32 leading-relaxed"
               />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="image-size">{t("size")}</Label>
-              <Select
-                disabled={loading}
-                value={size}
-                onValueChange={(v) => setSize(v as ImageSize)}
+              <p
+                id="prompt-length"
+                className="text-right text-xs tabular-nums text-muted-foreground"
               >
-                <SelectTrigger id="image-size" className="w-full data-[size=default]:h-11">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="1024x1024">{t("square")}</SelectItem>
-                  <SelectItem value="1536x1024">{t("landscape")}</SelectItem>
-                  <SelectItem value="1024x1536">{t("portrait")}</SelectItem>
-                </SelectContent>
-              </Select>
+                {prompt.length} / 4000
+              </p>
             </div>
-
+            <fieldset disabled={loading} className="min-w-0">
+              <legend className="mb-2 text-sm font-medium">{t("size")}</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {IMAGE_SIZES.map((value) => (
+                  <label
+                    key={value}
+                    className={cn(
+                      "relative flex min-w-0 flex-col items-center gap-1.5 rounded-xl border px-1 py-3 text-center text-xs font-medium transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring",
+                      loading ? "opacity-60" : "cursor-pointer",
+                      size === value ? "border-brand/60 bg-brand/5 text-brand" : "hover:bg-muted"
+                    )}
+                  >
+                    <input
+                      className="absolute inset-0 size-full cursor-pointer opacity-0"
+                      type="radio"
+                      name="image-size"
+                      checked={size === value}
+                      onChange={() => setSize(value)}
+                      value={value}
+                    />
+                    <span aria-hidden="true" className="grid h-6 place-items-center">
+                      <span
+                        className={cn(
+                          "rounded-[3px] border-[1.5px] border-current",
+                          dimensions[value].shape
+                        )}
+                      />
+                    </span>
+                    <span>{t(dimensions[value].label)}</span>
+                  </label>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+                {t("pixels", { size: size.replace("x", " × ") })}
+              </p>
+            </fieldset>
             {error && (
-              <p role="alert" className="text-sm text-red-800 dark:text-red-200">
+              <p role="alert" className="form-issue">
                 {error}
               </p>
             )}
@@ -161,13 +188,6 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
             </Button>
           </form>
 
-          {imageUrl && (
-            <Button variant="outline" className="w-full" onClick={handleDownload}>
-              <Download className="h-4 w-4 mr-2" />
-              {t("download")}
-            </Button>
-          )}
-
           <p className="text-xs text-muted-foreground">
             {t("poweredBy", { model: siteConfig.ai.image.model, count: IMAGE_CREDITS })}
           </p>
@@ -181,16 +201,25 @@ export function ImageGenerator({ initialBalance }: ImageGeneratorProps) {
               <p className="text-sm">{t("generatingDesc")}</p>
               <p className="text-xs">{t("generatingTime")}</p>
             </div>
-          ) : imageUrl ? (
-            <div className="w-full h-full p-4 flex items-center justify-center">
+          ) : result ? (
+            <div className="w-full h-full p-4 flex flex-col items-center justify-center gap-4">
               <NextImage
-                src={imageUrl}
-                alt={prompt}
-                width={size === "1536x1024" ? 1536 : 1024}
-                height={size === "1024x1536" ? 1536 : 1024}
+                src={result.url}
+                alt={result.prompt}
+                width={result.size === "1536x1024" ? 1536 : 1024}
+                height={result.size === "1024x1536" ? 1536 : 1024}
                 className="max-w-full max-h-[min(72dvh,48rem)] object-contain rounded"
                 unoptimized
               />
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-2 pl-3">
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t("pixels", { size: result.size.replace("x", " × ") })}
+                </span>
+                <Button variant="outline" onClick={handleDownload}>
+                  <Download className="size-4" />
+                  {t("download")}
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="text-center text-muted-foreground space-y-2 p-5 max-w-xs">

@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { and, desc, sql } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { webhookLog } from "@/db/schema/webhooks";
@@ -14,25 +14,22 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const provider = url.searchParams.get("provider");
   const status = url.searchParams.get("status");
-  const page = Math.max(1, Number(url.searchParams.get("page") || "1"));
+  const requested = Number(url.searchParams.get("page"));
+  const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
   const limit = 50;
-  const offset = (page - 1) * limit;
-
-  const query = db
+  // Filter before pagination so an empty page never hides a later match.
+  const rows = await db
     .select()
     .from(webhookLog)
-    .orderBy(desc(webhookLog.createdAt))
-    .limit(limit)
-    .offset(offset);
+    .where(
+      and(
+        provider ? sql`${webhookLog.provider} = ${provider}` : undefined,
+        status ? sql`${webhookLog.status} = ${status}` : undefined
+      )
+    )
+    .orderBy(desc(webhookLog.createdAt), desc(webhookLog.id))
+    .limit(limit + 1)
+    .offset((page - 1) * limit);
 
-  const logs = await query;
-
-  // Simple client-side filtering for provider/status (small dataset expected)
-  const filtered = logs.filter((log) => {
-    if (provider && log.provider !== provider) return false;
-    if (status && log.status !== status) return false;
-    return true;
-  });
-
-  return NextResponse.json({ logs: filtered, page });
+  return NextResponse.json({ logs: rows.slice(0, limit), page, hasMore: rows.length > limit });
 }

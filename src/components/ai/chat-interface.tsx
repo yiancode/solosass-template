@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { siteConfig } from "@/config/site.config";
 import { estimateMessageCredits } from "@/lib/ai/metering";
@@ -36,7 +36,8 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
   const requested = search.get("id") || null;
   const lastRequested = useRef(requested);
 
-  const composer = useRef<HTMLInputElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const submitted = useRef("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = useCallback(() => {
@@ -70,11 +71,14 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
         }
       },
       onFinish: () => {
+        submitted.current = "";
         setTimeout(scrollToBottom, 100);
         // The final price depends on the tokens used, which only the server knows.
         void refreshBalance();
       },
       onError: (error) => {
+        const draft = submitted.current;
+        if (draft) setInput((current) => current || draft);
         void refreshBalance();
         const message = error.message;
         if (message.includes("Insufficient credits")) {
@@ -148,6 +152,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
       e.preventDefault();
       return;
     }
+    submitted.current = input;
     handleSubmit(e);
     setTimeout(scrollToBottom, 100);
   };
@@ -157,10 +162,14 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
       <header className="flex flex-wrap items-center gap-3 border-b px-4 sm:px-6 py-3 shrink-0">
         <ChatHistory busy={isLoading} currentChatId={chatId} onSelectChat={handleSelectChat} />
         <h1 className="font-semibold">{t("title")}</h1>
-        <span className="ml-auto text-sm text-muted-foreground">
+        <span className="ml-auto rounded-lg bg-brand/5 px-2.5 py-1 text-xs font-medium tabular-nums text-brand">
           {t("creditsLabel", { count: balance })}
         </span>
-        <ModelSelector selectedModel={selectedModel} onModelChange={setSelectedModel} />
+        <ModelSelector
+          disabled={isLoading || loadingHistory}
+          selectedModel={selectedModel}
+          onModelChange={setSelectedModel}
+        />
       </header>
 
       {/* Messages */}
@@ -224,8 +233,8 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
 
                 <div
                   className={cn(
-                    "rounded-2xl px-4 py-3 max-w-[80%] text-sm leading-6",
-                    message.role === "user" ? "bg-brand-action text-white" : "bg-muted"
+                    "min-w-0 rounded-2xl px-4 py-3 max-w-[80%] text-sm leading-6",
+                    message.role === "user" ? "bg-brand-action text-white" : "bg-muted/60"
                   )}
                 >
                   <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
@@ -262,21 +271,33 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
       <div className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0">
         <form
           onSubmit={handleNewSubmit}
-          className="mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-input bg-card p-2 shadow-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
+          className="mx-auto flex max-w-2xl items-end gap-2 rounded-2xl border border-input bg-card p-2 shadow-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
         >
-          <Input
+          <textarea
+            rows={1}
             ref={composer}
+            onKeyDown={(event) => {
+              if (
+                event.key !== "Enter" ||
+                event.shiftKey ||
+                event.nativeEvent.isComposing ||
+                event.keyCode === 229
+              )
+                return;
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }}
             value={input}
             onChange={handleInputChange}
             aria-label={t("placeholder")}
             placeholder={t("placeholder")}
             disabled={busy}
-            className="flex-1 h-10 border-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
+            className="min-h-11 max-h-[min(28dvh,12rem)] min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-base leading-6 outline-none [field-sizing:content] placeholder:text-muted-foreground md:text-sm md:leading-6"
           />
           <Button
             type="submit"
             aria-label={t("send")}
-            className="size-10 rounded-xl bg-brand-action text-white hover:bg-brand-action/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+            className="size-11 rounded-xl bg-brand-action text-white hover:bg-brand-action/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
             size="icon"
             disabled={busy || !input.trim()}
           >
@@ -285,6 +306,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
         </form>
         <p className="text-center text-xs text-muted-foreground mt-2">
           {t("estimatePerMessage", { count: estimateMessageCredits(selectedModel) })}
+          <span className="hidden sm:inline"> · {t("newline")}</span>
         </p>
       </div>
     </div>

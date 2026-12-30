@@ -57,7 +57,7 @@ export function WebhookLogViewer() {
   const common = useTranslations("common");
   const request = useRef(0);
   const [failed, setFailed] = useState(false);
-  const [batch, setLogs] = useState<WebhookLogEntry[]>([]);
+  const [logs, setLogs] = useState<WebhookLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [providerFilter, setProviderFilter] = useState("all");
@@ -65,49 +65,58 @@ export function WebhookLogViewer() {
   const [page, setPage] = useState(1);
 
   const filtering = providerFilter !== "all" || statusFilter !== "all";
-  // GET paginates before filtering. Keep the page size for Next even when no row matches.
-  const logs = batch.filter(
-    (entry) =>
-      (providerFilter === "all" || providerFilter === entry.provider) &&
-      (statusFilter === "all" || statusFilter === entry.status)
+  const [hasMore, setHasMore] = useState(false);
+  function clearFilters() {
+    setProviderFilter("all");
+    setStatusFilter("all");
+  }
+  const load = useCallback(
+    async (p = 1) => {
+      const seq = ++request.current;
+      setFailed(false);
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({ page: String(p) });
+        if (providerFilter !== "all") params.set("provider", providerFilter);
+        if (statusFilter !== "all") params.set("status", statusFilter);
+        const res = await fetch(`/api/admin/webhooks?${params}`, { cache: "no-store" });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (!Array.isArray(data.logs)) throw new Error();
+        if (seq !== request.current) return;
+        setExpanded(null);
+        setLogs(data.logs);
+        setHasMore(data.hasMore === true);
+        setPage(p);
+      } catch {
+        if (seq === request.current) setFailed(true);
+      } finally {
+        if (seq === request.current) setLoading(false);
+      }
+    },
+    [providerFilter, statusFilter]
   );
-  const load = useCallback(async (p = 1) => {
-    const seq = ++request.current;
-    setFailed(false);
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(p) });
-      const res = await fetch(`/api/admin/webhooks?${params}`);
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      if (!Array.isArray(data.logs)) throw new Error();
-      if (seq !== request.current) return;
-      setExpanded(null);
-      setLogs(data.logs);
-      setPage(p);
-    } catch {
-      if (seq === request.current) setFailed(true);
-    } finally {
-      if (seq === request.current) setLoading(false);
-    }
-  }, []);
 
   useEffect(() => {
-    load(1);
+    setPage(1);
+    void load(1);
+    return () => {
+      request.current++;
+    };
   }, [load]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="page-heading">
           <h1>{t("title")}</h1>
           <p>{t("subtitle")}</p>
         </div>
-        <div className="flex flex-wrap gap-2" title={t("filterNote")}>
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
           <Select value={providerFilter} onValueChange={setProviderFilter}>
             <SelectTrigger
               aria-label={t("allProviders")}
-              className="w-auto min-w-24 data-[size=default]:h-10"
+              className="w-auto min-w-0 max-sm:flex-1 data-[size=default]:h-10 max-sm:px-2 max-[360px]:gap-1 max-[360px]:pr-1 max-[360px]:text-[13px]"
             >
               <SelectValue placeholder={t("allProviders")} />
             </SelectTrigger>
@@ -122,7 +131,7 @@ export function WebhookLogViewer() {
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger
               aria-label={t("allStatus")}
-              className="w-auto min-w-24 data-[size=default]:h-10"
+              className="w-auto min-w-0 max-sm:flex-1 data-[size=default]:h-10 max-sm:px-2 max-[360px]:gap-1 max-[360px]:pr-1 max-[360px]:text-[13px]"
             >
               <SelectValue placeholder={t("allStatus")} />
             </SelectTrigger>
@@ -146,9 +155,16 @@ export function WebhookLogViewer() {
         </div>
       </div>
 
-      {filtering && <p className="text-xs text-muted-foreground">{t("filterNote")}</p>}
+      {filtering && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-1 text-sm text-muted-foreground">
+          <span>{t("filterNote")}</span>
+          <Button variant="ghost" className="text-brand" onClick={clearFilters}>
+            {t("reset")}
+          </Button>
+        </div>
+      )}
       {loading ? (
-        <div className="flex justify-center py-12">
+        <div className="empty-panel">
           <output className="sr-only">{common("loading")}</output>
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
@@ -163,23 +179,26 @@ export function WebhookLogViewer() {
           <p>{t(filtering ? "noMatch" : "empty")}</p>
         </div>
       ) : (
-        <div className="surface divide-y">
+        <div className="surface divide-y overflow-hidden">
           {logs.map((log) => (
-            <div key={log.id}>
+            <div key={log.id} className={expanded === log.id ? "bg-brand/[.035]" : undefined}>
               <button
                 type="button"
                 aria-expanded={expanded === log.id}
+                aria-controls={expanded === log.id ? `event-${log.id}` : undefined}
                 onClick={() => setExpanded(expanded === log.id ? null : log.id)}
-                className="flex w-full items-start gap-4 px-4 py-3 text-left hover:bg-muted/50 transition-colors"
+                className="flex w-full items-start gap-2 px-4 py-4 text-left hover:bg-muted/50 transition-colors focus-visible:-outline-offset-2 sm:gap-4 sm:px-5"
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge variant="outline" className="capitalize text-xs">
                       {log.provider}
                     </Badge>
-                    <span className="font-mono text-sm truncate">{log.eventType}</span>
+                    <span className="font-mono text-sm font-medium [overflow-wrap:anywhere]">
+                      {log.eventType}
+                    </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 mt-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
                     <StatusBadge status={log.status} />
                     <span className="text-xs text-muted-foreground">
                       {fmt.dateTime(new Date(log.createdAt), {
@@ -187,12 +206,24 @@ export function WebhookLogViewer() {
                         timeStyle: "short",
                       })}
                     </span>
-                    <span className="font-mono text-xs text-muted-foreground truncate">
+                    <span
+                      className={cn(
+                        "font-mono text-xs text-muted-foreground",
+                        expanded === log.id ? "break-all" : "truncate"
+                      )}
+                    >
                       {log.eventId}
                     </span>
                   </div>
                   {log.error && (
-                    <p className="text-xs text-destructive mt-1 truncate">{log.error}</p>
+                    <p
+                      className={cn(
+                        "text-xs text-destructive mt-2",
+                        expanded === log.id ? "[overflow-wrap:anywhere]" : "truncate"
+                      )}
+                    >
+                      {log.error}
+                    </p>
                   )}
                 </div>
                 <ChevronDown
@@ -203,8 +234,8 @@ export function WebhookLogViewer() {
                 />
               </button>
               {expanded === log.id && (
-                <div className="px-4 pb-4">
-                  <pre className="text-xs bg-muted rounded-md p-3 overflow-x-auto max-h-60">
+                <div id={`event-${log.id}`} className="px-4 pb-4 sm:px-5">
+                  <pre className="text-xs leading-relaxed whitespace-pre-wrap break-all bg-card rounded-xl border p-4 overflow-auto max-h-60">
                     {(() => {
                       if (!log.payload) return t("emptyPayload");
                       try {
@@ -222,7 +253,7 @@ export function WebhookLogViewer() {
       )}
 
       {/* Pagination */}
-      {!failed && (page > 1 || batch.length >= 50) && (
+      {!failed && !loading && (page > 1 || hasMore) && (
         <div className="flex justify-end items-center gap-2">
           <span className="text-xs text-muted-foreground mr-auto">{t("page", { page })}</span>
           <Button
@@ -236,7 +267,7 @@ export function WebhookLogViewer() {
           <Button
             variant="outline"
             size="sm"
-            disabled={loading || batch.length < 50}
+            disabled={loading || !hasMore}
             onClick={() => load(page + 1)}
           >
             {t("next")}

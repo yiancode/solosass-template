@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
@@ -14,6 +15,7 @@ export function CreateOrganizationForm() {
   const t = useTranslations("team");
   const router = useRouter();
   const request = useOrganizationRequest();
+  const [errorText, setErrorText] = useState("");
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -21,6 +23,7 @@ export function CreateOrganizationForm() {
     event.preventDefault();
     if (loading || !name.trim()) return;
     setLoading(true);
+    setErrorText("");
     try {
       const created = await request<{ id: string }>("POST", "/api/organizations", { name });
       setActiveWorkspace(created.id);
@@ -28,7 +31,7 @@ export function CreateOrganizationForm() {
       toast.success(t("created"));
       router.refresh();
     } catch (error) {
-      toast.error((error as Error).message);
+      setErrorText((error as Error).message);
     } finally {
       setLoading(false);
     }
@@ -45,16 +48,27 @@ export function CreateOrganizationForm() {
           disabled={loading}
           placeholder={t("namePlaceholder")}
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          aria-invalid={!!errorText}
+          aria-describedby={errorText ? "workspace-issue" : undefined}
+          onChange={(event) => {
+            setName(event.target.value);
+            setErrorText("");
+          }}
         />
         <Button
           className="bg-brand-action text-white hover:bg-brand-action/90"
           type="submit"
           disabled={loading || !name.trim()}
         >
+          {loading && <Loader2 className="animate-spin" />}
           {t("create")}
         </Button>
       </div>
+      {errorText && (
+        <p className="form-issue" id="workspace-issue" role="alert">
+          {errorText}
+        </p>
+      )}
     </form>
   );
 }

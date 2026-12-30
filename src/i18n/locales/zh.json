@@ -16,7 +16,8 @@
     "manage": "管理",
     "loadFailed": "加载失败，请稍后重试。",
     "copied": "已复制链接",
-    "copyFailed": "复制失败，请选中链接手动复制。"
+    "copyFailed": "复制失败，请选中链接手动复制。",
+    "operationFailed": "操作未完成，请重试。"
   },
   "nav": {
     "account": "账号菜单",
@@ -225,7 +226,9 @@
     "expiry": "积分到期",
     "referral_bonus": "推荐奖励",
     "register_gift": "注册赠送",
-    "na": "暂未确定"
+    "na": "暂未确定",
+    "available": "可用积分",
+    "workspacePurchase": "本次订阅将关联到工作区「{name}」。"
   },
   "ai": {
     "historyError": "无法加载对话历史",
@@ -251,7 +254,8 @@
     "draft1": "帮我把以下想法整理成包含目标用户、核心流程和验收条件的产品需求文档。 ",
     "draft2": "审查下面的代码，按影响程度列出潜在问题和修复建议。 ",
     "draft3": "请根据以下变更，用用户能读懂的语言撰写简洁的发布说明。 ",
-    "removeConfirm": "确认删除「{title}」？此操作无法撤销。"
+    "removeConfirm": "确认删除「{title}」？此操作无法撤销。",
+    "newline": "Shift + Enter 换行"
   },
   "image": {
     "rateLimited": "请求过于频繁，请稍后重试。",
@@ -276,7 +280,11 @@
     "portrait": "竖屏 (1024 × 1536)",
     "example": "填入示例",
     "sample": "清晨的雪山，蓝色版画线条，山脊上一位身穿朱红色夹克的登山者，大片留白。",
-    "hint": "填写提示词并选择尺寸，生成的图片会显示在这里。"
+    "hint": "填写提示词并选择尺寸，生成的图片会显示在这里。",
+    "squareName": "正方形",
+    "wideName": "横屏",
+    "tallName": "竖屏",
+    "pixels": "{size} 像素"
   },
   "pricing": {
     "title": "选择适合你的套餐",
@@ -556,7 +564,11 @@
     "createFailed": "创建失败",
     "confirmRevoke": "撤销密钥 {name}？",
     "revokeDesc": "使用此密钥的应用将无法再访问服务。",
-    "copyFailed": "无法访问剪贴板，请选中密钥并手动复制。"
+    "copyFailed": "无法访问剪贴板，请选中密钥并手动复制。",
+    "revoke": "撤销密钥",
+    "copied": "密钥已复制",
+    "expires": "{date} 到期",
+    "emptyHint": "创建密钥后即可从应用中调用服务。完整密钥仅在创建成功时显示一次。"
   },
   "notifications": {
     "markFailed": "未能标记为已读，请重试。",
@@ -588,7 +600,11 @@
     "confirmDelete": "确定删除优惠码 {code}？",
     "deleteHint": "删除后，该优惠码将无法继续兑换。",
     "exists": "这个优惠码已存在，请换一个。",
-    "example": "例如 LAUNCH100"
+    "example": "例如 LAUNCH100",
+    "positive": "请输入 1 至 2,147,483,647 之间的整数。",
+    "none": "暂无优惠码",
+    "noEnd": "长期有效",
+    "expiryDate": "{date} 到期"
   },
   "couponRedeem": {
     "title": "兑换优惠码",
@@ -609,14 +625,15 @@
     "refresh": "刷新日志",
     "prev": "上一页",
     "next": "下一页",
-    "filterNote": "按页筛选，每页检查最多 50 条事件。",
+    "filterNote": "已筛选全部记录",
     "stripe": "Stripe",
     "creem": "Creem",
     "polar": "Polar",
     "dodo": "Dodo Payments",
-    "noMatch": "这一页没有符合条件的事件。",
+    "noMatch": "没有符合筛选条件的事件。",
     "page": "第 {page} 页",
-    "emptyPayload": "无事件摘要"
+    "emptyPayload": "无事件摘要",
+    "reset": "清除筛选"
   },
   "team": {
     "title": "团队",
@@ -673,7 +690,8 @@
       "unknown": "出错了"
     },
     "revokeConfirm": "撤销发给 {email} 的邀请后，原链接将失效。",
-    "ownerNote": "你将成为工作区所有者，个人积分不会转入团队。"
+    "ownerNote": "你将成为工作区所有者，个人积分不会转入团队。",
+    "memberRole": "{email} 的角色"
   },
   "referrals": {
     "title": "推荐奖励",

@@ -10,7 +10,7 @@ import {
   Loader2,
   Megaphone,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,8 @@ function NotificationIcon({ type }: { type: string }) {
 
 export function NotificationBell() {
   const t = useTranslations("notifications");
+  const fmt = useFormatter();
+  const [expanded, setExpanded] = useState<string | null>(null);
   const common = useTranslations("common");
   const [notifications, setNotifications] = useState<Notification[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -96,7 +98,11 @@ export function NotificationBell() {
   }
 
   return (
-    <Popover>
+    <Popover
+      onOpenChange={(open) => {
+        if (!open) setExpanded(null);
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -116,7 +122,7 @@ export function NotificationBell() {
         align="end"
         aria-label={t("title")}
         collisionPadding={8}
-        className="w-80 max-w-[calc(100vw-1rem)] p-0"
+        className="w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl p-0"
       >
         <div className="flex items-center justify-between border-b px-4 py-3">
           <h3 className="font-semibold text-sm">{t("title")}</h3>
@@ -182,26 +188,47 @@ export function NotificationBell() {
                 <button
                   key={n.id}
                   type="button"
-                  disabled={n.isRead || !!marking}
-                  onClick={() => void markRead(n.id)}
+                  aria-expanded={expanded === n.id}
+                  onClick={() => {
+                    setExpanded(expanded === n.id ? null : n.id);
+                    if (!n.isRead && !marking) void markRead(n.id);
+                  }}
                   className={cn(
-                    "flex w-full gap-3 px-4 py-3 text-left transition-colors enabled:hover:bg-muted/50",
-                    !n.isRead && "bg-blue-50/50 dark:bg-blue-950/20"
+                    "flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:-outline-offset-2",
+                    !n.isRead && "bg-brand/5"
                   )}
                 >
-                  <span aria-hidden="true" className="text-lg leading-none">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand/10"
+                  >
                     <NotificationIcon type={n.type} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium truncate">{n.title}</p>
+                      <p
+                        className={cn(
+                          "text-sm font-medium [overflow-wrap:anywhere]",
+                          expanded !== n.id && "truncate"
+                        )}
+                      >
+                        {n.title}
+                      </p>
                       {!n.isRead && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-500" />}
                     </div>
-                    <p className="text-xs text-muted-foreground line-clamp-2 [overflow-wrap:anywhere]">
+                    <p
+                      className={cn(
+                        "mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]",
+                        expanded !== n.id && "line-clamp-2"
+                      )}
+                    >
                       {n.body}
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {new Date(n.createdAt).toLocaleString()}
+                      {fmt.dateTime(new Date(n.createdAt), {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
                     </p>
                   </div>
                 </button>

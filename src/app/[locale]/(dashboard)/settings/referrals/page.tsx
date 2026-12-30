@@ -1,3 +1,4 @@
+import { History, Link2 } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -54,7 +55,10 @@ export default async function ReferralsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("yourLink")}</CardTitle>
+          <CardTitle>
+            <Link2 />
+            {t("yourLink")}
+          </CardTitle>
           <CardDescription>{t("yourLinkDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -73,7 +77,10 @@ export default async function ReferralsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("recent")}</CardTitle>
+          <CardTitle>
+            <History />
+            {t("recent")}
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {overview.recent.length === 0 ? (
@@ -83,9 +90,12 @@ export default async function ReferralsPage() {
           ) : (
             <ul className="divide-y">
               {overview.recent.map((event) => (
-                <li key={event.id} className="flex items-center justify-between py-2 text-sm">
+                <li
+                  key={event.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
+                >
                   <span>{format.dateTime(event.createdAt, { dateStyle: "medium" })}</span>
-                  <span className="flex items-center gap-3">
+                  <span className="flex flex-wrap items-center gap-3 tabular-nums">
                     {event.commissionCents > 0 && money(event.commissionCents)}
                     <Badge variant={event.status === "pending" ? "secondary" : "default"}>
                       {t(`status.${event.status}`)}

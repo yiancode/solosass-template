@@ -1,8 +1,10 @@
 import { and, desc, eq } from "drizzle-orm";
+import { Coins, CreditCard, History } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { AdminUserActions } from "@/components/admin/admin-user-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,9 +23,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 interface UserDetailPageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
 }
 
-export default async function UserDetailPage({ params }: UserDetailPageProps) {
+export default async function UserDetailPage({ params, searchParams }: UserDetailPageProps) {
   const t = await getTranslations("admin");
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session || session.user.role !== "admin") redirect("/dashboard");
@@ -34,6 +37,12 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
     getFormatter(),
   ]);
   const { id } = await params;
+  const { page, q } = await searchParams;
+  const filters = new URLSearchParams();
+  if (Number.isSafeInteger(Number(page)) && Number(page) > 1)
+    filters.set("page", String(Number(page)));
+  if (typeof q === "string" && q) filters.set("q", q);
+  const listHref = filters.size ? `/admin/users?${filters}` : "/admin/users";
 
   const [appUser] = await db.select().from(user).where(eq(user.id, id));
   if (!appUser) notFound();
@@ -67,32 +76,57 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
 
   return (
     <div className="workspace-page space-y-6 [overflow-wrap:anywhere]">
-      {/* Back button */}
-      <Button variant="ghost" size="sm" asChild>
-        <Link href="/admin/users">{t("backToUsers")}</Link>
+      <Button variant="ghost" size="sm" className="-ml-3 h-10 text-muted-foreground" asChild>
+        <Link href={listHref}>{t("backToUsers")}</Link>
       </Button>
-
-      {/* User header */}
-      <div className="page-heading">
-        <h1>{appUser.name}</h1>
-        <p className="text-muted-foreground">{appUser.email}</p>
-        <div className="flex gap-2 mt-2">
-          <Badge variant={appUser.role === "admin" ? "default" : "secondary"}>
-            {t(appUser.role === "admin" ? "adminRole" : "user")}
-          </Badge>
-          {appUser.banned && <Badge variant="destructive">{t("banned")}</Badge>}
+      <div className="surface flex flex-wrap items-center gap-4 p-4 sm:p-6">
+        <div className="flex min-w-0 flex-1 basis-64 items-start gap-3 sm:gap-5">
+          <span
+            aria-hidden="true"
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-brand/10 text-xl font-semibold text-brand sm:size-14"
+          >
+            {Array.from(appUser.name || appUser.email)[0]?.toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold leading-snug tracking-tight sm:text-xl">
+              {appUser.name || appUser.email}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">{appUser.email}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">
+                {t(appUser.role === "admin" ? "adminRole" : "user")}
+              </Badge>
+              <Badge variant={appUser.banned ? "destructive" : "outline"}>
+                {t(appUser.banned ? "banned" : "active")}
+              </Badge>
+              <span className="text-xs text-muted-foreground">
+                {t("joined")} ·{" "}
+                {fmt.dateTime(appUser.createdAt, { dateStyle: "medium", timeZone: "UTC" })}
+              </span>
+            </div>
+          </div>
         </div>
+        <AdminUserActions
+          userId={appUser.id}
+          name={appUser.name || appUser.email}
+          email={appUser.email}
+          role={appUser.role}
+          banned={appUser.banned}
+        />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1.45fr_1fr]">
         {/* Credit Account */}
         <Card>
           <CardHeader>
-            <CardTitle>{t("creditAccount")}</CardTitle>
+            <CardTitle>
+              <Coins />
+              {t("creditAccount")}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {creditAcc ? (
-              <dl className="ledger grid grid-cols-3">
+              <dl className="grid grid-cols-3 divide-x rounded-xl bg-muted/50 p-2">
                 {(
                   [
                     ["balance", creditAcc.balance],
@@ -100,7 +134,10 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
                     ["lifetimeSpent", creditAcc.lifetimeSpent],
                   ] as const
                 ).map(([label, value]) => (
-                  <div key={label} className="flex min-w-0 flex-col gap-2 p-2 text-center sm:py-5">
+                  <div
+                    key={label}
+                    className="flex min-w-0 flex-col gap-2 px-1 py-3 text-center sm:py-4"
+                  >
                     <dt className="text-xs text-muted-foreground">{t(label)}</dt>
                     <dd className="mt-auto text-xl font-semibold tabular-nums sm:text-2xl">
                       {fmt.number(value)}
@@ -117,7 +154,10 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
         {/* Subscription */}
         <Card>
           <CardHeader>
-            <CardTitle>{t("subscriptionInfo")}</CardTitle>
+            <CardTitle>
+              <CreditCard />
+              {t("subscriptionInfo")}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {activeSub ? (
@@ -165,7 +205,10 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
       {/* Credit Transactions */}
       <Card>
         <CardHeader>
-          <CardTitle>{t("creditTransactions")}</CardTitle>
+          <CardTitle>
+            <History />
+            {t("creditTransactions")}
+          </CardTitle>
           <CardDescription>
             {transactions.length} {t("records")}
           </CardDescription>

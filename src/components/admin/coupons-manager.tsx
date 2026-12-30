@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Plus, Ticket } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { RemoveDialog } from "@/components/shared/remove-dialog";
@@ -31,6 +31,7 @@ interface Coupon {
 
 export function AdminCouponsManager() {
   const t = useTranslations("coupons");
+  const fmt = useFormatter();
   const common = useTranslations("common");
   const [failed, setFailed] = useState(false);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
@@ -104,15 +105,16 @@ export function AdminCouponsManager() {
       if (!res.ok) throw new Error();
       setCoupons((c) => c.filter((coupon) => coupon.id !== id));
       toast.success(t("deleted"));
+      return true;
     } catch {
-      toast.error(t("deleteFailed"));
+      return false;
     } finally {
       setDeleteId(null);
     }
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex flex-wrap gap-3 items-center justify-between">
         <div className="page-heading">
           <h1>{t("title")}</h1>
@@ -123,26 +125,35 @@ export function AdminCouponsManager() {
           onOpenChange={(open) => {
             if (!creating) {
               setCreateError("");
+              if (open) setForm({ code: "", credits: "", maxUses: "", expiresAt: "" });
               setDialogOpen(open);
             }
           }}
         >
           <DialogTrigger asChild>
-            <Button>
+            <Button className="console-action">
               <Plus className="size-4" /> {t("create")}
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent aria-busy={creating}>
             <DialogHeader>
-              <DialogTitle>{t("createTitle")}</DialogTitle>
+              <DialogTitle>
+                <Ticket />
+                {t("createTitle")}
+              </DialogTitle>
               <DialogDescription>{t("createDesc")}</DialogDescription>
             </DialogHeader>
             <form onSubmit={handleCreate} onChange={() => setCreateError("")} className="space-y-5">
-              <fieldset disabled={creating} className="space-y-4 py-2 [&_label]:mb-2">
+              <fieldset
+                disabled={creating}
+                className="grid grid-cols-1 gap-4 sm:grid-cols-2 [&_label]:mb-2 sm:[&>div:first-child]:col-span-2 sm:[&>div:last-child]:col-span-2"
+              >
                 <div>
                   <Label htmlFor="coupon-code">{t("code")}</Label>
                   <Input
                     id="coupon-code"
+                    autoComplete="off"
+                    className="font-mono tracking-wider"
                     required
                     placeholder={t("example")}
                     value={form.code}
@@ -153,6 +164,9 @@ export function AdminCouponsManager() {
                   <Label htmlFor="coupon-credits">{t("credits")}</Label>
                   <Input
                     id="coupon-credits"
+                    required
+                    max={2147483647}
+                    aria-invalid={!!form.credits && !positive(form.credits)}
                     type="number"
                     min="1"
                     step="1"
@@ -167,6 +181,8 @@ export function AdminCouponsManager() {
                   </Label>
                   <Input
                     id="coupon-maxUses"
+                    max={2147483647}
+                    aria-invalid={!!form.maxUses && !positive(form.maxUses)}
                     type="number"
                     min="1"
                     step="1"
@@ -187,8 +203,14 @@ export function AdminCouponsManager() {
                   />
                 </div>
               </fieldset>
+              {((form.credits && !positive(form.credits)) ||
+                (form.maxUses && !positive(form.maxUses))) && (
+                <p role="alert" className="form-issue">
+                  {t("positive")}
+                </p>
+              )}
               {createError && (
-                <p role="alert" className="text-sm text-destructive">
+                <p role="alert" className="form-issue">
                   {createError}
                 </p>
               )}
@@ -212,7 +234,8 @@ export function AdminCouponsManager() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-8">
+        <div className="empty-panel">
+          <output className="sr-only">{common("loading")}</output>
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
       ) : failed ? (
@@ -223,25 +246,54 @@ export function AdminCouponsManager() {
       ) : coupons.length === 0 ? (
         <div className="empty-panel">
           <Ticket aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">{t("empty")}</p>
+          <p className="font-semibold text-foreground">{t("none")}</p>
+          <p>{t("empty")}</p>
         </div>
       ) : (
         <div className="surface divide-y">
           {coupons.map((c) => (
-            <div key={c.id} className="flex items-center justify-between px-4 py-3">
-              <div>
-                <div className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
-                  <span className="font-mono font-bold text-sm">{c.code}</span>
-                  <Badge variant="secondary">
-                    {c.credits} {t("credits")}
+            <div key={c.id} className="flex min-w-0 items-center gap-3 p-4 sm:gap-5 sm:px-6">
+              <Ticket
+                aria-hidden="true"
+                className="hidden size-10 shrink-0 rounded-xl bg-brand/10 p-2.5 text-brand sm:block"
+              />
+              <div className="grid min-w-0 flex-1 items-center gap-2 sm:grid-cols-[1.3fr_1fr_1fr] sm:gap-5">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="select-all font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+                    {c.code}
+                  </span>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {fmt.number(c.credits)} {t("credits")}
                   </Badge>
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {t("used")}: {c.usedCount}
-                  {c.maxUses != null ? ` / ${c.maxUses}` : " / ∞"}
+                <div className="space-y-1.5 text-xs text-muted-foreground">
+                  <span>
+                    {t("used")}{" "}
+                    <span className="font-medium tabular-nums text-foreground">
+                      {fmt.number(c.usedCount)} / {c.maxUses === null ? "∞" : fmt.number(c.maxUses)}
+                    </span>
+                  </span>
+                  {c.maxUses !== null && c.maxUses > 0 && (
+                    <div
+                      className="h-1 max-w-32 overflow-hidden rounded-full bg-muted"
+                      aria-hidden="true"
+                    >
+                      <div
+                        className="h-full bg-brand"
+                        style={{ width: `${Math.min(100, (100 * c.usedCount) / c.maxUses)}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
                   {c.expiresAt
-                    ? ` · ${t("expires")} ${new Date(c.expiresAt).toLocaleDateString()}`
-                    : ""}
+                    ? t("expiryDate", {
+                        date: fmt.dateTime(new Date(c.expiresAt), {
+                          dateStyle: "medium",
+                          timeZone: "UTC",
+                        }),
+                      })
+                    : t("noEnd")}
                 </p>
               </div>
               <RemoveDialog

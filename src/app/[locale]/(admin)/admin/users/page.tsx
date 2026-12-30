@@ -30,8 +30,13 @@ export default async function AdminUsersPage({
 
   const formatValue = await getFormatter();
   const params = await searchParams;
-  const currentPage = Math.max(1, parseInt(params.page || "1", 10));
-  const searchQuery = params.q || "";
+  const page = Number(params.page);
+  const currentPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
+  const searchQuery = typeof params.q === "string" ? params.q : "";
+  const filters = new URLSearchParams();
+  if (currentPage > 1) filters.set("page", String(currentPage));
+  if (searchQuery) filters.set("q", searchQuery);
+  const suffix = filters.size ? `?${filters}` : "";
 
   // Build where clause
   const whereClause = searchQuery
@@ -85,12 +90,13 @@ export default async function AdminUsersPage({
                 type="search"
                 aria-label={t("searchPlaceholder")}
                 name="q"
+                key={searchQuery}
                 defaultValue={searchQuery}
                 placeholder={t("searchPlaceholder")}
-                className="min-w-0 flex-1 rounded-md border border-input bg-background pl-10 pr-3 py-2 text-base sm:text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-w-0 flex-1 rounded-xl border border-input bg-background pl-10 pr-3 py-2 text-base sm:text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>{" "}
-            <Button type="submit" className="h-auto min-h-10">
+            <Button type="submit" className="h-auto min-h-10 rounded-xl">
               {t("search")}
             </Button>
           </div>
@@ -124,7 +130,7 @@ export default async function AdminUsersPage({
                 >
                   <td className="min-w-0 [overflow-wrap:anywhere] max-lg:col-span-3 px-4 py-3">
                     <Link
-                      href={`/admin/users/${u.id}`}
+                      href={`/admin/users/${encodeURIComponent(u.id)}${suffix}`}
                       prefetch={false}
                       className="group flex items-center gap-3"
                     >
@@ -166,6 +172,8 @@ export default async function AdminUsersPage({
                   </td>
                   <td className="px-4 py-3 text-right max-lg:col-start-4 max-lg:row-start-1">
                     <AdminUserActions
+                      email={u.email}
+                      detailHref={`/admin/users/${encodeURIComponent(u.id)}${suffix}`}
                       name={u.name || u.email}
                       userId={u.id}
                       role={u.role}

@@ -97,3 +97,65 @@
   .settings-panels > [data-slot="card"] > div { padding-inline: 0; }
 }
 .workspace-page [data-slot="card"] {box-shadow: var(--panel-shadow);}
+
+/* Shared rhythm for console lists, editor panels and their portalled forms. */
+.workspace-page .surface, .workspace-page [data-slot="card"],
+.workspace-page [data-slot="card-content"], .workspace-page [data-slot="card-header"] {
+  min-width: 0;
+}
+.workspace-page [data-slot="card"] { border-radius: 1rem; }
+.workspace-page [data-slot="card-title"], [data-slot="dialog-title"]:has(> svg) {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  letter-spacing: -.015em;
+}
+.workspace-page [data-slot="card-title"] > svg, [data-slot="dialog-title"] > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+.workspace-page [data-slot="card-title"] > svg,
+[data-slot="dialog-title"] > svg:not(.text-destructive) { color: var(--brand); }
+.workspace-page [data-slot="card-description"] { line-height: 1.65; }
+.workspace-page .surface.divide-y > div { transition: background-color .15s; }
+.workspace-page .surface.divide-y > div:hover { background-color: color-mix(in srgb, var(--brand) 3%, transparent); }
+.workspace-page :is([data-slot="input"],[data-slot="button"],[data-slot="select-trigger"]),
+[data-slot="dialog-content"] [data-slot="input"] { border-radius: .7rem; }
+.workspace-page .console-action {
+  min-height: 2.625rem;
+  background-color: var(--brand-action);
+  color: white;
+}
+.workspace-page .console-action:hover { background-color: color-mix(in srgb, var(--brand-action) 90%, black); }
+.workspace-page .empty-panel { min-height: clamp(15rem, 36vh, 23rem); padding: 2rem; gap: .65rem; }
+.workspace-page .empty-panel > svg { margin-bottom: .35rem; }
+.form-issue {
+  font-size: .875rem;
+  line-height: 1.55;
+  padding: .625rem .875rem;
+  border-radius: .7rem;
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 6%, var(--card));
+  overflow-wrap: anywhere;
+}
+[data-slot="dialog-content"]:has(> [data-slot="dialog-header"]) {
+  padding: clamp(1.125rem, 3vw, 1.6rem);
+  gap: 1.25rem;
+  border-radius: 1.25rem;
+}
+[data-slot="dialog-content"][aria-busy="true"] > [data-slot="dialog-close"] { opacity: .3; }
+[data-slot="dialog-content"] :is(form,fieldset) { min-width: 0; }
+[data-slot="dialog-content"] [data-slot="dialog-description"] { overflow-wrap: anywhere; }
+[data-slot="dialog-content"] [data-slot="dialog-footer"] button { white-space: normal; height: auto; min-height: 2.5rem; }
+@media (max-width: 639px) {
+  .workspace-page :is([data-slot="input"],[data-slot="select-trigger"],[data-slot="button"]),
+  [data-slot="dialog-content"] :is([data-slot="input"],[data-slot="dialog-footer"] button),
+  [data-slot="dropdown-menu-content"] [data-slot="dropdown-menu-item"],
+  [data-slot="select-content"] [data-slot="select-item"] { min-height: 2.75rem; }
+  .workspace-page [data-slot="button"]:has(> svg:only-child) { min-width: 2.75rem; }
+  .workspace-page .page-heading + .console-action { width: 100%; }
+  .workspace-page .empty-panel { min-height: 13rem; padding-inline: 1.25rem; }
+  [data-slot="dialog-content"] [data-slot="dialog-footer"] { gap: .625rem; }
+  [data-slot="dialog-content"] [data-slot="dialog-footer"] button { padding-inline: .625rem; }
+}

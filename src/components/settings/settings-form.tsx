@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Loader2 } from "lucide-react";
+import { Camera, Loader2, LockKeyhole, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -60,6 +60,8 @@ export function SettingsForm({ user }: SettingsFormProps) {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
+  const mismatch = !!confirmPassword && newPassword !== confirmPassword;
+  const tooShort = !!newPassword && newPassword.length < 8;
 
   // Delete account
   const [deleteEmail, setDeleteEmail] = useState("");
@@ -198,7 +200,10 @@ export function SettingsForm({ user }: SettingsFormProps) {
       {/* ── Profile Card ── */}
       <Card>
         <CardHeader>
-          <CardTitle>{t("profile")}</CardTitle>
+          <CardTitle>
+            <UserRound />
+            {t("profile")}
+          </CardTitle>
           <CardDescription>{t("profileDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -206,7 +211,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
           <div className="flex items-center gap-4">
             <button
               type="button"
-              className="relative group shrink-0 rounded-full"
+              className="relative group shrink-0 rounded-full p-1"
               onClick={() => avatarInputRef.current?.click()}
               disabled={uploadingAvatar}
               aria-label={t("avatar")}
@@ -217,7 +222,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
                   {savedName?.charAt(0).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
-              <div className="absolute -right-1 bottom-0 flex size-7 items-center justify-center rounded-full border-2 border-card bg-brand-action transition-colors group-hover:bg-primary">
+              <div className="absolute right-0 bottom-0 flex size-7 items-center justify-center rounded-full border-2 border-card bg-brand-action transition-colors group-hover:bg-primary">
                 {uploadingAvatar ? (
                   <Loader2 className="size-3.5 text-white animate-spin" />
                 ) : (
@@ -236,7 +241,9 @@ export function SettingsForm({ user }: SettingsFormProps) {
             <div className="min-w-0 [overflow-wrap:anywhere]">
               <p className="font-semibold">{savedName}</p>
               <p className="text-sm text-muted-foreground">{user.email}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">{t("avatarDesc")}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {t(uploadingAvatar ? "uploadingAvatar" : "avatarDesc")}
+              </p>
             </div>
           </div>
 
@@ -279,7 +286,10 @@ export function SettingsForm({ user }: SettingsFormProps) {
       {/* ── Change Password Card ── */}
       <Card>
         <CardHeader>
-          <CardTitle>{t("changePassword")}</CardTitle>
+          <CardTitle>
+            <LockKeyhole />
+            {t("changePassword")}
+          </CardTitle>
           <CardDescription>{t("changePasswordDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -301,6 +311,8 @@ export function SettingsForm({ user }: SettingsFormProps) {
               <PasswordInput
                 disabled={savingPassword}
                 id="newPassword"
+                aria-invalid={tooShort}
+                aria-describedby={tooShort ? "password-length" : undefined}
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -308,12 +320,19 @@ export function SettingsForm({ user }: SettingsFormProps) {
                 minLength={8}
                 autoComplete="new-password"
               />
+              {tooShort && (
+                <p className="text-sm text-destructive" id="password-length">
+                  {t("passwordTooShort")}
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="confirmPassword">{t("confirmNewPassword")}</Label>
               <PasswordInput
                 disabled={savingPassword}
                 id="confirmPassword"
+                aria-invalid={mismatch}
+                aria-describedby={mismatch ? "password-match" : undefined}
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -321,11 +340,23 @@ export function SettingsForm({ user }: SettingsFormProps) {
                 minLength={8}
                 autoComplete="new-password"
               />
+              {mismatch && (
+                <p role="alert" className="text-sm text-destructive" id="password-match">
+                  {t("passwordsDoNotMatch")}
+                </p>
+              )}
             </div>
             <Button
               type="submit"
-              className="justify-self-start sm:col-span-2"
-              disabled={savingPassword || !currentPassword || !newPassword || !confirmPassword}
+              className="justify-self-end sm:col-span-2 max-sm:w-full"
+              disabled={
+                savingPassword ||
+                !currentPassword ||
+                !newPassword ||
+                !confirmPassword ||
+                tooShort ||
+                mismatch
+              }
             >
               {savingPassword ? t("changingPassword") : t("changePassword")}
             </Button>
@@ -336,7 +367,10 @@ export function SettingsForm({ user }: SettingsFormProps) {
       {/* ── Account Card ── */}
       <Card>
         <CardHeader>
-          <CardTitle>{t("account")}</CardTitle>
+          <CardTitle>
+            <ShieldCheck />
+            {t("account")}
+          </CardTitle>
           <CardDescription>{t("accountDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-3">
@@ -360,18 +394,25 @@ export function SettingsForm({ user }: SettingsFormProps) {
                 {t("deleteAccount")}
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent aria-busy={deleting}>
               <DialogHeader>
-                <DialogTitle>{t("deleteAccount")}</DialogTitle>
+                <DialogTitle>
+                  <TriangleAlert className="text-destructive" />
+                  {t("deleteAccount")}
+                </DialogTitle>
                 <DialogDescription>{t("deleteAccountDesc")}</DialogDescription>
               </DialogHeader>
               <form onSubmit={handleDeleteAccount} className="space-y-5">
                 <div className="space-y-2">
-                  <Label htmlFor="deleteEmail">{t("deleteAccountConfirm")}</Label>
+                  <Label htmlFor="deleteEmail" className="block leading-relaxed">
+                    {t("deleteAccountConfirm")}{" "}
+                    <strong className="select-all [overflow-wrap:anywhere]">{user.email}</strong>
+                  </Label>
                   <Input
                     id="deleteEmail"
                     type="email"
                     value={deleteEmail}
+                    aria-invalid={!!deleteEmail && deleteEmail !== user.email}
                     disabled={deleting}
                     onChange={(e) => setDeleteEmail(e.target.value)}
                     placeholder={user.email}

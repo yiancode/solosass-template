@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy, Key, Loader2, Plus } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RemoveDialog } from "@/components/shared/remove-dialog";
@@ -34,7 +34,7 @@ function CopyButton({ text }: { text: string }) {
     <Button
       variant="ghost"
       size="icon"
-      aria-label={t("copyKey")}
+      aria-label={copied ? t("copied") : t("copyKey")}
       className="size-10 shrink-0"
       onClick={async () => {
         try {
@@ -56,6 +56,9 @@ export function ApiKeysManager() {
   const t = useTranslations("apiKeys");
   const common = useTranslations("common");
   const requestVersion = useRef(0);
+  const format = useFormatter();
+  const [createError, setCreateError] = useState(false);
+  const createTrigger = useRef<HTMLButtonElement>(null);
   const [failed, setFailed] = useState(false);
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,6 +71,7 @@ export function ApiKeysManager() {
 
   const loadKeys = useCallback(async () => {
     const version = ++requestVersion.current;
+    setLoading(true);
     setFailed(false);
     try {
       const res = await fetch("/api/api-keys", { cache: "no-store" });
@@ -88,6 +92,7 @@ export function ApiKeysManager() {
 
   async function handleCreate() {
     if (creating || !newKeyName.trim()) return;
+    setCreateError(false);
     setCreating(true);
     try {
       const res = await fetch("/api/api-keys", {
@@ -103,7 +108,7 @@ export function ApiKeysManager() {
       setNewKeyName("");
       await loadKeys();
     } catch (_e) {
-      toast.error(t("createFailed"));
+      setCreateError(true);
     } finally {
       setCreating(false);
     }
@@ -118,15 +123,16 @@ export function ApiKeysManager() {
       setKeys((k) => k.filter((key) => key.id !== id));
       toast.success(t("revoked"));
       await loadKeys();
+      return true;
     } catch {
-      toast.error(t("revokeFailed"));
+      return false;
     } finally {
       setDeleteId(null);
     }
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="page-heading">
           <h1>{t("title")}</h1>
@@ -135,41 +141,73 @@ export function ApiKeysManager() {
         <Dialog
           open={dialogOpen}
           onOpenChange={(v) => {
-            if (!creating) setDialogOpen(v);
+            if (!creating) {
+              setCreateError(false);
+              setNewKeyName("");
+              setDialogOpen(v);
+            }
           }}
         >
           <DialogTrigger asChild>
-            <Button className="h-10">
+            <Button ref={createTrigger} className="console-action">
               <Plus />
               {t("create")}
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent
+            aria-busy={creating}
+            onCloseAutoFocus={(e) => {
+              if (revealDialogOpen) e.preventDefault();
+            }}
+          >
             <DialogHeader>
-              <DialogTitle>{t("createTitle")}</DialogTitle>
+              <DialogTitle>
+                <Key />
+                {t("createTitle")}
+              </DialogTitle>
               <DialogDescription>{t("createDesc")}</DialogDescription>
             </DialogHeader>
-            <div className="space-y-2 py-2">
-              <Label htmlFor="key-name">{t("keyName")}</Label>
-              <Input
-                id="key-name"
-                maxLength={64}
-                disabled={creating}
-                placeholder={t("keyNamePlaceholder")}
-                value={newKeyName}
-                onChange={(e) => setNewKeyName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && handleCreate()}
-              />
-            </div>
-            <DialogFooter>
-              <Button disabled={creating} variant="outline" onClick={() => setDialogOpen(false)}>
-                {t("cancel")}
-              </Button>
-              <Button onClick={handleCreate} disabled={creating || !newKeyName.trim()}>
-                {creating ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-                {t("generate")}
-              </Button>
-            </DialogFooter>
+            <form
+              className="space-y-5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleCreate();
+              }}
+            >
+              <div className="space-y-2">
+                <Label htmlFor="key-name">{t("keyName")}</Label>
+                <Input
+                  id="key-name"
+                  maxLength={64}
+                  disabled={creating}
+                  placeholder={t("keyNamePlaceholder")}
+                  value={newKeyName}
+                  onChange={(e) => {
+                    setNewKeyName(e.target.value);
+                    setCreateError(false);
+                  }}
+                />
+              </div>
+              {createError && (
+                <p role="alert" className="form-issue">
+                  {t("createFailed")}
+                </p>
+              )}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  disabled={creating}
+                  variant="outline"
+                  onClick={() => setDialogOpen(false)}
+                >
+                  {t("cancel")}
+                </Button>
+                <Button type="submit" disabled={creating || !newKeyName.trim()}>
+                  {creating ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                  {t("generate")}
+                </Button>
+              </DialogFooter>
+            </form>
           </DialogContent>
         </Dialog>
       </div>
@@ -182,12 +220,22 @@ export function ApiKeysManager() {
           if (!open) setRevealedKey(null);
         }}
       >
-        <DialogContent className="grid-cols-1">
+        <DialogContent
+          className="grid-cols-1"
+          onInteractOutside={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            createTrigger.current?.focus();
+          }}
+        >
           <DialogHeader>
-            <DialogTitle>{t("copyKey")}</DialogTitle>
+            <DialogTitle>
+              <Key />
+              {t("copyKey")}
+            </DialogTitle>
             <DialogDescription>{t("copyKeyDesc")}</DialogDescription>
           </DialogHeader>
-          <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 font-mono text-sm">
+          <div className="flex items-center gap-2 rounded-xl border border-brand/25 bg-brand/5 p-3 font-mono text-sm">
             <span className="min-w-0 flex-1 select-all break-all">{revealedKey}</span>
             {revealedKey && <CopyButton text={revealedKey} />}
           </div>
@@ -206,7 +254,8 @@ export function ApiKeysManager() {
 
       {/* Key list */}
       {loading ? (
-        <div className="flex justify-center py-8">
+        <div className="empty-panel">
+          <output className="sr-only">{common("loading")}</output>
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
       ) : failed ? (
@@ -217,24 +266,50 @@ export function ApiKeysManager() {
       ) : keys.length === 0 ? (
         <div className="empty-panel">
           <Key aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">{t("empty")}</p>
+          <p className="font-semibold text-foreground">{t("empty")}</p>
+          <p className="max-w-sm">{t("emptyHint")}</p>
         </div>
       ) : (
         <div className="surface divide-y">
           {keys.map((key) => (
-            <div key={key.id} className="flex items-center justify-between px-4 py-3">
-              <div className="min-w-0">
-                <p className="font-medium text-sm truncate">{key.name}</p>
-                <p className="font-mono text-xs text-muted-foreground">{key.keyPrefix}••••••••</p>
-                <p className="text-xs text-muted-foreground">
-                  {t("created")} {new Date(key.createdAt).toLocaleDateString()}
-                  {key.lastUsedAt
-                    ? ` · ${t("lastUsed")} ${new Date(key.lastUsedAt).toLocaleDateString()}`
-                    : ` · ${t("neverUsed")}`}
-                </p>
+            <div key={key.id} className="flex min-w-0 items-center gap-3 p-4 sm:gap-4 sm:px-6">
+              <Key
+                aria-hidden="true"
+                className="hidden size-10 shrink-0 rounded-xl bg-brand/10 p-2.5 text-brand sm:block"
+              />
+              <div className="grid min-w-0 flex-1 gap-2 text-xs text-muted-foreground sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div className="min-w-0 space-y-1.5">
+                  <p className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
+                    {key.name}
+                  </p>
+                  <code className="block w-fit rounded-md bg-muted px-2 py-1">
+                    {key.keyPrefix}••••••••
+                  </code>
+                </div>
+                <div className="space-y-1 sm:text-right">
+                  <p>
+                    {t("created")}{" "}
+                    {format.dateTime(new Date(key.createdAt), { dateStyle: "medium" })}
+                  </p>
+                  <p>
+                    {key.lastUsedAt
+                      ? t("lastUsed") +
+                        " " +
+                        format.dateTime(new Date(key.lastUsedAt), { dateStyle: "medium" })
+                      : t("neverUsed")}
+                  </p>
+                  {key.expiresAt && (
+                    <p>
+                      {t("expires", {
+                        date: format.dateTime(new Date(key.expiresAt), { dateStyle: "medium" }),
+                      })}
+                    </p>
+                  )}
+                </div>
               </div>
               <RemoveDialog
                 disabled={deleteId !== null}
+                confirmLabel={t("revoke")}
                 title={t("confirmRevoke", { name: key.name })}
                 description={t("revokeDesc")}
                 onConfirm={() => handleRevoke(key.id)}

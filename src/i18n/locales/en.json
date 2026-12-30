@@ -16,7 +16,8 @@
     "manage": "Manage",
     "loadFailed": "Could not load data. Try again.",
     "copied": "Link copied",
-    "copyFailed": "Select the link and copy it manually."
+    "copyFailed": "Select the link and copy it manually.",
+    "operationFailed": "The action failed. Please try again."
   },
   "nav": {
     "account": "Account menu",
@@ -225,7 +226,9 @@
     "expiry": "Expired credits",
     "referral_bonus": "Referral reward",
     "register_gift": "Welcome credits",
-    "na": "Not available"
+    "na": "Not available",
+    "available": "Available credits",
+    "workspacePurchase": "This subscription will be linked to the {name} workspace."
   },
   "ai": {
     "historyError": "Could not load conversations",
@@ -251,7 +254,8 @@
     "draft1": "Turn the following idea into a product brief with users, workflows and acceptance criteria. ",
     "draft2": "Review this code, prioritize the issues by impact and suggest fixes. ",
     "draft3": "Write concise, user-friendly release notes for these changes. ",
-    "removeConfirm": "Delete “{title}”? This cannot be undone."
+    "removeConfirm": "Delete “{title}”? This cannot be undone.",
+    "newline": "Shift + Enter for a new line"
   },
   "image": {
     "rateLimited": "Too many requests. Try again later.",
@@ -276,7 +280,11 @@
     "portrait": "Portrait (1024 × 1536)",
     "example": "Use example",
     "sample": "An alpine peak at dawn in fine blue engraving, a lone climber in a vermilion jacket on the ridge, generous white space.",
-    "hint": "Describe an image and choose a size. Your result will appear here."
+    "hint": "Describe an image and choose a size. Your result will appear here.",
+    "squareName": "Square",
+    "wideName": "Wide",
+    "tallName": "Portrait",
+    "pixels": "{size} px"
   },
   "pricing": {
     "title": "Choose your plan",
@@ -556,7 +564,11 @@
     "createFailed": "Failed to create key",
     "confirmRevoke": "Revoke {name}?",
     "revokeDesc": "Applications using this key will lose access.",
-    "copyFailed": "Clipboard unavailable. Select the key to copy it manually."
+    "copyFailed": "Clipboard unavailable. Select the key to copy it manually.",
+    "revoke": "Revoke key",
+    "copied": "Key copied",
+    "expires": "Expires {date}",
+    "emptyHint": "Create a key to connect your application. You can only view the full key once, when you create it."
   },
   "notifications": {
     "markFailed": "Could not mark as read. Try again.",
@@ -588,7 +600,11 @@
     "confirmDelete": "Delete coupon {code}?",
     "deleteHint": "This code will no longer be redeemable.",
     "exists": "This code already exists. Choose another one.",
-    "example": "E.g. LAUNCH100"
+    "example": "E.g. LAUNCH100",
+    "positive": "Enter a whole number from 1 to 2,147,483,647.",
+    "none": "No coupons yet",
+    "noEnd": "No expiry",
+    "expiryDate": "Expires {date}"
   },
   "couponRedeem": {
     "title": "Redeem a Coupon",
@@ -609,14 +625,15 @@
     "refresh": "Refresh events",
     "prev": "Previous",
     "next": "Next",
-    "filterNote": "Filters apply to the current page of up to 50 events.",
+    "filterNote": "Filters apply across all pages",
     "stripe": "Stripe",
     "creem": "Creem",
     "polar": "Polar",
     "dodo": "Dodo Payments",
-    "noMatch": "No matching events on this page.",
+    "noMatch": "No events match these filters.",
     "page": "Page {page}",
-    "emptyPayload": "No event details"
+    "emptyPayload": "No event details",
+    "reset": "Clear filters"
   },
   "team": {
     "title": "Team",
@@ -673,7 +690,8 @@
       "unknown": "Something went wrong"
     },
     "revokeConfirm": "The invitation link for {email} will stop working.",
-    "ownerNote": "You’ll be the owner. Your personal credits stay in your account."
+    "ownerNote": "You’ll be the owner. Your personal credits stay in your account.",
+    "memberRole": "Role for {email}"
   },
   "referrals": {
     "title": "Referrals",

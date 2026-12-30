@@ -66,8 +66,10 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
         onSelectChat(null);
         router.push("?");
       }
+      return true;
     } catch {
       toast.error(t("somethingWentWrong"));
+      return false;
     } finally {
       setLoadingDelete(null);
     }
@@ -86,7 +88,7 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
         <Button
           variant="outline"
           size="sm"
-          className="h-10 w-full gap-2"
+          className="h-11 w-full gap-2 rounded-xl border-brand/20 bg-brand/5 text-brand shadow-none hover:bg-brand/10 hover:text-brand"
           disabled={busy || loadingDelete !== null}
           onClick={() => selectChat(null)}
         >
@@ -129,13 +131,14 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
               <div
                 key={chat.id}
                 className={cn(
-                  "group flex items-start w-full rounded-md px-3 py-2 hover:bg-muted",
-                  currentChatId === chat.id && "bg-muted"
+                  "group flex items-center w-full rounded-xl pl-3 pr-1 py-2 transition-colors hover:bg-muted",
+                  currentChatId === chat.id && "bg-brand/10 text-brand"
                 )}
               >
                 <button
                   type="button"
-                  className="text-left flex-1 min-w-0 text-sm"
+                  aria-current={currentChatId === chat.id ? "page" : undefined}
+                  className="text-left flex-1 min-h-11 min-w-0 text-sm"
                   disabled={busy || loadingDelete !== null}
                   onClick={() => selectChat(chat.id)}
                 >
@@ -171,7 +174,12 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
       </aside>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
-          <Button variant="outline" size="icon" className="lg:hidden" aria-label={t("chatHistory")}>
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-11 rounded-xl lg:hidden"
+            aria-label={t("chatHistory")}
+          >
             <History />
           </Button>
         </DialogTrigger>
@@ -179,7 +187,10 @@ export function ChatHistory({ busy, currentChatId, onSelectChat }: ChatHistoryPr
           aria-describedby={undefined}
           className="h-[min(75dvh,32rem)] grid-cols-1 grid-rows-[auto_minmax(0,1fr)]"
         >
-          <DialogTitle>{t("chatHistory")}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2 pr-7">
+            <History className="size-5 text-brand" />
+            {t("chatHistory")}
+          </DialogTitle>
           {history}
         </DialogContent>
       </Dialog>

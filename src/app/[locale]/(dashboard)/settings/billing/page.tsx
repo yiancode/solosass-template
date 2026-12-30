@@ -68,44 +68,44 @@ export default async function BillingPage() {
         <p className="text-muted-foreground mt-1">{t("subtitle")}</p>
       </div>
 
-      {/* Current Plan */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CreditCard className="size-[18px] text-brand" />
+      <section className="surface grid items-start gap-5 p-5 sm:grid-cols-2 sm:p-6">
+        <div className="space-y-2">
+          <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            <CreditCard className="size-4 text-brand" />
             {t("currentPlan")}
-          </CardTitle>
+          </h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xl font-semibold capitalize sm:text-2xl">
+              {activeSub ? t("planLabel", { plan: activeSub.planId }) : t("freePlanLabel")}
+            </span>
+            {activeSub && <Badge variant="secondary">{t("active")}</Badge>}
+          </div>
           {activeSub && (
-            <CardDescription>
+            <p className="text-sm text-muted-foreground">
               {t(activeSub.cancelAtPeriodEnd ? "endsOn" : "renewsOn", {
                 date: activeSub.currentPeriodEnd
                   ? fmt.dateTime(activeSub.currentPeriodEnd, { dateStyle: "medium" })
                   : t("na"),
               })}
-            </CardDescription>
+            </p>
           )}
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="font-semibold capitalize">
-                {activeSub ? t("planLabel", { plan: activeSub.planId }) : t("freePlanLabel")}
-              </p>
-              {activeSub && (
-                <Badge variant={activeSub.status === "active" ? "default" : "secondary"}>
-                  {t("active")}
-                </Badge>
-              )}
-            </div>
-            <BillingActions
-              hasSubscription={!!activeSub}
-              hasCustomer={!!activeSub && !!appUser?.[CUSTOMER_ID_FIELD[activeSub.provider]]}
-              subscriptionProvider={activeSub?.provider}
-            />
-          </div>
-        </CardContent>
-      </Card>
-
+          <BillingActions
+            hasSubscription={!!activeSub}
+            hasCustomer={!!activeSub && !!appUser?.[CUSTOMER_ID_FIELD[activeSub.provider]]}
+            subscriptionProvider={activeSub?.provider}
+          />
+        </div>
+        <div className="border-t pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">
+          <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            <Coins className="size-4 text-brand" />
+            {t("available")}
+          </h2>
+          <p className="mt-2 text-xl font-semibold text-brand tabular-nums sm:text-2xl">
+            {fmt.number(creditAcc?.balance ?? 0)}{" "}
+            <span className="text-sm font-normal text-muted-foreground">{t("credits")}</span>
+          </p>
+        </div>
+      </section>
       {/* Credits */}
       <Card>
         <CardHeader>
@@ -113,19 +113,16 @@ export default async function BillingPage() {
             <Coins className="size-[18px] text-brand" />
             {t("creditPacks")}
           </CardTitle>
-          <CardDescription>
-            {t("currentBalance", { count: creditAcc?.balance ?? 0 })}
-          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 gap-2 lg:grid-cols-3">
             {siteConfig.creditPacks.map((pack) => (
               <div
                 key={pack.key}
-                className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/40 px-3 py-2.5 transition-colors hover:border-brand/50 lg:block lg:p-5"
+                className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-xl border bg-muted/25 p-3 transition-colors hover:border-brand/50 lg:block lg:p-5"
               >
-                <div className="mr-auto">
-                  <p className="font-semibold tabular-nums">
+                <div className="min-w-0 [overflow-wrap:anywhere]">
+                  <p className="font-semibold text-sm tabular-nums sm:text-base">
                     {fmt.number(pack.credits)} {t("credits")}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
@@ -138,7 +135,7 @@ export default async function BillingPage() {
                 <BillingActions
                   packKey={pack.key}
                   type="credits"
-                  className="h-10 lg:w-full lg:mt-3"
+                  className="h-11 px-3 lg:w-full lg:mt-3"
                 />
               </div>
             ))}
@@ -154,7 +151,11 @@ export default async function BillingPage() {
               <Layers className="size-[18px] text-brand" />
               {t("upgradeTitle")}
             </CardTitle>
-            <CardDescription>{t("upgradeSubtitle")}</CardDescription>
+            <CardDescription className="[overflow-wrap:anywhere]">
+              {billableWorkspace
+                ? t("workspacePurchase", { name: billableWorkspace.name })
+                : t("upgradeSubtitle")}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid gap-3">
@@ -167,7 +168,7 @@ export default async function BillingPage() {
                   >
                     <div className="mr-auto">
                       <p className="font-semibold">{plan.name}</p>
-                      <p className="text-2xl font-bold mt-1">
+                      <p className="text-2xl font-semibold tabular-nums mt-1">
                         ${plan.monthlyPrice}
                         <span className="text-sm font-normal text-muted-foreground">
                           {t("perMonth")}
@@ -221,12 +222,12 @@ export default async function BillingPage() {
                   <div
                     className={
                       tx.amount > 0
-                        ? "text-emerald-700 dark:text-emerald-300 font-medium"
+                        ? "shrink-0 tabular-nums text-emerald-700 dark:text-emerald-300 font-medium"
                         : "text-muted-foreground"
                     }
                   >
                     {tx.amount > 0 ? "+" : ""}
-                    {tx.amount} {t("credits")}
+                    {fmt.number(tx.amount)} {t("credits")}
                   </div>
                 </div>
               ))}

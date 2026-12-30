@@ -37,11 +37,15 @@ type Action = "user" | "admin" | "credits" | "access";
 
 export function AdminUserActions({
   userId,
+  detailHref,
+  email,
   name,
   role,
   banned,
 }: {
   userId: string;
+  detailHref?: string;
+  email: string;
   name: string;
   role: string;
   banned: boolean;
@@ -113,12 +117,13 @@ export function AdminUserActions({
         <DropdownMenuTrigger asChild>
           <Button
             ref={trigger}
-            variant="ghost"
-            size="icon"
-            className="max-lg:size-11"
-            aria-label={t("userActions", { name })}
+            variant={detailHref ? "ghost" : "outline"}
+            size={detailHref ? "icon" : "default"}
+            className={detailHref ? "max-lg:size-11" : "max-sm:w-full"}
+            aria-label={detailHref ? t("userActions", { name }) : undefined}
           >
             <MoreHorizontal />
+            {!detailHref && t("actions")}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -127,12 +132,14 @@ export function AdminUserActions({
             if (action) e.preventDefault();
           }}
         >
-          <DropdownMenuItem asChild>
-            <Link href={`/admin/users/${userId}`} prefetch={false}>
-              <ArrowUpRight />
-              {t("detail")}
-            </Link>
-          </DropdownMenuItem>
+          {detailHref && (
+            <DropdownMenuItem asChild>
+              <Link href={detailHref} prefetch={false}>
+                <ArrowUpRight />
+                {t("detail")}
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => open("credits")}>
             <Coins />
             {labels.credits}
@@ -163,6 +170,7 @@ export function AdminUserActions({
         }}
       >
         <DialogContent
+          aria-busy={loading}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             trigger.current?.focus();
@@ -170,12 +178,28 @@ export function AdminUserActions({
         >
           <DialogHeader>
             <DialogTitle>{action && labels[action]}</DialogTitle>
-            <DialogDescription className="[overflow-wrap:anywhere]">
-              {action === "credits"
-                ? `${t("grantTo")} · ${name}`
-                : `${t("confirmUser", { name })} ${t(action === "access" ? "banCaption" : "roleCaption")}`}
+            <DialogDescription>
+              {t(
+                action === "credits"
+                  ? "grantTo"
+                  : action === "access"
+                    ? "banCaption"
+                    : "roleCaption"
+              )}
             </DialogDescription>
           </DialogHeader>
+          <div className="flex items-center gap-3 rounded-xl bg-muted/65 p-3 text-sm [overflow-wrap:anywhere]">
+            <span
+              aria-hidden="true"
+              className="grid size-10 shrink-0 place-items-center rounded-full bg-brand/10 font-semibold text-brand"
+            >
+              {Array.from(name)[0]?.toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p className="font-medium">{name}</p>
+              {email !== name && <p className="mt-0.5 text-xs text-muted-foreground">{email}</p>}
+            </div>
+          </div>
           <form className="space-y-5" onSubmit={submit}>
             {action === "credits" && (
               <div className="space-y-2">
@@ -190,7 +214,12 @@ export function AdminUserActions({
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                 />
-                <p id="grant-guidance" className="text-sm text-muted-foreground">
+                <p
+                  id="grant-guidance"
+                  className={
+                    amount && !valid ? "text-sm text-destructive" : "text-sm text-muted-foreground"
+                  }
+                >
                   {t("grantHint")}
                 </p>
               </div>
@@ -215,7 +244,7 @@ export function AdminUserActions({
                 disabled={loading || (action === "credits" && !valid)}
               >
                 {loading && <Loader2 className="animate-spin" />}
-                {common("confirm")}
+                {action ? labels[action] : common("confirm")}
               </Button>
             </DialogFooter>
           </form>

@@ -1,9 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useRouter } from "@/i18n/navigation";
 import { setActiveWorkspace } from "./active-workspace";
 import { useOrganizationRequest } from "./use-organization-request";
 
@@ -16,6 +17,7 @@ export function AcceptInvite({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
 
   async function handleAccept() {
+    if (loading) return;
     setLoading(true);
     setError(null);
     try {
@@ -34,7 +36,12 @@ export function AcceptInvite({ token }: { token: string }) {
 
   return (
     <div className="space-y-3">
-      <Button className="w-full" onClick={handleAccept} disabled={loading}>
+      <Button
+        className="h-11 w-full rounded-xl bg-brand-action text-white hover:bg-brand-action/90"
+        onClick={handleAccept}
+        disabled={loading}
+      >
+        {loading && <Loader2 className="animate-spin" />}
         {t("acceptInvite")}
       </Button>
       {error && (
