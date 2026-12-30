@@ -28,7 +28,7 @@ order: 51
 
 **An OAuth button shows but fails.** Buttons follow `siteConfig.auth.enabledProviders`; the provider itself is only registered when its client ID and secret are set. Set them or remove the provider from the list.
 
-**`/admin` redirects to `/dashboard` after you set `role = 'admin'`.** The session caches the user for up to an hour. Sign out and back in.
+**`/admin` redirects to `/dashboard` after you set `role = 'admin'`.** Reload the page and verify that the application uses the database and account you updated.
 
 **Deleting an account fails.** The settings page shows why: the session is older than a day (sign in again), the user is the last owner of a shared workspace (make another member an owner), or a subscription could not be canceled at the gateway (cancel it from Billing). A foreign key error on `coupon` for an admin who created coupons means the database predates the `created_by ... ON DELETE SET NULL` rule; run `pnpm db:push`. See [Authentication](/docs/authentication#account-settings).
 

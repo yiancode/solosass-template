@@ -92,7 +92,7 @@ export function DELETE(request: NextRequest, { params }: Context) {
     const { orgId } = await params;
     const { inviteId } = revokeSchema.parse(await request.json());
     await requireOrgRole(orgId, user.id, "admin");
-    await revokeInvite(orgId, inviteId);
+    await revokeInvite(orgId, inviteId, user.id);
     recordAuditEvent({
       action: "org.invite_revoked",
       actorId: user.id,

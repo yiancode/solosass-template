@@ -2,7 +2,7 @@
 
 import { Copy, Key, Loader2, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,6 +46,9 @@ function CopyButton({ text }: { text: string }) {
 
 export function ApiKeysManager() {
   const t = useTranslations("apiKeys");
+  const common = useTranslations("common");
+  const requestVersion = useRef(0);
+  const [failed, setFailed] = useState(false);
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -56,10 +59,19 @@ export function ApiKeysManager() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const loadKeys = useCallback(async () => {
-    const res = await fetch("/api/api-keys");
-    const data = await res.json();
-    setKeys(data.keys ?? []);
-    setLoading(false);
+    const version = ++requestVersion.current;
+    setFailed(false);
+    try {
+      const res = await fetch("/api/api-keys", { cache: "no-store" });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (!Array.isArray(data.keys)) throw new Error();
+      if (version === requestVersion.current) setKeys(data.keys);
+    } catch {
+      if (version === requestVersion.current) setFailed(true);
+    } finally {
+      if (version === requestVersion.current) setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -67,7 +79,7 @@ export function ApiKeysManager() {
   }, [loadKeys]);
 
   async function handleCreate() {
-    if (!newKeyName.trim()) return;
+    if (creating || !newKeyName.trim()) return;
     setCreating(true);
     try {
       const res = await fetch("/api/api-keys", {
@@ -76,7 +88,7 @@ export function ApiKeysManager() {
         body: JSON.stringify({ name: newKeyName.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      if (!res.ok || !data.key) throw new Error();
       setRevealedKey(data.key);
       setRevealDialogOpen(true);
       setDialogOpen(false);
@@ -92,9 +104,12 @@ export function ApiKeysManager() {
   async function handleRevoke(id: string) {
     setDeleteId(id);
     try {
-      await fetch(`/api/api-keys/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok || (await res.json()).success !== true) throw new Error();
+      requestVersion.current++;
       setKeys((k) => k.filter((key) => key.id !== id));
       toast.success(t("revoked"));
+      await loadKeys();
     } catch {
       toast.error(t("revokeFailed"));
     } finally {
@@ -125,6 +140,8 @@ export function ApiKeysManager() {
               <Label htmlFor="key-name">{t("keyName")}</Label>
               <Input
                 id="key-name"
+                maxLength={64}
+                disabled={creating}
                 placeholder={t("keyNamePlaceholder")}
                 value={newKeyName}
                 onChange={(e) => setNewKeyName(e.target.value)}
@@ -145,7 +162,13 @@ export function ApiKeysManager() {
       </div>
 
       {/* One-time reveal dialog */}
-      <Dialog open={revealDialogOpen} onOpenChange={setRevealDialogOpen}>
+      <Dialog
+        open={revealDialogOpen}
+        onOpenChange={(open) => {
+          setRevealDialogOpen(open);
+          if (!open) setRevealedKey(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("copyKey")}</DialogTitle>
@@ -173,6 +196,11 @@ export function ApiKeysManager() {
         <div className="flex justify-center py-8">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
+      ) : failed ? (
+        <div role="alert" className="space-y-2 text-center">
+          <p>{common("error")}</p>
+          <Button onClick={() => void loadKeys()}>{common("retry")}</Button>
+        </div>
       ) : keys.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-10 text-center">
           <Key className="h-8 w-8 text-muted-foreground" />
@@ -196,7 +224,7 @@ export function ApiKeysManager() {
                 variant="ghost"
                 size="icon"
                 className="text-destructive hover:text-destructive"
-                disabled={deleteId === key.id}
+                disabled={deleteId !== null}
                 onClick={() => handleRevoke(key.id)}
               >
                 {deleteId === key.id ? (

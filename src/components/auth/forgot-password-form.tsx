@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { authClient } from "@/lib/auth/client";
+import { CredentialForm } from "./credential-form";
 
 export function ForgotPasswordForm() {
   const t = useTranslations("forgotPassword");
@@ -18,12 +20,11 @@ export function ForgotPasswordForm() {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/forget-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, redirectTo: "/reset-password" }),
+      const { error } = await authClient.requestPasswordReset({
+        email,
+        redirectTo: "/reset-password",
       });
-      if (!res.ok) throw new Error("Failed");
+      if (error) throw new Error("Failed");
       setSent(true);
     } catch {
       toast.error(t("failed"));
@@ -42,7 +43,7 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <CredentialForm onSubmit={handleSubmit} busy={loading}>
       <div className="space-y-2">
         <Label htmlFor="email">{tAuth("email")}</Label>
         <Input
@@ -61,6 +62,6 @@ export function ForgotPasswordForm() {
         )}
         {loading ? t("sending") : t("sendLink")}
       </Button>
-    </form>
+    </CredentialForm>
   );
 }

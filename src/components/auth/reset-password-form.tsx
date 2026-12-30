@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth/client";
+import { CredentialForm } from "./credential-form";
 
 export function ResetPasswordForm() {
   const t = useTranslations("resetPassword");
@@ -54,7 +55,7 @@ export function ResetPasswordForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <CredentialForm onSubmit={handleSubmit} busy={loading}>
       <div className="space-y-2">
         <Label htmlFor="password">{t("newPassword")}</Label>
         <Input
@@ -85,6 +86,6 @@ export function ResetPasswordForm() {
         )}
         {loading ? t("resetting") : t("reset")}
       </Button>
-    </form>
+    </CredentialForm>
   );
 }

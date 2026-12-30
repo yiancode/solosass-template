@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { useRouter as useLocaleRouter } from "@/i18n/navigation";
 import { signUp } from "@/lib/auth/client";
 import { getPostSignUpDestination } from "@/lib/auth/post-sign-up";
+import { CredentialForm } from "./credential-form";
 
 export function SignUpForm({
   emailVerificationEnabled = false,
@@ -63,7 +64,7 @@ export function SignUpForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <CredentialForm onSubmit={handleSubmit} busy={loading}>
       <div className="space-y-2">
         <Label htmlFor="name">{t("name")}</Label>
         <Input
@@ -110,6 +111,6 @@ export function SignUpForm({
         )}
         {t("signUp")}
       </Button>
-    </form>
+    </CredentialForm>
   );
 }

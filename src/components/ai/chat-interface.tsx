@@ -2,6 +2,7 @@
 
 import { useChat } from "ai/react";
 import { ArrowUp, Bot, User } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -25,7 +26,15 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
   const [selectedModel, setSelectedModel] = useState<string>(siteConfig.ai.defaultModel);
   const [balance, setBalance] = useState(initialBalance);
   const [chatId, setChatId] = useState<string | null>(initialChatId);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(Boolean(initialChatId));
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const common = useTranslations("common");
+  const newStream = useRef<string | null>(null);
+  const search = useSearchParams();
+  const requested = search.get("id") || null;
+  const lastRequested = useRef(requested);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = useCallback(() => {
@@ -47,7 +56,11 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
     initialMessages: [],
     onResponse: (response) => {
       const newChatId = response.headers.get("X-Chat-Id");
-      if (newChatId && !chatId) setChatId(newChatId);
+      if (newChatId && !chatId) {
+        newStream.current = newChatId;
+        setChatId(newChatId);
+        window.history.replaceState(null, "", `?id=${encodeURIComponent(newChatId)}`);
+      }
     },
     onFinish: () => {
       setTimeout(scrollToBottom, 100);
@@ -55,6 +68,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
       void refreshBalance();
     },
     onError: (error) => {
+      void refreshBalance();
       const message = error.message;
       if (message.includes("Insufficient credits")) {
         toast.error(t("insufficientCredits"));
@@ -64,44 +78,67 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
     },
   });
 
-  // Load chat history when chatId changes externally (from sidebar)
+  // Back/forward may arrive during generation. Keep this stream bound to its own chat.
   useEffect(() => {
-    if (!chatId) {
-      setMessages([]);
-      setHistoryLoaded(false);
-      return;
-    }
+    if (isLoading || requested === lastRequested.current) return;
+    lastRequested.current = requested;
+    setChatId(requested);
+  }, [isLoading, requested]);
 
-    const loadHistory = async () => {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Retry reissues the current request.
+  useEffect(() => {
+    // The server just assigned this id. Loading its first saved prompt would
+    // replace the assistant response that is still streaming.
+    if (chatId && newStream.current === chatId) return;
+    newStream.current = null;
+    setMessages([]);
+    setLoadFailed(false);
+    setLoadingHistory(Boolean(chatId));
+    if (!chatId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function loadHistory(id: string) {
       try {
-        const res = await fetch(`/api/ai/chats/${chatId}`);
-        if (!res.ok) return;
+        const res = await fetch(`/api/ai/chats/${encodeURIComponent(id)}`, {
+          signal,
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error();
         const data = await res.json();
-        const loaded = (data.messages ?? []).map(
-          (m: { id: string; role: "user" | "assistant"; content: string }) => ({
+        if (signal.aborted) return;
+        if (data.chat?.id !== id || !Array.isArray(data.messages)) throw new Error();
+        setMessages(
+          data.messages.map((m: { id: string; role: "assistant" | "user"; content: string }) => ({
             id: m.id,
             role: m.role,
             content: m.content,
-          })
+          }))
         );
-        setMessages(loaded);
-        if (isModelEnabled(data.chat?.model)) setSelectedModel(data.chat.model);
-        setHistoryLoaded(true);
-        setTimeout(scrollToBottom, 100);
+        if (isModelEnabled(data.chat.model)) setSelectedModel(data.chat.model);
+        scrollToBottom();
       } catch {
-        // silently fail
+        if (!signal.aborted) setLoadFailed(true);
+      } finally {
+        if (!signal.aborted) setLoadingHistory(false);
       }
-    };
-
-    loadHistory();
-  }, [chatId, scrollToBottom, setMessages]);
+    }
+    void loadHistory(chatId);
+    return () => controller.abort();
+  }, [chatId, attempt, scrollToBottom, setMessages]);
 
   const handleSelectChat = (id: string | null) => {
+    if (isLoading || chatId === id) return;
+    setMessages([]);
+    setLoadingHistory(Boolean(id));
     setChatId(id);
-    setHistoryLoaded(false);
   };
 
+  const busy = isLoading || loadingHistory || loadFailed;
   const handleNewSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    if (busy) {
+      e.preventDefault();
+      return;
+    }
     handleSubmit(e);
     setTimeout(scrollToBottom, 100);
   };
@@ -109,7 +146,7 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
   return (
     <div className="flex h-screen overflow-hidden">
       {/* Sidebar: chat history */}
-      <ChatHistory currentChatId={chatId} onSelectChat={handleSelectChat} />
+      <ChatHistory busy={isLoading} currentChatId={chatId} onSelectChat={handleSelectChat} />
 
       {/* Main chat area */}
       <div className="flex flex-col flex-1 min-w-0">
@@ -126,7 +163,14 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
 
         {/* Messages */}
         <ScrollArea className="flex-1 p-4">
-          {messages.length === 0 && !historyLoaded ? (
+          {loadingHistory ? (
+            <output>{common("loading")}</output>
+          ) : loadFailed ? (
+            <div className="text-center space-y-3" role="alert">
+              <p>{t("somethingWentWrong")}</p>
+              <Button onClick={() => setAttempt((n) => n + 1)}>{common("retry")}</Button>
+            </div>
+          ) : messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center py-20">
               <Bot className="h-12 w-12 text-muted-foreground mb-4" />
               <h2 className="text-xl font-semibold">{t("howCanIHelp")}</h2>
@@ -194,10 +238,10 @@ export function ChatInterface({ initialBalance, initialChatId = null }: ChatInte
               value={input}
               onChange={handleInputChange}
               placeholder={t("placeholder")}
-              disabled={isLoading}
+              disabled={busy}
               className="flex-1"
             />
-            <Button type="submit" size="icon" disabled={isLoading || !input.trim()}>
+            <Button type="submit" size="icon" disabled={busy || !input.trim()}>
               <ArrowUp className="h-4 w-4" />
             </Button>
           </form>

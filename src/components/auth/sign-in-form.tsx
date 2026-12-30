@@ -1,16 +1,16 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Link, useRouter } from "@/i18n/navigation";
 import { signIn } from "@/lib/auth/client";
+import { CredentialForm } from "./credential-form";
 
-export function SignInForm() {
+export function SignInForm({ canResetPassword = false }: { canResetPassword?: boolean }) {
   const t = useTranslations("auth");
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -29,7 +29,7 @@ export function SignInForm() {
       });
 
       if (result.error) {
-        toast.error(result.error.message || t("signInFailed"));
+        toast.error(t("signInFailed"));
       } else {
         router.push("/dashboard");
       }
@@ -41,7 +41,7 @@ export function SignInForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <CredentialForm onSubmit={handleSubmit} busy={loading}>
       <div className="space-y-2">
         <Label htmlFor="email">{t("email")}</Label>
         <Input
@@ -58,12 +58,14 @@ export function SignInForm() {
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <Label htmlFor="password">{t("password")}</Label>
-          <Link
-            href="/forgot-password"
-            className="text-xs text-muted-foreground underline-offset-4 hover:underline"
-          >
-            {t("forgotPassword")}
-          </Link>
+          {canResetPassword && (
+            <Link
+              href="/forgot-password"
+              className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+            >
+              {t("forgotPassword")}
+            </Link>
+          )}
         </div>
         <Input
           id="password"
@@ -81,6 +83,6 @@ export function SignInForm() {
         )}
         {t("signIn")}
       </Button>
-    </form>
+    </CredentialForm>
   );
 }

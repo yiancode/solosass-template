@@ -36,7 +36,7 @@ The AI routes request longer function durations (`maxDuration`): 60 seconds for 
 
 ## Docker
 
-The multi-stage `Dockerfile` builds on `node:22-alpine`, runs as the non-root `node` user and checks `/api/health` every 30 seconds.
+The multi-stage `Dockerfile` builds on `node:22-alpine`, runs as the non-root `node` user and checks `/api/health?strict=1` every 30 seconds.
 
 ```bash
 docker build \
@@ -56,7 +56,7 @@ docker run -d -p 3000:3000 --env-file .env.production --name my-saas my-saas
 
 The repository includes the scripts that deploy the live demo:
 
-- `deploy.sh` connects over SSH and, on the server: clones or updates the repository into `/tmp/solosass-src`, copies `.env.local` from the live directory, runs `pnpm install --frozen-lockfile`, `pnpm db:push` (a failure is reported but does not stop the deploy) and `pnpm build`, replaces the live directory with `.next/standalone`, `.next/static`, `public` and `.velite` (keeping `.env.local`, `.env`, `.user.ini` and `logs`), then restarts the app with PM2 and checks that port 3000 answers.
+- `deploy.sh` connects over SSH and, on the server: clones or updates the repository into `/tmp/solosass-src`, copies `.env.local` from the live directory, runs `pnpm install --frozen-lockfile`, `pnpm db:push` (a failure stops deployment) and `pnpm build`, replaces the live directory with `.next/standalone`, `.next/static`, `public` and `.velite` (keeping `.env.local`, `.env`, `.user.ini` and `logs`), then restarts the app with PM2 and checks schema readiness and the homepage on port 3000. Failed probes exit with an error. This script does not roll back the release automatically.
 - `ecosystem.config.js` runs `server.js` from the live directory as one PM2 process with `NODE_ENV=production`, `PORT=3000`, `HOSTNAME=0.0.0.0` and a 512 MB restart threshold.
 
 Both files are hard-coded for the demo server. Before using them, edit `SERVER_USER`, `SERVER_IP`, `SERVER_DIR`, `REPO_URL` and the Node.js binary paths in `deploy.sh`, and `cwd` and the log paths in `ecosystem.config.js`. The server needs Node.js 22, pnpm and PM2, and a `.env.local` in the live directory before the first run.

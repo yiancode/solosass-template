@@ -6,8 +6,14 @@ import { z } from "zod";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { aiChat, aiMessage, aiUsageLog } from "@/db/schema/ai";
-import { isChatOwnedByUser } from "@/lib/ai/chat-guards";
-import { type CreditHold, getBalance, holdCredits, settleCredits } from "@/lib/ai/credits";
+import { isChatOwnedByUser, oncePerStream, usableCompletion } from "@/lib/ai/chat-guards";
+import {
+  type CreditHold,
+  getBalance,
+  holdCredits,
+  settleCredits,
+  settleCreditsInTransaction,
+} from "@/lib/ai/credits";
 import { calculateTokenCredits, estimateMaxCredits, estimatePromptTokens } from "@/lib/ai/metering";
 import { getModelConfig, isModelEnabled } from "@/lib/ai/models";
 import { getModel } from "@/lib/ai/providers";
@@ -22,15 +28,16 @@ const requestSchema = z.object({
   // Only these roles: a client must not be able to add system instructions.
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).min(1),
   modelId: z.string().default(siteConfig.ai.defaultModel),
-  chatId: z.string().nullish(),
+  chatId: z.string().min(1).max(128).nullish(),
 });
 
 export async function POST(request: NextRequest) {
   let releaseRateLimit = () => {};
   let hold: CreditHold | null = null;
 
+  const finalize = oncePerStream();
   /** Undo everything reserved for a request that produced no answer. */
-  const cancel = async (reason: string) => {
+  const release = async (reason: string) => {
     releaseRateLimit();
     if (hold) await settleCredits(hold, 0, reason);
   };
@@ -49,6 +56,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     }
     const { messages, modelId, chatId } = parsed.data;
+    const latest = messages[messages.length - 1];
+    if (latest.role !== "user" || !latest.content.trim())
+      return NextResponse.json({ error: "Missing user message" }, { status: 400 });
     const modelConfig = getModelConfig(modelId);
     if (!modelConfig || !isModelEnabled(modelId)) {
       return NextResponse.json({ error: "Model not available" }, { status: 400 });
@@ -100,91 +110,96 @@ export async function POST(request: NextRequest) {
 
     // 6. Create the chat if needed and save the user message
     const activeChatId = chatId ?? nanoid();
-    if (!chatId) {
-      await db.insert(aiChat).values({
-        id: activeChatId,
-        userId,
-        title: messages[0].content.slice(0, 50) || "New Chat",
-        model: modelId,
-        provider: modelConfig.provider,
-      });
-    }
-    const userMessage = messages[messages.length - 1];
-    if (userMessage.role === "user") {
-      await db.insert(aiMessage).values({
-        id: nanoid(),
-        chatId: activeChatId,
-        role: "user",
-        content: userMessage.content,
-      });
-    }
-
-    // 7. Stream the response
-    const startTime = Date.now();
-    let markFinished = () => {};
-    const finished = new Promise<void>((resolve) => {
-      markFinished = resolve;
+    await db.transaction(async (tx) => {
+      if (!chatId)
+        await tx.insert(aiChat).values({
+          id: activeChatId,
+          userId,
+          title: latest.content.trim().slice(0, 50),
+          model: modelId,
+          provider: modelConfig.provider,
+        });
+      await tx
+        .insert(aiMessage)
+        .values({ id: nanoid(), chatId: activeChatId, role: "user", content: latest.content });
     });
+
+    const startTime = Date.now();
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(50_000)]);
+    const cancel = () => finalize(() => release(`AI chat incomplete: ${modelId}`));
 
     const result = streamText({
       model: getModel(modelId),
       system: systemPrompt,
       messages,
       maxTokens: maxOutputTokens,
-      onFinish: async ({ text, usage }) => {
-        try {
+      abortSignal: signal,
+      onFinish: ({ text, usage, finishReason }) => {
+        if (signal.aborted || !usableCompletion(text, finishReason)) return cancel();
+        return finalize(async () => {
           // Some gateways omit usage; fall back to an estimate rather than charging the minimum.
           const promptTokens = usage.promptTokens || promptEstimate;
           const completionTokens = usage.completionTokens || estimatePromptTokens(text, []);
           const credits = calculateTokenCredits(modelId, promptTokens, completionTokens);
-          const charged = await settleCredits(activeHold, credits, `AI chat unused: ${modelId}`);
-
-          await db.insert(aiMessage).values({
-            id: nanoid(),
-            chatId: activeChatId,
-            role: "assistant",
-            content: text,
-            promptTokens,
-            completionTokens,
-            creditsUsed: charged,
-          });
-          // Surface the chat at the top of the list
-          await db.update(aiChat).set({ updatedAt: new Date() }).where(eq(aiChat.id, activeChatId));
-          await db.insert(aiUsageLog).values({
-            id: nanoid(),
-            userId,
-            chatId: activeChatId,
-            model: modelId,
-            feature: "chat",
-            creditsCharged: charged,
-            latencyMs: Date.now() - startTime,
-          });
-        } catch (error) {
-          console.error("[AI Chat] Failed to settle:", error);
-        } finally {
-          markFinished();
-        }
+          try {
+            await db.transaction(async (tx) => {
+              const charged = await settleCreditsInTransaction(
+                tx,
+                activeHold,
+                credits,
+                `AI chat adjustment: ${modelId}`
+              );
+              await tx.insert(aiMessage).values({
+                id: nanoid(),
+                chatId: activeChatId,
+                role: "assistant",
+                content: text,
+                promptTokens,
+                completionTokens,
+                creditsUsed: charged,
+              });
+              // Surface the chat at the top of the list
+              await tx
+                .update(aiChat)
+                .set({ updatedAt: new Date() })
+                .where(eq(aiChat.id, activeChatId));
+              await tx.insert(aiUsageLog).values({
+                id: nanoid(),
+                userId,
+                chatId: activeChatId,
+                model: modelId,
+                feature: "chat",
+                creditsCharged: charged,
+                latencyMs: Date.now() - startTime,
+              });
+            });
+          } catch {
+            // The transaction rolled back. If its acknowledgement was lost, a
+            // second settlement still returns the committed charge.
+            console.error("[AI Chat] Could not persist reply", activeHold.id);
+            await release("AI chat could not be saved");
+          }
+        });
       },
-      onError: async ({ error }) => {
-        console.error("[AI Chat] Stream error:", error);
-        try {
-          await cancel(`AI chat failed: ${modelId}`);
-        } finally {
-          markFinished();
-        }
-      },
+      onError: cancel,
     });
 
-    // Read the stream to the end even if the client disconnects, so that the hold is always
-    // settled, and keep the function alive until that has happened.
-    void result.consumeStream();
-    after(finished);
+    // Drain the accounting branch even on disconnect. A stream that ends without
+    // a terminal callback releases its hold. A completed one returns the same promise.
+    after(
+      result
+        .consumeStream()
+        .then(cancel, cancel)
+        .catch(() => {
+          console.error("[AI Chat] Finalization failed", activeHold.id);
+        })
+    );
 
     return result.toDataStreamResponse({ headers: { "X-Chat-Id": activeChatId } });
-  } catch (error) {
-    console.error("[AI Chat] Error:", error);
-    await cancel("AI chat request failed").catch((cause) =>
-      console.error("[AI Chat] Failed to release credits:", cause)
+  } catch {
+    console.error("[AI Chat] Request failed", hold?.id);
+    await finalize(() => release("AI chat request failed")).catch(() =>
+      console.error("[AI Chat] Finalization failed", hold?.id)
     );
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

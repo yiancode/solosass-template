@@ -12,7 +12,7 @@ const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID ?? "";
 const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID ?? "";
 const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY ?? "";
 const R2_BUCKET = process.env.R2_BUCKET || "solosass";
-const R2_PUBLIC_URL = process.env.R2_PUBLIC_URL || "";
+const R2_PUBLIC_URL = (process.env.R2_PUBLIC_URL || "").replace(/\/+$/, "");
 
 /**
  * Generate the R2 endpoint URL.
@@ -133,8 +133,7 @@ export async function uploadToR2(
   });
 
   if (!res.ok) {
-    const errorText = await res.text();
-    throw new Error(`R2 upload failed: ${res.status} ${errorText}`);
+    throw new Error(`R2 upload failed: ${res.status}`);
   }
 
   const publicUrl = R2_PUBLIC_URL ? `${R2_PUBLIC_URL}/${key}` : url;
@@ -201,13 +200,15 @@ export async function deleteFromR2(key: string): Promise<void> {
 
   const authorization = `AWS4-HMAC-SHA256 Credential=${R2_ACCESS_KEY_ID}/${credentialScope}, SignedHeaders=${signedHeaderKeys}, Signature=${signature}`;
 
-  await fetch(url, {
+  const response = await fetch(url, {
     method: "DELETE",
     headers: {
       ...headers,
       Authorization: authorization,
     },
   });
+  if (!response.ok && response.status !== 404)
+    throw new Error(`R2 delete failed: ${response.status}`);
 }
 
 /**
@@ -222,7 +223,8 @@ export function getPublicUrl(key: string): string {
  * Generate a unique key for file storage.
  */
 export function generateStorageKey(prefix: string, filename: string): string {
-  const ext = filename.split(".").pop() || "bin";
+  const suffix = filename.split(".").pop() ?? "";
+  const ext = /^[a-z0-9]{1,10}$/i.test(suffix) ? suffix : "bin";
   const timestamp = Date.now();
   const random = Math.random().toString(36).slice(2, 8);
   return `${prefix}/${timestamp}-${random}.${ext}`;

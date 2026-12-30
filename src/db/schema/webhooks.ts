@@ -13,7 +13,7 @@ export const webhookLog = pgTable(
     // Provider-specific event ID for deduplication
     eventId: text("event_id").notNull(),
     status: text("status").$type<"success" | "failed" | "skipped">().notNull().default("success"),
-    // Raw request payload (JSON string, may be truncated)
+    // Allowlisted event summary. Legacy rows can contain raw provider data.
     payload: text("payload"),
     // Error message if status === "failed"
     error: text("error"),

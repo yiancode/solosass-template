@@ -22,6 +22,7 @@ import {
   listOrganizations,
   removeMember,
   requireOrgRole,
+  revokeInvite,
   updateMemberRole,
 } from "./index";
 
@@ -55,6 +56,10 @@ test("workspace membership lifecycle", { skip: !shouldRun }, async (t) => {
   await assert.rejects(requireOrgRole(org.id, outsider.id), withCode("not_found"));
 
   const invite = { organizationId: org.id, invitedBy: owner.id, role: "member" } as const;
+  const old = await createInvite({ ...invite, email: guest.email });
+  await assert.rejects(revokeInvite(org.id, old.invite.id, outsider.id), withCode("forbidden"));
+  await revokeInvite(org.id, old.invite.id, owner.id);
+  await assert.rejects(acceptInvite(old.token, guest), withCode("invite_invalid"));
   const first = await createInvite({ ...invite, email: guest.email.toUpperCase() });
   const second = await createInvite({ ...invite, email: guest.email });
   await assert.rejects(acceptInvite(first.token, guest), withCode("invite_invalid"));
@@ -129,3 +134,33 @@ test("referral funnel rewards each step once", { skip: !shouldRun }, async (t) =
   assert.equal(events.length, 1);
   assert.equal(events[0].status, "converted");
 });
+
+test(
+  "workspace quota holds under concurrent creates and invitations require a current admin",
+  { skip: !shouldRun },
+  async (t) => {
+    const [owner, guest] = await createUsers(2);
+    t.after(async () => {
+      await db.delete(organization).where(eq(organization.createdBy, owner.id));
+      await db.delete(user).where(inArray(user.id, [owner.id, guest.id]));
+    });
+    const result = await Promise.allSettled(
+      Array.from({ length: 12 }, (_, n) => createOrganization(owner.id, `Test ${n}`))
+    );
+    const list = await listOrganizations(owner.id);
+    assert.equal(list.length, 10);
+    assert.equal(
+      result.filter((r) => r.status === "rejected" && withCode("limit_reached")(r.reason)).length,
+      2
+    );
+    await assert.rejects(
+      createInvite({
+        organizationId: list[0].id,
+        invitedBy: guest.id,
+        email: "test@example.test",
+        role: "member",
+      }),
+      withCode("forbidden")
+    );
+  }
+);

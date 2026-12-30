@@ -33,8 +33,6 @@ import {
 } from "./webhook-events";
 import { resolveCreditPackFromMetadata } from "./webhook-guards";
 
-const MAX_LOGGED_PAYLOAD = 8000;
-
 /**
  * Receive a webhook from any gateway: verify, deduplicate, apply, log.
  */
@@ -48,7 +46,7 @@ export async function handlePaymentWebhook(
   try {
     event = getPaymentProvider(provider).parseWebhookEvent(body, request.headers);
   } catch (error) {
-    console.error(`[${provider} webhook] Rejected:`, error);
+    console.error(`[${provider} webhook] Rejected`);
     return error instanceof PaymentConfigError
       ? NextResponse.json({ error: "Webhook is not configured" }, { status: 500 })
       : NextResponse.json({ error: "Invalid signature" }, { status: 400 });
@@ -59,20 +57,22 @@ export async function handlePaymentWebhook(
     // Not a success: if the other attempt crashes, the gateway has to deliver this again.
     return NextResponse.json({ error: "Event is already being processed" }, { status: 409 });
   }
-  if (started.state === "done") {
-    await writeLog(provider, event, body, "skipped");
+  if (started.state !== "started") {
+    await writeLog(provider, event, "skipped");
     return NextResponse.json({ received: true, duplicate: true });
   }
 
   try {
     const handled = await applyEvent(provider, event);
-    await markWebhookEventProcessed(started.id);
-    await writeLog(provider, event, body, handled ? "success" : "skipped");
+    if (!(await markWebhookEventProcessed(started))) {
+      return NextResponse.json({ error: "Event was reclaimed" }, { status: 409 });
+    }
+    await writeLog(provider, event, handled ? "success" : "skipped");
     return NextResponse.json({ received: true });
-  } catch (error) {
-    console.error(`[${provider} webhook] Failed to process ${event.type}:`, error);
-    await markWebhookEventFailed(started.id, error);
-    await writeLog(provider, event, body, "failed", error);
+  } catch {
+    console.error(`[${provider} webhook] Failed to process`, started.id);
+    await markWebhookEventFailed(started);
+    await writeLog(provider, event, "failed");
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   }
 }
@@ -325,9 +325,7 @@ function formatAmount(amountCents?: number | null, currency?: string | null): st
 async function writeLog(
   provider: PaymentProviderName,
   event: ProviderWebhookEvent,
-  body: string,
-  status: "success" | "failed" | "skipped",
-  error?: unknown
+  status: "success" | "failed" | "skipped"
 ): Promise<void> {
   try {
     await db.insert(webhookLog).values({
@@ -336,8 +334,13 @@ async function writeLog(
       eventType: event.type,
       eventId: event.id,
       status,
-      payload: body.length > MAX_LOGGED_PAYLOAD ? `${body.slice(0, MAX_LOGGED_PAYLOAD)}...` : body,
-      error: error === undefined ? null : error instanceof Error ? error.message : String(error),
+      // Do not persist raw gateway payloads or errors containing customer data.
+      payload: JSON.stringify({
+        amountCents: event.amountCents,
+        currency: event.currency,
+        kind: event.reversal?.kind,
+      }),
+      error: status === "failed" ? "Processing failed" : null,
     });
   } catch (logError) {
     console.error(`[${provider} webhook] Failed to write log:`, logError);

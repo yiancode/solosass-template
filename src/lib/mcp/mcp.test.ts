@@ -180,3 +180,11 @@ test("protocol errors use the specified codes", async () => {
   assert.equal((await legacy("nope")).json.error.code, ErrorCode.MethodNotFound);
   assert.equal((await modern("nope")).status, 404);
 });
+
+test("MCP counts the UTF-8 bytes read, including when Content-Length is absent", async () => {
+  const oversized = "中".repeat(350_000);
+  assert.equal((await post(oversized)).status, 413);
+  assert.equal((await post(oversized, { "content-length": "1" })).status, 413);
+  const exact = '{"jsonrpc":"2.0","method":"ping","id":1}';
+  assert.equal((await post(exact.padEnd(1024 * 1024))).status, 200);
+});

@@ -7,7 +7,7 @@
     "dev": "velite --watch & next dev --turbopack",
     "build": "velite && next build",
     "start": "next start",
-    "test": "node --test --import tsx \"src/**/*.test.ts\"",
+    "test": "node --test --import tsx \"src/**/*.test.ts\" scripts/check-release.test.mjs",
     "test:integration": "node --env-file=.env.local --test --test-force-exit --import tsx \"src/**/*.integration.test.ts\"",
     "lint": "biome check .",
     "typecheck": "velite && tsc --noEmit",

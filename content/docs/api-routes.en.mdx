@@ -27,7 +27,7 @@ See [Authentication](/docs/authentication).
 | Method and path | Auth | Purpose |
 | --- | --- | --- |
 | `GET /api/api-keys` | Session | List keys (prefix, name, last used, expiry) |
-| `POST /api/api-keys` | Session | `{ name?, expiresAt? }`; returns the plaintext `key` once |
+| `POST /api/api-keys` | Session | `{ name?, expiresAt? }` with an optional future ISO timestamp including a time zone. Returns the plaintext `key` once. |
 | `DELETE /api/api-keys/{id}` | Session | Revoke a key |
 | `POST /api/user/avatar` | Session | Multipart `file`, up to 2 MB; updates `user.image` |
 | `POST /api/upload` | Session | Multipart `file` (up to 10 MB) and optional `prefix`; returns `{ url, key }` |

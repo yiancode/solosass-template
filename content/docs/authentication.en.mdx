@@ -14,7 +14,7 @@ Authentication is handled by [Better Auth](https://better-auth.com). The server 
 | --- | --- |
 | Lifetime | 7 days (`session.expiresIn`) |
 | Refresh | Extended at most once a day (`session.updateAge`) |
-| Cookie cache | 1 hour. Role or ban changes can take up to an hour to reach an existing session |
+| Cookie cache | Disabled. Server requests check the database for session and role changes. |
 
 On the server, read the session with `auth.api.getSession({ headers })`. In client components, use `useSession()` from `@/lib/auth/client`.
 

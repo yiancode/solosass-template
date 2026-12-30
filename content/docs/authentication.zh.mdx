@@ -14,7 +14,7 @@ order: 10
 | --- | --- |
 | 有效期 | 7 天（`session.expiresIn`） |
 | 续期 | 最多每天延长一次（`session.updateAge`） |
-| Cookie 缓存 | 1 小时。角色或封禁状态的变更最长需要一小时才会反映到已有会话 |
+| Cookie 缓存 | 关闭。服务端每次读取会话时都从数据库核对会话和角色。 |
 
 服务端用 `auth.api.getSession({ headers })` 读取会话，客户端组件使用 `@/lib/auth/client` 中的 `useSession()`。
 

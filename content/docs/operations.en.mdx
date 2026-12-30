@@ -16,7 +16,7 @@ Admin pages require `user.role = 'admin'` (see [Authentication](/docs/authentica
 | `/admin/users` | Search by name or email, paginated. Per user: switch between `user` and `admin`, ban or unban, grant credits |
 | `/admin/users/[id]` | Balance, lifetime totals, transaction history, subscription |
 | `/admin/coupons` | Create and delete redeem codes (see [Credits](/docs/credits)) |
-| `/admin/webhooks` | The `webhook_log` table, filterable by gateway and status, with payloads and errors |
+| `/admin/webhooks` | The `webhook_log` table, filterable by gateway and status, with event summaries and error status |
 
 Revenue on the overview is an estimate from list prices, not from gateway payouts.
 
@@ -55,7 +55,7 @@ Types are `payment_success`, `credit_added`, `credit_expiring` and `system`. The
 
 | Route | Accepts | Stores at |
 | --- | --- | --- |
-| `POST /api/upload` | Multipart `file` (JPEG, PNG, GIF or WebP, up to 10 MB) and an optional `prefix` (default `uploads`) | `<prefix>/<userId>/<timestamp>-<random>.<ext>`; returns `{ url, key }` |
+| `POST /api/upload` | Multipart `file` (JPEG, PNG, GIF or WebP, up to 10 MB) and an optional `prefix` (default `uploads`) | `<prefix>/<userId>/<nanoid>.<ext>`; returns `{ url, key }` |
 | `POST /api/user/avatar` | Multipart `file` (JPEG, PNG, WebP or GIF, up to 2 MB) | `avatars/<userId>/<id>.<ext>`; updates `user.image` and returns `{ url }` |
 
 Returned URLs are `R2_PUBLIC_URL` + `/` + key. Point `R2_PUBLIC_URL` at a public bucket URL (an `r2.dev` subdomain or a custom domain); without it, URLs fall back to the private S3 endpoint and browsers cannot load them. If you render these images with `next/image`, add that domain to `images.remotePatterns` in `next.config.ts`.
@@ -64,7 +64,7 @@ Returned URLs are `R2_PUBLIC_URL` + `/` + key. Point `R2_PUBLIC_URL` at a public
 
 `src/lib/rate-limit.ts` implements a sliding window from two fixed windows, so each request costs one atomic increment and the count holds across serverless instances.
 
-- **Storage**: Upstash Redis over REST when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set, Postgres (`rate_limit_bucket`) otherwise. If Redis is unreachable, Postgres takes over; if neither is reachable, requests are allowed rather than taking the product down.
+- **Storage**: Upstash Redis over REST when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set, Postgres (`rate_limit_bucket`) otherwise. If Redis is unreachable, Postgres takes over. If both stores fail, the limiter falls back to per-process memory.
 - **Rejected attempts do not count**, so a retrying client does not lock itself out.
 
 Built-in limits:
@@ -75,6 +75,7 @@ Built-in limits:
 | `ai-image:<userId>` | 5 per minute |
 | `mcp-completion:<userId>` | 20 per minute |
 | `waitlist:<ip>` | 5 per 10 minutes |
+| `coupon:<userId>`, `issue-key:<userId>` | 10 per minute each |
 | `referral:<ip>` | 20 per hour |
 | `org-invite:<orgId>` | 30 per hour |
 
@@ -125,7 +126,7 @@ Both are public variables, fixed at build time. Nothing loads when they are empt
 
 ## Health check
 
-`GET /api/health` runs `select 1` with a 3-second timeout. It returns `200 { "data": { "status": "ok" } }` or `503 { "error": "Database unavailable" }`, never cached. The Docker image uses it as its `HEALTHCHECK`; point load balancers and uptime monitors at it too.
+`GET /api/health` runs `select 1` with a 3-second timeout. It returns `200 { "data": { "status": "ok" } }` or `503 { "error": "Database unavailable" }`, never cached. Docker uses `GET /api/health?strict=1` to verify the core database columns without reading any rows. Run `node scripts/check-release.mjs` from the checkout to check both the schema and the local homepage.
 
 ## Scheduled jobs
 

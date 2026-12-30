@@ -106,7 +106,7 @@ POST /api/payment/portal
 1. **校验**：`parseWebhookEvent()` 对原始请求体校验签名并统一事件格式。Stripe 使用 SDK 和 `stripe-signature` 头；Creem 使用 `creem-signature` 中的十六进制 HMAC-SHA256；Polar 和 Dodo 使用 [Standard Webhooks](https://www.standardwebhooks.com) 头（`webhook-id`、`webhook-timestamp`、`webhook-signature`），时间戳容差为 5 分钟。签名错误返回 `400`，缺少密钥返回 `500`。
 2. **去重**：在 `webhook_event` 中认领事件 ID。已处理事件的重复投递返回 `200` 和 `"duplicate": true`。另一次投递仍在处理时到达的请求返回 `409`，让网关稍后重试。处理失败的事件，以及处理中卡住超过 15 分钟的事件，可以再次处理。
 3. **执行**：一次性购买发放对应积分包的积分；任何涉及订阅的事件都会触发 `syncSubscription()`。
-4. **记录**：结果写入 `webhook_log`，状态为 `success`、`skipped` 或 `failed`，请求体截断到 8,000 个字符。管理员可以在 `/admin/webhooks`（「Webhook 日志」）查看。处理出错时返回 `500`，由网关重试。
+4. **记录**：结果写入 `webhook_log`，状态为 `success`、`skipped` 或 `failed`，新日志的摘要仅记录可用的金额、币种和冲正类型。历史日志可能含有原始数据。管理员可以在 `/admin/webhooks`（「Webhook 日志」）查看。处理出错时返回 `500`，由网关重试。
 
 ### 重新拉取权威状态（Canonical Re-fetch）
 

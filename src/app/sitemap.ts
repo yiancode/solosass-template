@@ -11,6 +11,7 @@ function gitDate(file: string): Date | undefined {
   try {
     const value = execFileSync("git", ["log", "-1", "--format=%cI", "--", file], {
       encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"], // Docker builds omit .git and use the fallback below.
     }).trim();
     if (!value) return undefined;
     const date = new Date(value);

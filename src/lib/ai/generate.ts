@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
 import { aiUsageLog } from "@/db/schema/ai";
+import { usableCompletion } from "./chat-guards";
 import { holdCredits, settleCredits } from "./credits";
 import { calculateTokenCredits, estimateMaxCredits, estimatePromptTokens } from "./metering";
 import { getModel } from "./providers";
@@ -38,6 +39,8 @@ export async function generateMeteredText(params: {
   let result: Awaited<ReturnType<typeof generateText>>;
   try {
     result = await generateText({ model: getModel(modelId), system, prompt, maxTokens });
+    if (!usableCompletion(result.text, result.finishReason))
+      throw new Error("No usable completion");
   } catch (error) {
     await settleCredits(hold, 0, `AI ${feature} failed: ${modelId}`);
     throw error;

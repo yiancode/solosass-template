@@ -106,7 +106,7 @@ Every webhook route is one line that calls `handlePaymentWebhook(gateway, reques
 1. **Verify.** `parseWebhookEvent()` checks the signature over the raw body and normalizes the event. Stripe uses its SDK and the `stripe-signature` header; Creem a hex HMAC-SHA256 in `creem-signature`; Polar and Dodo the [Standard Webhooks](https://www.standardwebhooks.com) headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`) with a 5-minute timestamp tolerance. A bad signature returns `400`; a missing secret returns `500`.
 2. **Deduplicate.** The event ID is claimed in `webhook_event`. A redelivery of a processed event returns `200` with `"duplicate": true`. A delivery that arrives while another is still processing gets `409`, so the gateway retries it. Failed events, and events stuck in processing for 15 minutes, can be processed again.
 3. **Apply.** A one-time purchase grants its pack's credits. Any event that names a subscription triggers `syncSubscription()`.
-4. **Record.** The result goes to `webhook_log` as `success`, `skipped` or `failed`, with the payload truncated to 8,000 characters. Admins browse it at `/admin/webhooks`. Processing errors return `500` so the gateway retries.
+4. **Record.** The result goes to `webhook_log` as `success`, `skipped` or `failed`, with a summary limited to amount, currency and reversal kind when available. Earlier rows may contain raw data. Admins browse it at `/admin/webhooks`. Processing errors return `500` so the gateway retries.
 
 ### Canonical re-fetch
 

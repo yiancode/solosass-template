@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
-import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { user } from "@/db/schema/auth";
 import { auth } from "@/lib/auth";
-import { getPublicUrl, uploadToR2 } from "@/lib/storage";
+import { uploadToR2 } from "@/lib/storage";
+import { imageKey, matchesImageType } from "@/lib/storage/images";
 
 const MAX_SIZE_BYTES = 2 * 1024 * 1024; // 2MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -17,9 +17,9 @@ export async function POST(request: NextRequest) {
     }
 
     const formData = await request.formData();
-    const file = formData.get("file") as File | null;
+    const file = formData.get("file");
 
-    if (!file) {
+    if (!file || typeof file === "string") {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
@@ -34,19 +34,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "File too large. Maximum size is 2MB." }, { status: 400 });
     }
 
-    const ext = file.type.split("/")[1].replace("jpeg", "jpg");
-    const key = `avatars/${session.user.id}/${nanoid()}.${ext}`;
-
+    const key = imageKey("avatars", session.user.id, file.type);
+    if (!key) return NextResponse.json({ error: "Invalid image path" }, { status: 400 });
     const buffer = Buffer.from(await file.arrayBuffer());
-    await uploadToR2(buffer, key, file.type);
-    const url = getPublicUrl(key);
-
+    if (!matchesImageType(buffer, file.type))
+      return NextResponse.json({ error: "Image format mismatch" }, { status: 400 });
+    const { url } = await uploadToR2(buffer, key, file.type);
     // Update user image in DB
     await db.update(user).set({ image: url }).where(eq(user.id, session.user.id));
 
     return NextResponse.json({ url });
-  } catch (error) {
-    console.error("[Avatar Upload] Error:", error);
+  } catch {
+    console.error("[Avatar Upload] Error");
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });
   }
 }

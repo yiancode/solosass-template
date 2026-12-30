@@ -1,8 +1,8 @@
-import { and, eq, gt, lte, sql } from "drizzle-orm";
-import { nanoid } from "nanoid";
+import { and, gt, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { creditAccount, creditBatch, creditTransaction } from "@/db/schema/credits";
+import { creditBatch } from "@/db/schema/credits";
+import { expireCreditBatch } from "@/lib/ai/credits";
 import { purgeExpiredRateLimitBuckets } from "@/lib/rate-limit";
 
 /**
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
 
     // Find expired batches with remaining credits
     const expiredBatches = await db
-      .select()
+      .select({ id: creditBatch.id, userId: creditBatch.userId })
       .from(creditBatch)
       .where(and(lte(creditBatch.expiresAt, now), gt(creditBatch.remaining, 0)));
 
@@ -32,39 +32,9 @@ export async function GET(request: Request) {
     let totalCreditsExpired = 0;
 
     for (const batch of expiredBatches) {
-      const creditsToRemove = batch.remaining;
-      totalCreditsExpired += creditsToRemove;
-
-      // Zero out the batch
-      await db.update(creditBatch).set({ remaining: 0 }).where(eq(creditBatch.id, batch.id));
-
-      // Deduct from user balance
-      await db
-        .update(creditAccount)
-        .set({
-          balance: sql`GREATEST(0, ${creditAccount.balance} - ${creditsToRemove})`,
-          updatedAt: now,
-        })
-        .where(eq(creditAccount.userId, batch.userId));
-
-      // Get updated balance
-      const [acc] = await db
-        .select()
-        .from(creditAccount)
-        .where(eq(creditAccount.userId, batch.userId));
-
-      // Log the expiry
-      await db.insert(creditTransaction).values({
-        id: nanoid(),
-        userId: batch.userId,
-        type: "expiry",
-        amount: -creditsToRemove,
-        balance: acc?.balance ?? 0,
-        batchId: batch.id,
-        description: `Expired ${creditsToRemove} credits from batch ${batch.source}`,
-      });
-
-      expiredCount++;
+      const expired = await expireCreditBatch(batch.userId, batch.id, now);
+      if (expired > 0) expiredCount++;
+      totalCreditsExpired += expired;
     }
 
     return NextResponse.json({

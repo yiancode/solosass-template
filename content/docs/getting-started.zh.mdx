@@ -88,7 +88,7 @@ pnpm dev
 UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 ```
 
-然后退出并重新登录。会话会在 Cookie 中缓存用户信息最长一小时，在此之前新角色可能不会生效。
+刷新页面后，服务端会从数据库读取最新角色。
 
 ## 7. 体验 AI 功能
 

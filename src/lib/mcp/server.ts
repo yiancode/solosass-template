@@ -89,7 +89,9 @@ export const mcpServer: McpServer<McpContext> = {
         if (!isModelEnabled(modelId)) {
           throw new ToolError(`Model not available: ${modelId}. Call list_ai_models for options.`);
         }
-        const promptTokens = estimatePromptTokens(input.system, [{ content: input.prompt }]);
+        const promptTokens = estimatePromptTokens(input.system ?? siteConfig.ai.systemPrompt, [
+          { content: input.prompt },
+        ]);
         if (promptTokens > siteConfig.ai.maxInputTokens) throw new ToolError("Prompt is too long.");
 
         const limit = await checkRateLimit(`mcp-completion:${userId}`, COMPLETION_LIMIT);
@@ -114,8 +116,8 @@ export const mcpServer: McpServer<McpContext> = {
                 `${siteConfig.url}/settings/billing.`
             );
           }
-          console.error("[MCP] Completion failed:", error);
-          throw new ToolError("The model provider returned an error. No credits were charged.");
+          console.error("[MCP] Completion failed");
+          throw new ToolError("Completion failed. Check your account balance before retrying.");
         }
       },
     }),

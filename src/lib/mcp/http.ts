@@ -4,6 +4,30 @@ import type { McpContext } from "./server";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
+/** Enforce the wire-byte limit even for chunked requests and multi-byte text. */
+async function readBody(request: Request) {
+  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return null;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /**
  * Browsers always send `Origin`, MCP clients usually do not. Refusing foreign origins protects
  * against DNS rebinding and other sites calling this endpoint from a user's browser.
@@ -39,8 +63,8 @@ export async function handleMcpPost(
     );
   }
 
-  const body = await request.text();
-  if (body.length > MAX_BODY_BYTES) {
+  const body = await readBody(request);
+  if (body === null) {
     return Response.json({ error: "Request body too large" }, { status: 413 });
   }
 

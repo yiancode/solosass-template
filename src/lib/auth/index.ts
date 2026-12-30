@@ -26,8 +26,8 @@ export const authOptions = {
   }),
   session: {
     cookieCache: {
-      enabled: true,
-      maxAge: 60 * 60, // 1 hour
+      // Authorization must reflect session revocation and role changes on the next request.
+      enabled: false,
     },
     expiresIn: 60 * 60 * 24 * 7, // 7 days
     updateAge: 60 * 60 * 24, // 1 day

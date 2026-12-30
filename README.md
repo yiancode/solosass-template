@@ -235,7 +235,7 @@ The full list with comments is in [`.env.example`](./.env.example).
 | Target | Files | Commands | Notes |
 |---|---|---|---|
 | **Vercel** | `vercel.json` | Import the repo, set the env vars, deploy | Cron jobs are registered for you (00:00 and 01:00 UTC) |
-| **Docker** | `Dockerfile` | `docker build --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com -t solosass .`<br/>`docker run -p 3000:3000 --env-file .env.production solosass` | Node 22 Alpine, runs as a non-root user, `HEALTHCHECK` on `/api/health`. Pass `NEXT_PUBLIC_*` as build args, secrets at runtime |
+| **Docker** | `Dockerfile` | `docker build --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com -t solosass .`<br/>`docker run -p 3000:3000 --env-file .env.production solosass` | Node 22 Alpine, runs as a non-root user, `HEALTHCHECK` on `/api/health?strict=1`. Pass `NEXT_PUBLIC_*` as build args, secrets at runtime |
 | **VPS + PM2** | `ecosystem.config.js`, `deploy.sh` | `pnpm build`, copy `.next/standalone`, `.next/static` and `public` to the server, then `pm2 start ecosystem.config.js` | Both files point at the demo server. Change `cwd`, the log paths and the SSH target first |
 | **Cloudflare Workers** | `wrangler.jsonc`, `open-next.config.ts` | `pnpm add -D @opennextjs/cloudflare wrangler`<br/>`pnpm exec opennextjs-cloudflare build`<br/>`pnpm exec opennextjs-cloudflare deploy` | Set secrets with `wrangler secret put`. Use Hyperdrive with caching off. Not yet tested in production |
 

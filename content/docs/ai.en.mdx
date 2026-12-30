@@ -99,7 +99,7 @@ POST /api/ai/chat
 - `modelId`: defaults to `ai.defaultModel`.
 - `chatId`: omit or `null` to start a chat. The response header `X-Chat-Id` carries the ID to send with the next message.
 
-The response is an AI SDK data stream (`toDataStreamResponse()`), consumed by `useChat` in `src/components/ai/chat-interface.tsx`. The server reads the stream to the end even if the client disconnects, so the hold is always settled. Each user message, assistant message (with token counts and credits) and an `ai_usage_log` row are saved.
+The response is an AI SDK data stream (`toDataStreamResponse()`), consumed by `useChat` in `src/components/ai/chat-interface.tsx`. When the runtime reports a disconnect or the 50-second deadline expires, the server signals cancellation upstream. Empty or failed completions release the local hold. The reply, charge and usage log commit together. Provider billing is separate.
 
 | Status | Body | When |
 | --- | --- | --- |

@@ -99,7 +99,7 @@ POST /api/ai/chat
 - `modelId`：默认为 `ai.defaultModel`。
 - `chatId`：不传或传 `null` 表示新建对话。响应头 `X-Chat-Id` 返回对话 ID，发送下一条消息时带上它。
 
-响应是 AI SDK 数据流（`toDataStreamResponse()`），由 `src/components/ai/chat-interface.tsx` 中的 `useChat` 消费。即使客户端断开，服务端也会把流读完，保证预扣一定会被结算。每条用户消息、助手消息（带 Token 数和积分）以及一条 `ai_usage_log` 记录都会被保存。
+响应是 AI SDK 数据流（`toDataStreamResponse()`），由 `src/components/ai/chat-interface.tsx` 中的 `useChat` 消费。运行时报告断开或达到 50 秒时限后，服务端向上游发送取消信号。空回复和失败请求释放本地预扣。成功回复、费用和用量日志一起提交。供应商费用需单独核对。
 
 | 状态码 | 响应体 | 触发条件 |
 | --- | --- | --- |

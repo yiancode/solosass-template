@@ -6,6 +6,8 @@ import { db } from "@/db";
 import { apiKey } from "@/db/schema/api-keys";
 import { recordAuditEvent } from "@/lib/audit";
 import { auth } from "@/lib/auth";
+import { parseKeyInput } from "@/lib/key-input";
+import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 
 /** Generate a cryptographically random API key, e.g. sk-abcdefgh... */
 function generateApiKey(): { plaintext: string; hash: string; prefix: string } {
@@ -34,7 +36,7 @@ export async function GET(request: NextRequest) {
     .where(eq(apiKey.userId, session.user.id))
     .orderBy(desc(apiKey.createdAt));
 
-  return NextResponse.json({ keys });
+  return NextResponse.json({ keys }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 /** POST /api/api-keys — create a new key; plaintext returned only once */
@@ -42,14 +44,18 @@ export async function POST(request: NextRequest) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  let name = "My API Key";
-  let expiresAt: Date | undefined;
-
-  try {
-    const body = await request.json();
-    if (body.name) name = String(body.name).slice(0, 64);
-    if (body.expiresAt) expiresAt = new Date(body.expiresAt);
-  } catch {}
+  const parsed = parseKeyInput(await request.json().catch(() => null));
+  if (!parsed) return NextResponse.json({ error: "Invalid key name or expiry" }, { status: 400 });
+  const limit = await checkRateLimit(`issue-key:${session.user.id}`, {
+    maxRequests: 10,
+    windowSeconds: 60,
+  });
+  if (!limit.success)
+    return NextResponse.json(
+      { error: "Too many requests" },
+      { status: 429, headers: rateLimitHeaders(limit, 10) }
+    );
+  const { name, expiresAt } = parsed;
 
   const { plaintext, hash, prefix } = generateApiKey();
   const id = nanoid();
@@ -71,5 +77,8 @@ export async function POST(request: NextRequest) {
     headers: request.headers,
   });
 
-  return NextResponse.json({ id, key: plaintext, keyPrefix: prefix, name, createdAt: new Date() });
+  return NextResponse.json(
+    { id, key: plaintext, keyPrefix: prefix, name, expiresAt, createdAt: new Date() },
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
 }

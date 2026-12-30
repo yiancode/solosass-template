@@ -69,7 +69,13 @@ export async function POST(request: NextRequest) {
       size,
       providerOptions: { openai: { quality } },
     });
+    const data = image.base64;
+    if (!data) throw new Error("No image data");
+    const delivered = hold;
     hold = null; // delivered, so a failure below must not refund it
+    await settleCredits(delivered, credits, "Image generation").catch(() => {
+      console.error("[AI Image] Finalization failed", delivered.id);
+    });
 
     try {
       await db.insert(aiUsageLog).values({
@@ -85,7 +91,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({
-      url: `data:image/png;base64,${image.base64}`,
+      url: `data:image/png;base64,${data}`,
       creditsUsed: credits,
     });
   } catch (error) {

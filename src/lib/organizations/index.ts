@@ -74,6 +74,8 @@ export async function listOrganizations(userId: string) {
 
 export async function createOrganization(userId: string, name: string) {
   return db.transaction(async (tx) => {
+    // Serialize quota checks for requests from the same account, even on an empty workspace list.
+    await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("update");
     const [{ owned }] = await tx
       .select({ owned: count() })
       .from(organizationMember)
@@ -239,6 +241,17 @@ export async function listPendingInvites(organizationId: string) {
     .orderBy(asc(organizationInvite.createdAt));
 }
 
+async function lockInviteManager(tx: Transaction, orgId: string, actorId: string) {
+  // Recheck at write time. A route-level check can precede a concurrent demotion.
+  const [actor] = await tx
+    .select({ role: organizationMember.role })
+    .from(organizationMember)
+    .where(memberRow(orgId, actorId))
+    .for("share");
+  if (!actor || !hasRole(actor.role, "admin"))
+    throw new OrganizationError("forbidden", "Requires the admin role");
+}
+
 /**
  * Invite an email address. Inviting the same address again replaces the earlier link.
  *
@@ -252,46 +265,56 @@ export async function createInvite(params: {
 }) {
   const email = params.email.trim().toLowerCase();
 
-  const [existing] = await db
-    .select({ id: organizationMember.id })
-    .from(organizationMember)
-    .innerJoin(user, eq(user.id, organizationMember.userId))
-    .where(
-      and(eq(organizationMember.organizationId, params.organizationId), eq(user.email, email))
-    );
-  if (existing) throw new OrganizationError("already_member", "This person is already a member");
+  return db.transaction(async (tx) => {
+    await lockInviteManager(tx, params.organizationId, params.invitedBy);
+    const [existing] = await tx
+      .select({ id: organizationMember.id })
+      .from(organizationMember)
+      .innerJoin(user, eq(user.id, organizationMember.userId))
+      .where(
+        and(eq(organizationMember.organizationId, params.organizationId), eq(user.email, email))
+      );
+    if (existing) throw new OrganizationError("already_member", "This person is already a member");
 
-  const token = randomBytes(32).toString("base64url");
-  const fields = {
-    role: params.role,
-    tokenHash: hashToken(token),
-    invitedBy: params.invitedBy,
-    expiresAt: new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 60 * 60 * 1000),
-    acceptedAt: null,
-  };
-  const [invite] = await db
-    .insert(organizationInvite)
-    .values({ id: nanoid(), organizationId: params.organizationId, email, ...fields })
-    .onConflictDoUpdate({
-      target: [organizationInvite.organizationId, organizationInvite.email],
-      set: fields,
-    })
-    .returning();
-  return { invite, token };
+    const token = randomBytes(32).toString("base64url");
+    const fields = {
+      role: params.role,
+      tokenHash: hashToken(token),
+      invitedBy: params.invitedBy,
+      expiresAt: new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 60 * 60 * 1000),
+      acceptedAt: null,
+    };
+    const [invite] = await tx
+      .insert(organizationInvite)
+      .values({ id: nanoid(), organizationId: params.organizationId, email, ...fields })
+      .onConflictDoUpdate({
+        target: [organizationInvite.organizationId, organizationInvite.email],
+        set: fields,
+      })
+      .returning();
+    return { invite, token };
+  });
 }
 
-export async function revokeInvite(organizationId: string, inviteId: string): Promise<void> {
-  const deleted = await db
-    .delete(organizationInvite)
-    .where(
-      and(
-        eq(organizationInvite.id, inviteId),
-        eq(organizationInvite.organizationId, organizationId),
-        isNull(organizationInvite.acceptedAt)
+export async function revokeInvite(
+  organizationId: string,
+  inviteId: string,
+  actorId: string
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockInviteManager(tx, organizationId, actorId);
+    const deleted = await tx
+      .delete(organizationInvite)
+      .where(
+        and(
+          eq(organizationInvite.id, inviteId),
+          eq(organizationInvite.organizationId, organizationId),
+          isNull(organizationInvite.acceptedAt)
+        )
       )
-    )
-    .returning({ id: organizationInvite.id });
-  if (deleted.length === 0) throw new OrganizationError("not_found", "Invite not found");
+      .returning({ id: organizationInvite.id });
+    if (deleted.length === 0) throw new OrganizationError("not_found", "Invite not found");
+  });
 }
 
 /**
@@ -315,7 +338,7 @@ export async function acceptInvite(
       throw new OrganizationError("invite_wrong_email", "This invite is for another email address");
     }
 
-    await tx
+    const [joined] = await tx
       .insert(organizationMember)
       .values({
         id: nanoid(),
@@ -323,7 +346,9 @@ export async function acceptInvite(
         userId: invitee.id,
         role: invite.role,
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: organizationMember.id });
+    if (!joined) throw new OrganizationError("already_member", "Already a member");
     await tx
       .update(organizationInvite)
       .set({ acceptedAt: new Date() })

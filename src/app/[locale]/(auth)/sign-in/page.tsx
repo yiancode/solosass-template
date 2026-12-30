@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { siteConfig } from "@/config/site.config";
-import { getEnabledOAuthProviders } from "@/lib/auth/providers";
+import { getEnabledOAuthProviders, isEmailVerificationEnabled } from "@/lib/auth/providers";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +45,7 @@ export default async function SignInPage() {
               </div>
             )}
 
-            <SignInForm />
+            <SignInForm canResetPassword={isEmailVerificationEnabled()} />
           </>
         )}
 

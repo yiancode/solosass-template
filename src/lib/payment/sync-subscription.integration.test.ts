@@ -6,8 +6,14 @@ import { nanoid } from "nanoid";
 import { db } from "@/db";
 import { user } from "@/db/schema/auth";
 import { subscription } from "@/db/schema/subscriptions";
+import { webhookEvent, webhookLog } from "@/db/schema/webhooks";
 import { getBalance } from "@/lib/ai/credits";
 import { PostgresRateLimitStore, reserveRateLimit } from "@/lib/rate-limit";
+import {
+  markWebhookEventFailed,
+  markWebhookEventProcessed,
+  startWebhookEvent,
+} from "./webhook-events";
 import { handlePaymentWebhook } from "./webhook-handler";
 
 const shouldRun = process.env.RUN_DB_INTEGRATION_TESTS === "1" && !!process.env.DATABASE_URL;
@@ -73,6 +79,9 @@ test("webhooks converge on the gateway's state", { skip: !shouldRun }, async (t)
   ]);
   await send("order.paid", paid); // same period, different event
   assert.deepEqual(await send("order.paid", paid, eventId), { received: true, duplicate: true });
+  const [log] = await db.select().from(webhookLog).where(eq(webhookLog.eventId, eventId));
+  assert.ok(log);
+  assert.ok(!log.payload?.includes(userId));
   assert.equal((await row()).status, "active");
   assert.equal(await getBalance(userId), 2000);
 
@@ -101,3 +110,31 @@ test("postgres rate limit store counts atomically", { skip: !shouldRun }, async 
   );
   assert.equal(results.filter((r) => r.success).length, 5);
 });
+
+test(
+  "only one webhook retry wins and a stale attempt cannot change its result",
+  { skip: !shouldRun },
+  async (t) => {
+    const event = nanoid();
+    const claim = () => startWebhookEvent("polar", event, "order.paid");
+    const first = await claim();
+    t.after(() => db.delete(webhookEvent).where(eq(webhookEvent.id, first.id)));
+    assert.ok(first.state === "started");
+    await markWebhookEventFailed(first);
+    const retries = await Promise.all(Array.from({ length: 8 }, claim));
+    assert.equal(retries.filter((r) => r.state === "started").length, 1);
+    const retry = retries.find((r) => r.state === "started");
+    assert.ok(retry?.state === "started");
+    assert.equal(await markWebhookEventProcessed(first), false);
+    await db
+      .update(webhookEvent)
+      .set({ updatedAt: new Date(Date.now() - 16 * 60_000) })
+      .where(eq(webhookEvent.id, first.id));
+    const takeover = await claim();
+    assert.ok(takeover.state === "started");
+    await markWebhookEventFailed(retry);
+    assert.equal(await markWebhookEventProcessed(takeover), true);
+    await markWebhookEventFailed(first);
+    assert.equal((await claim()).state, "done");
+  }
+);

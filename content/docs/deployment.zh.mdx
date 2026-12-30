@@ -36,7 +36,7 @@ AI 路由申请了更长的函数执行时间（`maxDuration`）：对话和 MCP
 
 ## Docker
 
-多阶段 `Dockerfile` 基于 `node:22-alpine` 构建，以非 root 的 `node` 用户运行，每 30 秒检查一次 `/api/health`。
+多阶段 `Dockerfile` 基于 `node:22-alpine` 构建，以非 root 的 `node` 用户运行，每 30 秒检查一次 `/api/health?strict=1`。
 
 ```bash
 docker build \
@@ -56,7 +56,7 @@ docker run -d -p 3000:3000 --env-file .env.production --name my-saas my-saas
 
 仓库中包含部署在线演示站所用的脚本：
 
-- `deploy.sh` 通过 SSH 连接服务器，并在服务器上：把仓库克隆或更新到 `/tmp/solosass-src`，从线上目录复制 `.env.local`，运行 `pnpm install --frozen-lockfile`、`pnpm db:push`（失败时会报告，但不会中断部署）和 `pnpm build`，用 `.next/standalone`、`.next/static`、`public` 和 `.velite` 替换线上目录（保留 `.env.local`、`.env`、`.user.ini` 和 `logs`），然后用 PM2 重启应用，并检查 3000 端口是否响应。
+- `deploy.sh` 通过 SSH 连接服务器，并在服务器上：把仓库克隆或更新到 `/tmp/solosass-src`，从线上目录复制 `.env.local`，运行 `pnpm install --frozen-lockfile`、`pnpm db:push`（失败即停止部署）和 `pnpm build`，用 `.next/standalone`、`.next/static`、`public` 和 `.velite` 替换线上目录（保留 `.env.local`、`.env`、`.user.ini` 和 `logs`），然后用 PM2 重启应用，并通过 3000 端口检查表结构与首页。检查失败会以非零状态退出，脚本不会自动回滚。
 - `ecosystem.config.js` 以单个 PM2 进程从线上目录运行 `server.js`，设置 `NODE_ENV=production`、`PORT=3000`、`HOSTNAME=0.0.0.0`，内存超过 512 MB 时重启。
 
 这两个文件都是为演示服务器写死的。使用前请修改 `deploy.sh` 中的 `SERVER_USER`、`SERVER_IP`、`SERVER_DIR`、`REPO_URL` 和 Node.js 可执行文件路径，以及 `ecosystem.config.js` 中的 `cwd` 和日志路径。服务器需要安装 Node.js 22、pnpm 和 PM2，并在首次运行前在线上目录中放好 `.env.local`。

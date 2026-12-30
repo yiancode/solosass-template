@@ -37,7 +37,7 @@ order: 13
 2. 从未过期的批次中扣除，按 `expires_at` 升序（永不过期的批次排在最后），再按 `created_at` 排序。
 3. 写入一条 `ai_usage` 流水。
 
-余额不足时抛出 `Insufficient credits: balance X, required Y`。最早过期的积分总是最先被使用，所以订阅积分（35 天）先于购买的积分包（365 天）被消耗，注册赠送的积分最后使用。
+余额不足时抛出 `Insufficient credits`。最早过期的积分总是最先被使用，所以订阅积分（35 天）先于购买的积分包（365 天）被消耗，注册赠送的积分最后使用。
 
 ## 预扣与结算
 
@@ -57,7 +57,7 @@ try {
 ```
 
 - `settleCredits(hold, actual)` 保留 `actual` 积分，其余部分按相反顺序退回原批次。最终被扣掉的仍然是按 FIFO 应该扣掉的那部分。
-- 退回记录为一条 `refund` 流水，引用为 `hold:<holdId>:release`，所以重复结算不会产生效果。
+- 第一次成功提交的结算决定最终扣费。再次结算会返回首次结果，取消和余额不足时也一样。原批次已经到期的退回积分会立即失效。
 - 如果 `actual` 超过预扣额，在余额允许时补扣差额。已经给出回答的请求不会因此失败。
 
 费用事先已知时，直接调用 `deductCredits()`。
@@ -83,9 +83,11 @@ const granted = await addCredits(userId, 500, "admin_adjust", "Beta tester bonus
 | `subscription:<gateway>:<subscriptionId>:<periodStart>:<periodEnd>` | 一个计费周期的套餐积分 |
 | 同上，加 `:m<month>` | 年付套餐的每月发放 |
 | `referral:<eventId>:referred`、`referral:<eventId>:referrer` | 推荐奖励 |
-| `hold:<holdId>:release` | 预扣中未使用的部分 |
+| `hold:<holdId>:open` → `hold:<holdId>:settled` | 同一条预扣流水从待结算变为已结算 |
+| `hold:<holdId>:adjustment` | 退回或补扣差额 |
+| `coupon:<couponId>:<userId>` | 每个账号对同一张券只入账一次 |
 
-管理员发放和兑换码没有使用引用。
+领取记录、名额和积分在同一事务提交。升级前先等待在途请求完成。历史 `:release` 流水保持原样。
 
 ## 过期
 

@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { generateStorageKey, uploadToR2 } from "@/lib/storage";
+import { uploadToR2 } from "@/lib/storage";
+import { imageKey, matchesImageType } from "@/lib/storage/images";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
@@ -14,10 +15,10 @@ export async function POST(req: Request) {
     }
 
     const formData = await req.formData();
-    const file = formData.get("file") as File | null;
-    const prefix = (formData.get("prefix") as string) || "uploads";
+    const file = formData.get("file");
+    const prefix = formData.get("prefix") ?? "uploads";
 
-    if (!file) {
+    if (!file || typeof file === "string") {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
@@ -35,17 +36,19 @@ export async function POST(req: Request) {
       );
     }
 
+    const key = imageKey(prefix, session.user.id, file.type);
+    if (!key) return NextResponse.json({ error: "Invalid image path" }, { status: 400 });
     const buffer = Buffer.from(await file.arrayBuffer());
-    const key = generateStorageKey(`${prefix}/${session.user.id}`, file.name);
-
+    if (!matchesImageType(buffer, file.type))
+      return NextResponse.json({ error: "Image format mismatch" }, { status: 400 });
     const result = await uploadToR2(buffer, key, file.type);
 
     return NextResponse.json({
       url: result.url,
       key: result.key,
     });
-  } catch (error) {
-    console.error("[Upload] Error:", error);
+  } catch {
+    console.error("[Upload] Error");
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });
   }
 }

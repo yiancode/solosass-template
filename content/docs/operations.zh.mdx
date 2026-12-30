@@ -16,7 +16,7 @@ order: 21
 | `/admin/users` | 按名称或邮箱搜索，分页显示。可对每个用户切换 `user` / `admin` 角色、封禁或解封、发放积分 |
 | `/admin/users/[id]` | 余额、累计数据、流水记录、订阅信息 |
 | `/admin/coupons` | 创建和删除兑换码（见[积分系统](/zh/docs/credits)） |
-| `/admin/webhooks` | `webhook_log` 表，可按网关和状态筛选，显示请求体和错误信息 |
+| `/admin/webhooks` | `webhook_log` 表，可按网关和状态筛选，显示事件摘要和错误状态 |
 
 概览页的收入是根据标价估算的，并非网关的实际结算金额。
 
@@ -55,7 +55,7 @@ await createNotification(userId, "system", "计划维护", "我们将在 UTC 02:
 
 | 路由 | 接受 | 存储位置 |
 | --- | --- | --- |
-| `POST /api/upload` | multipart 的 `file`（JPEG、PNG、GIF 或 WebP，最大 10 MB），以及可选的 `prefix`（默认 `uploads`） | `<prefix>/<userId>/<timestamp>-<random>.<ext>`，返回 `{ url, key }` |
+| `POST /api/upload` | multipart 的 `file`（JPEG、PNG、GIF 或 WebP，最大 10 MB），以及可选的 `prefix`（默认 `uploads`） | `<prefix>/<userId>/<nanoid>.<ext>`，返回 `{ url, key }` |
 | `POST /api/user/avatar` | multipart 的 `file`（JPEG、PNG、WebP 或 GIF，最大 2 MB） | `avatars/<userId>/<id>.<ext>`，更新 `user.image` 并返回 `{ url }` |
 
 返回的 URL 为 `R2_PUBLIC_URL` + `/` + key。请把 `R2_PUBLIC_URL` 设为存储桶的公开访问地址（`r2.dev` 子域名或自定义域名）；未设置时 URL 会回退到私有的 S3 端点，浏览器无法加载。如果用 `next/image` 渲染这些图片，请把该域名加入 `next.config.ts` 的 `images.remotePatterns`。
@@ -64,7 +64,7 @@ await createNotification(userId, "system", "计划维护", "我们将在 UTC 02:
 
 `src/lib/rate-limit.ts` 用两个固定窗口近似实现滑动窗口：每个请求只需一次原子自增，计数在多个 Serverless 实例之间保持一致。
 
-- **存储**：设置了 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN` 时使用 Upstash Redis（REST），否则使用 Postgres（`rate_limit_bucket` 表）。Redis 不可达时由 Postgres 接替；两者都不可达时放行请求，避免限流器故障拖垮整个产品。
+- **存储**：设置了 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN` 时使用 Upstash Redis（REST），否则使用 Postgres（`rate_limit_bucket` 表）。Redis 不可达时由 Postgres 接替；两者都不可达时改用进程内存计数，此时各实例独立限流。
 - **被拒绝的请求不计数**，客户端重试不会把自己锁死。
 
 内置限流规则：
@@ -75,6 +75,7 @@ await createNotification(userId, "system", "计划维护", "我们将在 UTC 02:
 | `ai-image:<userId>` | 每分钟 5 次 |
 | `mcp-completion:<userId>` | 每分钟 20 次 |
 | `waitlist:<ip>` | 每 10 分钟 5 次 |
+| `coupon:<userId>`、`issue-key:<userId>` | 各每分钟 10 次 |
 | `referral:<ip>` | 每小时 20 次 |
 | `org-invite:<orgId>` | 每小时 30 次 |
 
@@ -125,7 +126,7 @@ recordAuditEvent({
 
 ## 健康检查
 
-`GET /api/health` 执行 `select 1`，超时时间 3 秒。返回 `200 { "data": { "status": "ok" } }` 或 `503 { "error": "Database unavailable" }`，响应不缓存。Docker 镜像用它作为 `HEALTHCHECK`，负载均衡和可用性监控也请指向它。
+`GET /api/health` 执行 `select 1`，超时时间 3 秒。返回 `200 { "data": { "status": "ok" } }` 或 `503 { "error": "Database unavailable" }`，响应不缓存。Docker 使用 `GET /api/health?strict=1` 检查核心表字段，不读取业务行。在源码目录运行 `node scripts/check-release.mjs` 可同时检查表结构和本地首页。
 
 ## 定时任务
 

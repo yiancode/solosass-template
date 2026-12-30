@@ -28,7 +28,7 @@ order: 51
 
 **OAuth 按钮显示了，但点击后失败。** 按钮由 `siteConfig.auth.enabledProviders` 决定，而登录方式本身只有在设置了 Client ID 和 Secret 后才会注册。请设置它们，或者把该登录方式从列表中移除。
 
-**设置了 `role = 'admin'` 后，`/admin` 仍然跳转到 `/dashboard`。** 会话最多会缓存用户信息一小时。请退出后重新登录。
+**设置了 `role = 'admin'` 后，`/admin` 仍然跳转到 `/dashboard`。** 请刷新页面，并核对当前应用连接的数据库和登录账号是否与修改目标一致。
 
 **删除账号失败。** 设置页会提示原因：会话已超过一天（请重新登录）、用户是某个共享工作区的最后一个 owner（请先把其他成员设为 owner），或者无法在网关取消订阅（请在「账单」页面取消）。如果创建过兑换码的管理员在删除时遇到 `coupon` 外键错误，说明数据库还没有 `created_by ... ON DELETE SET NULL` 规则，请运行 `pnpm db:push`。详见[身份认证](/zh/docs/authentication#账号设置)。
 

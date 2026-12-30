@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { webhookEvent } from "@/db/schema/webhooks";
 import type { PaymentProviderName } from "./provider-names";
@@ -16,13 +16,15 @@ function eventRowId(provider: PaymentProviderName, eventId: string) {
  * - `in_progress`: another delivery is working on it right now
  * - `done`: already processed
  */
-export type WebhookEventState = "started" | "in_progress" | "done";
+type Lease = { id: string; state: "started"; claimedAt: Date };
+type Claim = Lease | { id: string; state: "in_progress" | "done" };
+export type WebhookEventState = Claim["state"];
 
 export async function startWebhookEvent(
   provider: PaymentProviderName,
   eventId: string,
   eventType: string
-): Promise<{ id: string; state: WebhookEventState }> {
+): Promise<Claim> {
   const id = eventRowId(provider, eventId);
   const now = new Date();
 
@@ -37,54 +39,58 @@ export async function startWebhookEvent(
       receivedAt: now,
       updatedAt: now,
     })
-    .onConflictDoNothing()
-    .returning({ id: webhookEvent.id });
-
-  if (inserted) return { id, state: "started" };
-
-  const [existing] = await db.select().from(webhookEvent).where(eq(webhookEvent.id, id)).limit(1);
-  if (!existing) return { id, state: "in_progress" };
-  if (existing.status === "processed") return { id, state: "done" };
-
-  const staleProcessing =
-    existing.status === "processing" &&
-    existing.updatedAt.getTime() < Date.now() - PROCESSING_RETRY_MS;
-  if (existing.status === "failed" || staleProcessing) {
-    await db
-      .update(webhookEvent)
-      .set({
+    // Only one retry may take over a failed or abandoned attempt. Advance
+    // updatedAt even when two deliveries run within one clock millisecond.
+    .onConflictDoUpdate({
+      target: webhookEvent.id,
+      set: {
         status: "processing",
         eventType,
         error: null,
-        updatedAt: now,
-      })
-      .where(eq(webhookEvent.id, id));
-    return { id, state: "started" };
-  }
-
-  return { id, state: "in_progress" };
-}
-
-export async function markWebhookEventProcessed(id: string): Promise<void> {
-  const now = new Date();
-  await db
-    .update(webhookEvent)
-    .set({
-      status: "processed",
-      error: null,
-      processedAt: now,
-      updatedAt: now,
+        updatedAt: sql`greatest(excluded.updated_at, ${webhookEvent.updatedAt} + interval '1 millisecond')`,
+      },
+      setWhere: or(
+        eq(webhookEvent.status, "failed"),
+        and(
+          eq(webhookEvent.status, "processing"),
+          lt(webhookEvent.updatedAt, new Date(now.getTime() - PROCESSING_RETRY_MS))
+        )
+      ),
     })
+    .returning({ claimedAt: webhookEvent.updatedAt });
+  if (inserted) return { id, state: "started", claimedAt: inserted.claimedAt };
+  const [existing] = await db
+    .select({ status: webhookEvent.status })
+    .from(webhookEvent)
     .where(eq(webhookEvent.id, id));
+  return { id, state: existing?.status === "processed" ? "done" : "in_progress" };
 }
 
-export async function markWebhookEventFailed(id: string, error: unknown): Promise<void> {
+function ownsAttempt(lease: Lease) {
+  return and(
+    eq(webhookEvent.id, lease.id),
+    eq(webhookEvent.status, "processing"),
+    eq(webhookEvent.updatedAt, lease.claimedAt)
+  );
+}
+
+export async function markWebhookEventProcessed(lease: Lease) {
+  const now = new Date();
+  const [row] = await db
+    .update(webhookEvent)
+    .set({ status: "processed", error: null, processedAt: now, updatedAt: now })
+    .where(ownsAttempt(lease))
+    .returning({ id: webhookEvent.id });
+  return Boolean(row);
+}
+
+export async function markWebhookEventFailed(lease: Lease) {
   await db
     .update(webhookEvent)
     .set({
       status: "failed",
-      error: error instanceof Error ? error.message : String(error),
-      updatedAt: new Date(),
+      error: "Processing failed",
+      updatedAt: new Date(Math.max(Date.now(), lease.claimedAt.getTime())),
     })
-    .where(eq(webhookEvent.id, id));
+    .where(ownsAttempt(lease));
 }

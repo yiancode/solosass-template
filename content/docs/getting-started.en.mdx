@@ -88,7 +88,7 @@ The admin dashboard at `/admin` requires `role = 'admin'`. There is no seed scri
 UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 ```
 
-Sign out and sign in again. Sessions cache the user in a cookie for up to an hour, so the new role may not show up before that.
+Reload the page to request the current role from the database.
 
 ## 7. Try the AI features
 

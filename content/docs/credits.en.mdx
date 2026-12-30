@@ -37,7 +37,7 @@ The balance is a snapshot kept in sync with the batches inside the same database
 2. Takes credits from unexpired batches, ordered by `expires_at` ascending (never-expiring batches last), then by `created_at`.
 3. Writes an `ai_usage` transaction.
 
-It throws `Insufficient credits: balance X, required Y` when the balance is too low. The earliest-expiring credits are always spent first, so subscription credits (35 days) go before purchased packs (365 days), and the sign-up gift goes last.
+It throws `Insufficient credits` when the balance is too low. The earliest-expiring credits are always spent first, so subscription credits (35 days) go before purchased packs (365 days), and the sign-up gift goes last.
 
 ## Hold and settle
 
@@ -57,7 +57,7 @@ try {
 ```
 
 - `settleCredits(hold, actual)` keeps `actual` credits and returns the rest to the batches they came from, in reverse order. What stays spent is still what FIFO would have spent.
-- The return is recorded as a `refund` transaction keyed `hold:<holdId>:release`, so settling twice has no effect.
+- The first completed settlement determines the charge. Retries return that amount, including after a cancellation or a failed attempt to collect an overage. Credits returned after expiry are immediately expired.
 - If `actual` exceeds the hold, the difference is collected when the balance allows. A request that already produced an answer never fails because of it.
 
 For costs known up front, call `deductCredits()` directly.
@@ -83,9 +83,11 @@ const granted = await addCredits(userId, 500, "admin_adjust", "Beta tester bonus
 | `subscription:<gateway>:<subscriptionId>:<periodStart>:<periodEnd>` | Plan credits for one billing period |
 | the same, plus `:m<month>` | Monthly grant of a yearly plan |
 | `referral:<eventId>:referred`, `referral:<eventId>:referrer` | Referral rewards |
-| `hold:<holdId>:release` | Unused part of a hold |
+| `hold:<holdId>:open` → `hold:<holdId>:settled` | Reservation and settlement on the same debit |
+| `hold:<holdId>:adjustment` | Refund or additional charge |
+| `coupon:<couponId>:<userId>` | One grant per user and coupon |
 
-Admin grants and redeem codes are not keyed.
+Coupon redemption, capacity and credit grants commit together. Drain in-flight requests before upgrading. Legacy `:release` records remain unchanged.
 
 ## Expiry
 

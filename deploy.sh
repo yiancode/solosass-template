@@ -69,7 +69,8 @@ echo "  ✅ Dependencies installed"
 
 echo ""
 echo "🗄️  Step 3: Pushing DB schema..."
-$PNPM_BIN db:push && echo "  ✅ DB schema updated" || echo "  ⚠️  db:push failed (check DATABASE_URL)"
+$PNPM_BIN db:push
+echo "  ✅ DB schema updated"
 
 echo ""
 echo "🔨 Step 4: Building application..."
@@ -114,13 +115,18 @@ $PM2_BIN startup 2>/dev/null || true
 echo ""
 $PM2_BIN status
 
-sleep 3
-HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000)
-if echo "$HTTP_CODE" | grep -q "200\|301\|302"; then
-  echo "✅ App is responding on port 3000 (HTTP $HTTP_CODE)"
-else
-  echo "⚠️  HTTP $HTTP_CODE — app may still be starting. Run: pm2 logs solosass"
-fi
+# Only confirm a release after strict database and homepage checks.
+for attempt in 1 2 3 4 5; do
+  if PORT=3000 "$NODE_BIN" "$SRC_DIR/scripts/check-release.mjs"; then
+    echo "✅ Schema and homepage checks passed"
+    break
+  fi
+  if [ "$attempt" -eq 5 ]; then
+    echo "❌ Release checks failed. Check the app and PM2 logs." >&2
+    exit 1
+  fi
+  sleep 2
+done
 
 # Cleanup
 rm -rf "$SRC_DIR"

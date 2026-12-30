@@ -235,7 +235,7 @@ curl -s https://your-domain.com/api/mcp \
 | 平台 | 相关文件 | 命令 | 说明 |
 |---|---|---|---|
 | **Vercel** | `vercel.json` | 导入仓库，配置环境变量，部署 | 自动注册定时任务（UTC 00:00 和 01:00） |
-| **Docker** | `Dockerfile` | `docker build --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com -t solosass .`<br/>`docker run -p 3000:3000 --env-file .env.production solosass` | 基于 Node 22 Alpine，以非 root 用户运行，`HEALTHCHECK` 探测 `/api/health`。`NEXT_PUBLIC_*` 用构建参数传入，密钥在运行时传入 |
+| **Docker** | `Dockerfile` | `docker build --build-arg NEXT_PUBLIC_APP_URL=https://yourdomain.com -t solosass .`<br/>`docker run -p 3000:3000 --env-file .env.production solosass` | 基于 Node 22 Alpine，以非 root 用户运行，`HEALTHCHECK` 探测 `/api/health?strict=1`。`NEXT_PUBLIC_*` 用构建参数传入，密钥在运行时传入 |
 | **VPS + PM2** | `ecosystem.config.js`、`deploy.sh` | `pnpm build`，把 `.next/standalone`、`.next/static` 和 `public` 拷到服务器，再执行 `pm2 start ecosystem.config.js` | 两个文件都指向演示站服务器，使用前先改 `cwd`、日志路径和 SSH 目标 |
 | **Cloudflare Workers** | `wrangler.jsonc`、`open-next.config.ts` | `pnpm add -D @opennextjs/cloudflare wrangler`<br/>`pnpm exec opennextjs-cloudflare build`<br/>`pnpm exec opennextjs-cloudflare deploy` | 用 `wrangler secret put` 设置密钥；数据库走 Hyperdrive 并关闭缓存；尚未在生产环境验证 |
 
