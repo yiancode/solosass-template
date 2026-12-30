@@ -102,7 +102,7 @@ export default async function DashboardPage() {
           value={<span className="text-brand">{f.number(credits?.balance ?? 0)}</span>}
           className="col-span-2 sm:col-span-1"
         >
-          <Link href="/settings/billing" className={link}>
+          <Link href="/settings/billing" prefetch={false} className={link}>
             {t("viewBill")}
             <ArrowRight className="size-3" />
           </Link>
@@ -119,7 +119,11 @@ export default async function DashboardPage() {
           icon={Layers}
           value={<span className="capitalize">{plan?.planId ?? t("freePlan")}</span>}
         >
-          <Link href={plan ? "/settings/billing" : "/pricing"} className={link}>
+          <Link
+            href={plan ? "/settings/billing" : "/pricing"}
+            prefetch={plan ? false : undefined}
+            className={link}
+          >
             {t(plan ? "manage" : "upgrade")}
             <ArrowRight className="size-3" />
           </Link>
@@ -154,7 +158,8 @@ export default async function DashboardPage() {
                       </span>
                     </div>
                     <span className="shrink-0 tabular-nums">
-                      −{f.number(row.creditsCharged)} {t("creditsUnit")}
+                      {row.creditsCharged > 0 && "−"}
+                      {f.number(row.creditsCharged)} {t("creditsUnit")}
                     </span>
                   </li>
                 ))}

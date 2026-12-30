@@ -61,8 +61,16 @@ export default async function AdminUsersPage({
       <div className="page-heading mb-6">
         <div>
           <h1>{t("users")}</h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="mt-1 flex flex-wrap items-baseline gap-x-3 text-muted-foreground">
             {t("totalUsersCount", { count: totalResult })}
+            {searchQuery && totalResult > 0 && (
+              <Link
+                className="inline-flex items-center gap-1 text-sm font-medium text-brand underline-offset-4 hover:underline"
+                href="/admin/users"
+              >
+                {t("clearSearch")}
+              </Link>
+            )}
           </p>
         </div>
       </div>
@@ -115,7 +123,11 @@ export default async function AdminUsersPage({
                   className="border-t hover:bg-muted/20 max-lg:grid max-lg:grid-cols-[auto_auto_1fr_auto] max-lg:items-center max-lg:gap-x-2 max-lg:gap-y-3 max-lg:p-4 max-lg:border-t-0 max-lg:[&>td]:p-0"
                 >
                   <td className="min-w-0 [overflow-wrap:anywhere] max-lg:col-span-3 px-4 py-3">
-                    <Link href={`/admin/users/${u.id}`} className="group flex items-center gap-3">
+                    <Link
+                      href={`/admin/users/${u.id}`}
+                      prefetch={false}
+                      className="group flex items-center gap-3"
+                    >
                       <span
                         aria-hidden="true"
                         className="grid size-9 shrink-0 place-items-center rounded-full bg-brand/10 font-medium text-brand"
@@ -123,7 +135,12 @@ export default async function AdminUsersPage({
                         {(u.name || u.email).slice(0, 1).toUpperCase()}
                       </span>
                       <div className="min-w-0">
-                        <p className="font-medium group-hover:underline">{u.name}</p>
+                        <p
+                          className="font-medium group-hover:underline max-lg:truncate"
+                          title={u.name}
+                        >
+                          {u.name}
+                        </p>
                         <p className="text-xs text-muted-foreground">{u.email}</p>
                       </div>
                     </Link>
@@ -166,7 +183,7 @@ export default async function AdminUsersPage({
       {totalPages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-2">
           {currentPage > 1 && (
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="outline" size="sm" className="max-md:min-h-11" asChild>
               <Link
                 href={`/admin/users?page=${currentPage - 1}${searchQuery ? `&q=${encodeURIComponent(searchQuery)}` : ""}`}
               >
@@ -178,7 +195,7 @@ export default async function AdminUsersPage({
             {t("pageOf", { page: currentPage, total: totalPages })}
           </span>
           {currentPage < totalPages && (
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="outline" size="sm" className="max-md:min-h-11" asChild>
               <Link
                 href={`/admin/users?page=${currentPage + 1}${searchQuery ? `&q=${encodeURIComponent(searchQuery)}` : ""}`}
               >

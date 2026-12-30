@@ -68,7 +68,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
   // ── Update Name ──
   const handleUpdateName = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || savingName) return;
+    if (!name.trim() || name === savedName || savingName) return;
     setSavingName(true);
     try {
       const result = await authClient.updateUser({ name });
@@ -243,8 +243,11 @@ export function SettingsForm({ user }: SettingsFormProps) {
           <Separator />
 
           {/* Display Name */}
-          <form onSubmit={handleUpdateName} className="flex flex-wrap items-end gap-3">
-            <div className="min-w-0 grow basis-56 space-y-2">
+          <form
+            onSubmit={handleUpdateName}
+            className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"
+          >
+            <div className="min-w-0 space-y-2">
               <Label htmlFor="name">{t("displayName")}</Label>
               <Input
                 id="name"
@@ -256,19 +259,19 @@ export function SettingsForm({ user }: SettingsFormProps) {
                 maxLength={100}
               />
             </div>
-            {name !== savedName && (
+            <div className="flex items-center justify-end gap-2">
               <Button
                 type="button"
-                disabled={savingName}
+                disabled={savingName || name === savedName}
                 variant="ghost"
                 onClick={() => setName(savedName)}
               >
                 {t("reset")}
               </Button>
-            )}
-            <Button type="submit" disabled={savingName || name === savedName || !name.trim()}>
-              {savingName ? t("saving") : t("saveChanges")}
-            </Button>
+              <Button type="submit" disabled={savingName || name === savedName || !name.trim()}>
+                {savingName ? t("saving") : t("saveChanges")}
+              </Button>
+            </div>
           </form>
         </CardContent>
       </Card>

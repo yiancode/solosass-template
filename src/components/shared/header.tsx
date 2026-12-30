@@ -128,7 +128,9 @@ export function Header() {
                   <Link href="/dashboard">{t("dashboard")}</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/settings/billing">{sidebar("billing")}</Link>
+                  <Link href="/settings/billing" prefetch={false}>
+                    {sidebar("billing")}
+                  </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href="/settings">{t("settings")}</Link>

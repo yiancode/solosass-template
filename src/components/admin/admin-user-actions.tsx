@@ -111,7 +111,13 @@ export function AdminUserActions({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button ref={trigger} variant="ghost" size="icon" aria-label={t("userActions", { name })}>
+          <Button
+            ref={trigger}
+            variant="ghost"
+            size="icon"
+            className="max-lg:size-11"
+            aria-label={t("userActions", { name })}
+          >
             <MoreHorizontal />
           </Button>
         </DropdownMenuTrigger>
@@ -122,7 +128,7 @@ export function AdminUserActions({
           }}
         >
           <DropdownMenuItem asChild>
-            <Link href={`/admin/users/${userId}`}>
+            <Link href={`/admin/users/${userId}`} prefetch={false}>
               <ArrowUpRight />
               {t("detail")}
             </Link>

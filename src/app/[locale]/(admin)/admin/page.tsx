@@ -230,6 +230,7 @@ export default async function AdminOverviewPage() {
                         <Link
                           className="text-brand hover:underline"
                           href={`/admin/users/${log.userId}`}
+                          prefetch={false}
                         >
                           {log.userId.slice(0, 8)}…
                         </Link>

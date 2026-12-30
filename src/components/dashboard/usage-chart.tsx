@@ -8,12 +8,17 @@ type Sample = { day: string; requests: number; credits: number };
 
 export function UsageChart({ data, title }: { data: Sample[]; title: string }) {
   const [metric, setMetric] = useState<"credits" | "requests">("requests");
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const t = useTranslations("dashboard");
   const format = useFormatter();
   const total = data.reduce((sum, d) => sum + d[metric], 0);
   const peak = Math.max(1, ...data.map((d) => d[metric]));
+  const active = data.find((d) => d.day === selectedDay);
+  const hasUsage = data.some((d) => d.requests || d.credits);
+  const describe = (value: number) =>
+    t(metric === "credits" ? "creditTotal" : "requestTotal", { count: format.number(value) });
   return (
-    <section className="surface flex min-w-0 flex-col p-4 sm:p-6">
+    <section className="surface @container flex min-w-0 flex-col p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">{title}</h2>
         <div className="flex gap-0.5 rounded-lg bg-muted p-1">
@@ -22,7 +27,10 @@ export function UsageChart({ data, title }: { data: Sample[]; title: string }) {
               key={key}
               type="button"
               aria-pressed={metric === key}
-              onClick={() => setMetric(key)}
+              onClick={() => {
+                setMetric(key);
+                setSelectedDay(null);
+              }}
               className={cn(
                 "rounded-md min-h-9 sm:min-h-0 px-2.5 py-1.5 text-xs font-medium transition-colors",
                 metric === key
@@ -36,12 +44,11 @@ export function UsageChart({ data, title }: { data: Sample[]; title: string }) {
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <output className="font-semibold tabular-nums">
-          {t(metric === "credits" ? "creditTotal" : "requestTotal", {
-            count: format.number(total),
-          })}
-        </output>
+        <span className="font-semibold tabular-nums">{describe(total)}</span>
         <span className="text-xs text-muted-foreground">{t("week")}</span>
+        <output className="ml-auto text-xs font-medium tabular-nums text-brand">
+          {active && `${active.day} · ${describe(active[metric])}`}
+        </output>
       </div>
       <div className="relative mt-3 flex min-h-36 flex-1">
         <div
@@ -52,32 +59,64 @@ export function UsageChart({ data, title }: { data: Sample[]; title: string }) {
             <span key={i} className="border-b border-dashed last:border-solid" />
           ))}
         </div>
-        {data.every((day) => !day.requests) && (
+        {!hasUsage && (
           <p className="absolute inset-0 bottom-6 grid place-items-center text-xs text-muted-foreground">
             <span className="rounded bg-card px-3 py-2">{t("chartEmpty")}</span>
           </p>
         )}
         <div className="absolute inset-0 flex">
-          {data.map((d) => (
-            <div
-              className="relative flex min-w-0 flex-1 flex-col items-center justify-end text-[11px] tabular-nums"
-              key={d.day}
-            >
-              <span
-                className={cn("max-w-full truncate pb-1 font-medium", !d[metric] && "sr-only")}
-                title={String(d[metric])}
+          {data.map((d) => {
+            const value = d[metric];
+            const full = format.number(value);
+            const brief = format.number(value, {
+              notation: "compact",
+              maximumSignificantDigits: 3,
+            });
+            const selected = active?.day === d.day;
+            return (
+              <button
+                type="button"
+                className={cn(
+                  "relative flex min-w-0 flex-1 flex-col items-center justify-end rounded-md text-[11px] tabular-nums",
+                  hasUsage && "cursor-pointer hover:bg-brand/5 focus-visible:bg-brand/5",
+                  selected && "bg-brand/5"
+                )}
+                key={d.day}
+                aria-label={`${d.day} · ${describe(value)}`}
+                aria-pressed={selected}
+                disabled={!hasUsage}
+                onClick={() => setSelectedDay(selected ? null : d.day)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setSelectedDay(null);
+                }}
               >
-                {format.number(d[metric])}
-              </span>
-              <div
-                className="w-[48%] max-w-10 rounded-t bg-brand transition-[height] duration-200"
-                style={{ height: `${(70 * d[metric]) / peak}%` }}
-              />
-              <span className="h-7 pt-3 max-[365px]:text-[10px] text-muted-foreground">
-                {d.day}
-              </span>
-            </div>
-          ))}
+                {value > 0 && (
+                  <span
+                    className="pb-1 font-medium text-[10px] @[300px]:text-[11px]"
+                    title={String(value)}
+                  >
+                    <span className="@md:hidden">{full.length > 5 ? brief : full}</span>
+                    <span className="hidden @md:inline">{full.length > 8 ? brief : full}</span>
+                  </span>
+                )}
+                <span
+                  className="w-[48%] max-w-10 rounded-t bg-brand motion-safe:transition-[height,opacity] duration-200"
+                  style={{
+                    height: `${(70 * value) / peak}%`,
+                    opacity: active && !selected ? 0.42 : 1,
+                  }}
+                />
+                <span
+                  className={cn(
+                    "h-7 pt-3 max-[365px]:text-[10px]",
+                    selected ? "text-brand" : "text-muted-foreground"
+                  )}
+                >
+                  {d.day}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </section>

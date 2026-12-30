@@ -5,6 +5,7 @@ import {
   BookOpen,
   ChevronRight,
   ChevronsUpDown,
+  CornerDownLeft,
   CreditCard,
   Gift,
   ImageIcon,
@@ -25,6 +26,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
+import { matchDestinations } from "@/components/dashboard/jump-search";
 import { NotificationBell } from "@/components/dashboard/notification-bell";
 import {
   type WorkspaceOption,
@@ -50,6 +52,11 @@ import { isFeatureEnabled } from "@/lib/features";
 import { cn } from "@/lib/utils";
 
 type Item = { href: string; label: string; icon: LucideIcon };
+
+// These pages reconcile subscription expiry on entry. Load them only on navigation.
+function linkPrefetch(href: string) {
+  return href === "/settings/billing" || href === "/admin" ? false : undefined;
+}
 type Props = {
   children: ReactNode;
   user: { name: string; email: string; image?: string | null };
@@ -63,9 +70,7 @@ function JumpMenu({ items }: { items: Item[] }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const router = useRouter();
-  const matches = items.filter((i) =>
-    `${i.label} ${i.href}`.toLowerCase().includes(query.trim().toLowerCase())
-  );
+  const matches = matchDestinations(items, query);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if (
@@ -137,22 +142,36 @@ function JumpMenu({ items }: { items: Item[] }) {
             }}
           />
         </div>
-        <div className="max-h-[min(58dvh,26rem)] overflow-y-auto p-2">
+        <div
+          key={query}
+          className="group/results max-h-[min(58dvh,26rem)] overflow-y-auto overscroll-contain p-2"
+        >
           {matches.length === 0 && (
             <output className="block p-5 text-center text-sm text-muted-foreground">
               {t("notFound")}
             </output>
           )}
-          {matches.map(({ href, label, icon: Icon }) => (
+          {matches.map(({ href, label, icon: Icon }, index) => (
             <Link
               key={href}
               href={href}
+              prefetch={linkPrefetch(href)}
               onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm hover:bg-muted focus:bg-accent"
+              className={cn(
+                "flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm hover:bg-muted focus:bg-accent",
+                index === 0 && "group-[:not(:focus-within):not(:hover)]/results:bg-accent"
+              )}
             >
               <Icon className="size-4 text-brand" />
               {label}
-              <ChevronRight className="ml-auto size-4 text-muted-foreground" />
+              {index === 0 ? (
+                <CornerDownLeft
+                  aria-hidden="true"
+                  className="ml-auto size-4 text-muted-foreground"
+                />
+              ) : (
+                <ChevronRight className="ml-auto size-4 text-muted-foreground" />
+              )}
             </Link>
           ))}
         </div>
@@ -233,22 +252,23 @@ export function WorkspaceShell({ children, user, isAdmin, workspaces, activeWork
         />
       </div>
       <nav
-        className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-3"
+        className="flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-1 md:space-y-5 md:py-3"
         aria-label={t("navigation")}
       >
         {groups.map((section) => (
           <div key={section.title}>
-            <p className="mb-1.5 px-3 text-[11px] font-medium tracking-wide text-muted-foreground">
+            <p className="mb-1 px-3 text-[11px] font-medium tracking-wide text-muted-foreground md:mb-1.5">
               {section.title}
             </p>
             {section.items.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={linkPrefetch(item.href)}
                 aria-current={active(item) ? "page" : undefined}
                 onClick={closeMobile}
                 className={cn(
-                  "mb-0.5 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors md:min-h-9",
+                  "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors md:mb-0.5 md:min-h-9",
                   active(item)
                     ? "bg-brand/[.085] font-semibold text-brand"
                     : "text-foreground/75 hover:bg-accent hover:text-foreground"
@@ -261,8 +281,8 @@ export function WorkspaceShell({ children, user, isAdmin, workspaces, activeWork
           </div>
         ))}
       </nav>
-      <div className="shrink-0 p-3">
-        <div className="mb-2 flex items-center">
+      <div className="shrink-0 border-t p-3 max-md:pt-1 md:border-t-0">
+        <div className="flex items-center md:mb-2">
           <Link
             href={docs.href}
             className="flex flex-1 min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent"
@@ -301,7 +321,7 @@ export function WorkspaceShell({ children, user, isAdmin, workspaces, activeWork
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href="/settings/billing" onClick={closeMobile}>
+              <Link href="/settings/billing" prefetch={false} onClick={closeMobile}>
                 <CreditCard />
                 {t("billing")}
               </Link>
