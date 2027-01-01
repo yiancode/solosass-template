@@ -1,4 +1,4 @@
-import { and, eq, like, lte } from "drizzle-orm";
+import { and, eq, like, lte, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { siteConfig } from "@/config/site.config";
 import { db } from "@/db";
@@ -77,12 +77,15 @@ export interface GrantProPassInput {
  * period stored the first time without extending anything again.
  */
 export async function grantProPass(
-  input: GrantProPassInput
+  input: GrantProPassInput,
+  executor: Pick<typeof db, "transaction"> = db
 ): Promise<{ created: boolean; period: ProPassPeriod }> {
   const providerId = proPassProviderId(input.provider, input.paymentId);
   const now = input.now ?? new Date();
 
-  return db.transaction(async (tx) => {
+  return executor.transaction(async (tx) => {
+    // FOR UPDATE cannot lock a user's first pass before it exists.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.userId}))`);
     const rows = await tx
       .select()
       .from(subscription)
@@ -148,9 +151,10 @@ export async function expireProPasses(now = new Date()): Promise<number> {
 export async function revokeProPass(
   provider: PaymentProviderName,
   paymentId: string,
-  now = new Date()
+  now = new Date(),
+  executor: Pick<typeof db, "update"> = db
 ): Promise<boolean> {
-  const rows = await db
+  const rows = await executor
     .update(subscription)
     .set({ status: "canceled", canceledAt: now, updatedAt: now })
     .where(

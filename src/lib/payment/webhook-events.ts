@@ -59,11 +59,22 @@ export async function startWebhookEvent(
     })
     .returning({ claimedAt: webhookEvent.updatedAt });
   if (inserted) return { id, state: "started", claimedAt: inserted.claimedAt };
-  const [existing] = await db
-    .select({ status: webhookEvent.status })
-    .from(webhookEvent)
-    .where(eq(webhookEvent.id, id));
-  return { id, state: existing?.status === "processed" ? "done" : "in_progress" };
+  // Allow simultaneous Creem checkout copies to observe the winning attempt.
+  // Never acknowledge an unfinished or failed lease, even when the wait expires.
+  const delays =
+    provider === "creem" && eventType === "checkout.completed"
+      ? [0, 25, 50, 100, 200, 400, 800]
+      : [0];
+  for (const delay of delays) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    const [existing] = await db
+      .select({ status: webhookEvent.status })
+      .from(webhookEvent)
+      .where(eq(webhookEvent.id, id));
+    if (existing?.status === "processed") return { id, state: "done" };
+    if (existing?.status !== "processing") break;
+  }
+  return { id, state: "in_progress" };
 }
 
 function ownsAttempt(lease: Lease) {

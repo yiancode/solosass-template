@@ -489,11 +489,15 @@ export async function revokeCredits(
   userId: string,
   maxAmount: number,
   description: string,
-  options: { referenceId: string; type?: CreditSource; batchIds?: string[] }
+  options: { referenceId: string; type?: CreditSource; batchIds?: string[]; recordZero?: boolean },
+  executor: Pick<typeof db, "transaction"> = db
 ): Promise<{ revoked: number; alreadyProcessed: boolean }> {
-  if (maxAmount <= 0) return { revoked: 0, alreadyProcessed: false };
+  // A small partial refund may round to zero credits but still affect the refunded amount.
+  if (maxAmount < 0 || (maxAmount === 0 && !options.recordZero)) {
+    return { revoked: 0, alreadyProcessed: false };
+  }
   try {
-    return await db.transaction(async (tx) => {
+    return await executor.transaction(async (tx) => {
       // A zero reversal is also final. A later purchase must not become its target.
       const account = await lockWallet(tx, userId);
       const [existing] = await tx
