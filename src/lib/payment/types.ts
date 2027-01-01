@@ -64,7 +64,7 @@ export interface ProviderWebhookEvent {
   /** The event proves that the subscription's current period has been paid for */
   periodPaid?: boolean;
   /** A completed one-time purchase */
-  purchase?: { paymentId: string };
+  purchase?: { paymentId: string; orderId?: string; transactionId?: string };
   /** What the customer paid, when the event says so */
   amountCents?: number | null;
   currency?: string | null;

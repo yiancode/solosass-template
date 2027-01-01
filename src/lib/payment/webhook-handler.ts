@@ -7,10 +7,11 @@ import { user } from "@/db/schema/auth";
 import { creditTransaction } from "@/db/schema/credits";
 import { subscription } from "@/db/schema/subscriptions";
 import { webhookLog } from "@/db/schema/webhooks";
-import { addCredits, revokeCredits } from "@/lib/ai/credits";
+import { addCredits, grantCreditsInTransaction, revokeCredits } from "@/lib/ai/credits";
 import { recordAuditEvent } from "@/lib/audit";
 import { createNotification } from "@/lib/notifications";
 import { sendPurchaseSuccessEmail } from "@/mail";
+import { reconcileCreemPurchase } from "./creem-purchases";
 import { findUserIdByCustomer, saveCustomerId } from "./customers";
 import { PaymentConfigError } from "./http";
 import { getPaymentProvider } from "./index";
@@ -109,6 +110,11 @@ async function handleReversal(
   event: ProviderWebhookEvent,
   reversal: NonNullable<ProviderWebhookEvent["reversal"]>
 ): Promise<boolean> {
+  if (provider === "creem" && !event.subscriptionId) {
+    await reconcileCreemPurchase({ reversal });
+    return true;
+  }
+
   let userId = event.metadata?.userId;
   let grantedCredits =
     resolveCreditPackFromMetadata(event.metadata, siteConfig)?.credits ??
@@ -177,6 +183,51 @@ async function handleReversal(
   return true;
 }
 
+async function grantPurchase(
+  provider: PaymentProviderName,
+  event: ProviderWebhookEvent,
+  purchase: NonNullable<ProviderWebhookEvent["purchase"]>,
+  userId: string,
+  product: ProPassLike | { credits: number; expiryDays?: number }
+) {
+  const grant = async (tx?: Parameters<typeof grantCreditsInTransaction>[0]) => {
+    const pass = "interval" in product ? product : null;
+    const activation = pass
+      ? await grantProPass(
+          {
+            provider,
+            paymentId: purchase.paymentId,
+            userId,
+            interval: pass.interval,
+            organizationId: event.metadata?.organizationId ?? null,
+          },
+          tx
+        )
+      : null;
+    const args = [
+      userId,
+      product.credits,
+      pass ? "subscription_grant" : "purchase",
+      pass ? `Pro pass credits: ${pass.days} days` : `Purchased ${product.credits} credits`,
+      {
+        expiryDays:
+          "interval" in product ? proPassCreditExpiryDays(product.interval) : product.expiryDays,
+        referenceId: proPassCreditReference(provider, purchase.paymentId),
+      },
+    ] as const;
+    const added = tx ? await grantCreditsInTransaction(tx, ...args) : await addCredits(...args);
+    return { activation, added };
+  };
+  return provider === "creem"
+    ? reconcileCreemPurchase({
+        purchase,
+        amountCents: event.amountCents,
+        currency: event.currency,
+        grant,
+      })
+    : grant();
+}
+
 /**
  * Activate or extend a one-time Pro pass and grant its credits.
  * Safe to repeat: the pass row is keyed by checkout, and the credit grant by payment.
@@ -202,24 +253,12 @@ async function fulfillProPass(
 
   if (event.customerId) await saveCustomerId(provider, userId, event.customerId);
 
-  const { created, period } = await grantProPass({
-    provider,
-    paymentId: purchase.paymentId,
-    userId,
-    interval: pass.interval,
-    organizationId: event.metadata?.organizationId ?? null,
-  });
-
-  const added = await addCredits(
-    userId,
-    pass.credits,
-    "subscription_grant",
-    `Pro pass credits: ${pass.days} days`,
-    {
-      expiryDays: proPassCreditExpiryDays(pass.interval),
-      referenceId: proPassCreditReference(provider, purchase.paymentId),
-    }
-  );
+  const result = await grantPurchase(provider, event, purchase, userId, pass);
+  if (!result?.activation) return true;
+  const {
+    added,
+    activation: { created, period },
+  } = result;
   if (!created && !added) return true;
 
   if (added) {
@@ -285,17 +324,8 @@ async function fulfillPurchase(
 
   if (event.customerId) await saveCustomerId(provider, userId, event.customerId);
 
-  const added = await addCredits(
-    userId,
-    pack.credits,
-    "purchase",
-    `Purchased ${pack.credits} credits`,
-    {
-      expiryDays: pack.expiryDays,
-      referenceId: `${provider}:checkout:${purchase.paymentId}:credits`,
-    }
-  );
-  if (!added) return true;
+  const result = await grantPurchase(provider, event, purchase, userId, pack);
+  if (!result?.added) return true;
 
   await trackConversion(userId, {
     listPriceCents: Math.round(pack.price * 100),

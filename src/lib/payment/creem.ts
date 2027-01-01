@@ -71,7 +71,7 @@ interface CreemReversal {
   amount?: number;
   currency?: string;
   reason?: string;
-  order?: { amount_paid?: number };
+  order?: string | { id?: string; amount_paid?: number };
 }
 
 const STATUS: Record<string, SubscriptionStatus> = {
@@ -191,7 +191,17 @@ export class CreemProvider implements PaymentProvider {
         amountCents: checkout.order?.amount_paid ?? checkout.amount,
         currency: (checkout.order?.currency ?? checkout.currency)?.toUpperCase(),
         ...(!subscriptionId &&
-          checkout.order?.status === "paid" && { purchase: { paymentId: checkout.id } }),
+          checkout.order?.status === "paid" && {
+            purchase: {
+              paymentId: checkout.id,
+              orderId: fieldId(checkout.order, "id") ?? fieldId(checkout, "order_id"),
+              transactionId:
+                fieldId(checkout.order, "transaction") ??
+                fieldId(checkout.order, "transaction_id") ??
+                fieldId(checkout, "transaction") ??
+                fieldId(checkout, "transaction_id"),
+            },
+          }),
       };
     }
 
@@ -234,9 +244,12 @@ export class CreemProvider implements PaymentProvider {
             undefined,
           checkoutId: idOf(obj.checkout) ?? fieldId(obj, "checkout_id") ?? undefined,
           orderId: fieldId(obj, "order") ?? fieldId(obj, "order_id") ?? undefined,
-          transactionId: idOf(obj.transaction) ?? undefined,
+          transactionId: fieldId(obj, "transaction") ?? fieldId(obj, "transaction_id"),
           amountCents,
-          totalPaidCents: obj.transaction?.amount_paid ?? obj.order?.amount_paid ?? null,
+          totalPaidCents:
+            obj.transaction?.amount_paid ??
+            (typeof obj.order === "object" ? obj.order?.amount_paid : null) ??
+            null,
           currency,
           reason: isRefund ? (obj.reason ?? null) : null,
         },

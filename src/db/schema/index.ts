@@ -4,6 +4,7 @@ export * from "./audit";
 export * from "./auth";
 export * from "./coupons";
 export * from "./credits";
+export * from "./creem-purchases";
 export * from "./notifications";
 export * from "./organizations";
 export * from "./rate-limits";
